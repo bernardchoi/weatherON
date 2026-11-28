@@ -1,4 +1,4 @@
-import { AppleWeatherAttribution, GoogleMapsAttribution } from "../components/ProviderAttribution";
+import { OpenMeteoTimezoneAttribution, AppleWeatherAttribution, GoogleMapsAttribution } from "../components/ProviderAttribution";
 import { AmbientReveal } from "../components/AmbientReveal";
 import { LocalizationContext } from "../localization/LocalizationProvider";
 import { translateText } from "../localization/localization";
@@ -171,6 +171,7 @@ export function DestinationListScreen({
                   onNavigate("G2");
                 }}
               />}
+              <OpenMeteoTimezoneAttribution />
               <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} />
               <AppleWeatherAttribution modified source={item.weatherSource} />
               </View>

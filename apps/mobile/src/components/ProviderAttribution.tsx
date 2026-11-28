@@ -46,3 +46,29 @@ export function AppleWeatherAttribution({ source, modified = false }: { source?:
     </View>
   );
 }
+
+const timezoneCredit = {
+  ko: "현지 시각 계산에 필요한 시간대 보완 자료",
+  en: "Supplemental time zone data for local times",
+  ja: "現地時刻の計算に使うタイムゾーンの補完データ",
+};
+
+export function OpenMeteoTimezoneAttribution() {
+  const theme = useAppTheme();
+  const { language } = useContext(LocalizationContext);
+  const label = timezoneCredit[language === "ko" || language === "ja" ? language : "en"];
+  const linkStyle = { color: theme.text, textDecorationLine: "underline" as const, fontSize: 13 };
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8 }}>
+      <Text style={{ color: theme.muted, fontSize: 12 }}>{label}</Text>
+      <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL("https://open-meteo.com/"); }}
+        style={{ minHeight: 44, justifyContent: "center" }}>
+        <Text style={linkStyle}>Open-Meteo</Text>
+      </Pressable>
+      <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL("https://creativecommons.org/licenses/by/4.0/"); }}
+        style={{ minHeight: 44, justifyContent: "center" }}>
+        <Text style={linkStyle}>CC BY 4.0</Text>
+      </Pressable>
+    </View>
+  );
+}
