@@ -32,6 +32,7 @@ const demo = load("apps/mobile/src/data/demoState.ts", {
   "../state/appStateHelpers": appStateHelpersModule.exports,
   "../utils/zonedDateTime": zonedDateTime,
   "../utils/travelEstimate": travelTiming,
+  "../utils/googleMapsContent": load("apps/mobile/src/utils/googleMapsContent.ts"),
 });
 let now = Date.parse("2026-07-01T12:00:00+09:00");
 const base = { ...shared.gangneungClearSnapshot, timezone: "Asia/Seoul", observedAt: new Date(now).toISOString(), source: "openmeteo", stale: false,
