@@ -97,3 +97,10 @@ const home=fs.readFileSync('apps/mobile/src/screens/HomeScreen.tsx','utf8');asse
 assert.match(home,/active=\{homeMotionActive && !lowPowerMode\}/);
 assert.match(state,/homeRouteRequests\[destinationLeavingNow\[homeDestinationPlace.id\]/);assert.match(state,/result.pendingLocationIds \?\? \[\]/);
 console.log('PASS Home update-state: actual estimate projection, request-key/ownership races, TTL/offline/failure basis, actual busy component fast/slow timers, stable slot, Reduce Motion, wrapping and privacy. Native/device layout remains unverified.');
+
+const roadPlace = {...lotPlace, provider:'kakao', address:'서울 용산구 예시로 123'};
+assert.equal(model.needsHomePremiseLookup(lotOrigin,roadPlace),true);
+assert.equal(model.homePremiseMatchesAlias(lotOrigin.locationName,[lotPlace.address]),true);
+assert.equal(model.homePremiseMatchesAlias(lotOrigin.locationName,['서울 용산구 예시로3가 51-8']),false);
+assert.equal(model.needsHomePremiseLookup(lotOrigin,{...roadPlace,coordinate:{latitude:37.7,longitude:126.89}}),false);
+assert.equal(model.needsHomePremiseLookup(lotOrigin,{...roadPlace,address:'서울 용산구 예시로3가 51-8'}),false);

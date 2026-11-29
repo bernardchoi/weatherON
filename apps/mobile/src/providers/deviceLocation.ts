@@ -125,6 +125,12 @@ async function resolveDeviceAddress(coordinate: { latitude: number; longitude: n
   }
 }
 
+export async function getDeviceAddressAliases(latitude: number, longitude: number): Promise<string[]> {
+  const address = await resolveDeviceAddress({ latitude, longitude });
+  if (!address) return [];
+  return [formatDeviceLocationName(address), address.formattedAddress].filter((value): value is string => Boolean(value));
+}
+
 function getKmaDeviceAdministrativeArea(address: Location.LocationGeocodedAddress | null): string | undefined {
   if (!address) return undefined;
   // Use the address already returned with the weather location, not another lookup.

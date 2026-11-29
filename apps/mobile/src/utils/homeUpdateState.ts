@@ -1,3 +1,4 @@
+import { getCoordinateDistanceMeters } from "./placeSearchRanking";
 import type { PlaceSearchResult } from "@weatheron/shared";
 import type { WeatherLocationPreset } from "../providers/weatherLocations";
 import type { DestinationTravelEstimate } from "../state/appStateTypes";
@@ -42,10 +43,7 @@ export function homeDestinationMatchesOrigin(origin: WeatherLocationPreset | nul
   if (![a.latitude, a.longitude, b.latitude, b.longitude].every(Number.isFinite)
     || Math.abs(a.latitude) > 90 || Math.abs(b.latitude) > 90 || Math.abs(a.longitude) > 180 || Math.abs(b.longitude) > 180) return false;
   if (origin.locationId === destination.id) return true;
-  const radians = Math.PI / 180;
-  const h = Math.sin((b.latitude - a.latitude) * radians / 2) ** 2
-    + Math.cos(a.latitude * radians) * Math.cos(b.latitude * radians) * Math.sin((b.longitude - a.longitude) * radians / 2) ** 2;
-  const meters = 12_742_000 * Math.asin(Math.min(1, Math.sqrt(Math.max(0, h))));
+  const meters = getCoordinateDistanceMeters(a, b);
   const normalize = (value: string) => value.normalize("NFKC").replace(/\s+/gu, "");
   const address = normalize(destination.address);
   if (meters <= 75 && /\d/u.test(address) && normalize(origin.locationName) === address) return true;
@@ -54,6 +52,12 @@ export function homeDestinationMatchesOrigin(origin: WeatherLocationPreset | nul
   const originKey = koreanAddressKey(origin.locationName);
   const destinationKey = koreanAddressKey(destination.address);
   if (!originKey || !destinationKey) return meters < 1;
+  return sameNumberedPremise(originKey, destinationKey);
+}
+
+type NumberedPremise = NonNullable<ReturnType<typeof koreanAddressKey>>;
+
+function sameNumberedPremise(originKey: NumberedPremise, destinationKey: NumberedPremise) {
   if (originKey.premise !== destinationKey.premise) return false;
   // Missing district is OK, conflicting explicitly known districts are not.
   const canonical = (area: string) => area.replace(/^(서울|부산|대구|인천|광주|대전|울산|세종)(?:특별자치시|특별시|광역시|시)$/u, "$1");
@@ -63,4 +67,23 @@ export function homeDestinationMatchesOrigin(origin: WeatherLocationPreset | nul
     return a.length > 0 && b.length > 0 && !a.some(part => b.includes(part));
   };
   return !conflict(/도$/u) && !conflict(/시$|^(?:서울|부산|대구|인천|광주|대전|울산|세종)$/u) && !conflict(/(?:구|군)$/u);
+}
+
+// For an existing Korean POI, iOS and the search provider may use different
+// address systems. Compare the device geocoder's premise at both points.
+export function needsHomePremiseLookup(origin: WeatherLocationPreset | null | undefined, place: PlaceSearchResult) {
+  if (origin?.countryCode !== "KR" || place.countryCode !== "KR" || place.provider !== "kakao") return false;
+  const gps = koreanAddressKey(origin.locationName);
+  const saved = koreanAddressKey(place.address);
+  if (!gps || !saved || !(getCoordinateDistanceMeters(origin.coordinate, place.coordinate) <= 120)) return false;
+  const isStreet = (key: NumberedPremise) => /(?:로|길) \d/u.test(key.premise);
+  return isStreet(gps) !== isStreet(saved) || sameNumberedPremise(gps, saved);
+}
+
+export function homePremiseMatchesAlias(locationName: string, aliases: readonly string[]) {
+  const origin = koreanAddressKey(locationName);
+  return Boolean(origin && aliases.some(address => {
+    const alias = koreanAddressKey(address);
+    return alias && sameNumberedPremise(origin, alias);
+  }));
 }

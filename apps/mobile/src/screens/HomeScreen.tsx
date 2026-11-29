@@ -8,7 +8,8 @@ import { AmbientChange, AmbientReveal, useAmbientEntrance } from "../components/
 import { OutfitMotionImage } from "../components/OutfitMotion";
 import { HomeUpdateStatus } from "../components/HomeUpdateStatus";
 import { HomeUpdateRegion } from "../components/HomeUpdateRegion";
-import { homeDestinationMatchesOrigin, homeRouteStatus } from "../utils/homeUpdateState";
+import { getDeviceAddressAliases } from "../providers/deviceLocation";
+import { homeDestinationMatchesOrigin, homePremiseMatchesAlias, homeRouteStatus, needsHomePremiseLookup } from "../utils/homeUpdateState";
 import { getDestinationTiming } from "../state/appStateHelpers";
 import { writeAmbientTouchEvidence } from "../debug/ambientTouchEvidence";
 import { File, Paths } from "expo-file-system";
@@ -195,9 +196,23 @@ export function HomeScreen({
   }, []);
   const forecastNow = useForecastNow();
   const validHomeTiming = Boolean(placeSearchOrigin && getDestinationTiming(selectedDestinationTravelEstimate, homeSchedulePreference, homeDestinationPlace.timezone, forecastNow, placeSearchOrigin.countryCode, homeDestinationPlace.countryCode, placeSearchOrigin.locationId));
-  const sameHomeDestination = Platform.OS === "ios" && destinationReady && locationReady
-    && homeDestinationMatchesOrigin(placeSearchOrigin, homeDestinationPlace)
-    && !(validHomeTiming && selectedDestinationTravelEstimate.destinationPlaceId === homeDestinationPlace.id && selectedDestinationTravelEstimate.status === "ready" && selectedDestinationTravelEstimate.travelMinutes > 0);
+  const canComparePlaces = Platform.OS === "ios" && destinationReady && locationReady;
+  const directMatch = canComparePlaces && homeDestinationMatchesOrigin(placeSearchOrigin, homeDestinationPlace);
+  const lookupPremise = canComparePlaces && !directMatch && weatherLocationMode === "auto"
+    && needsHomePremiseLookup(placeSearchOrigin, homeDestinationPlace);
+  const { latitude, longitude } = homeDestinationPlace.coordinate;
+  const pointKey = lookupPremise ? latitude + "," + longitude : "";
+  const [resolvedPremise, setResolvedPremise] = useState<{ key: string; aliases: string[] } | null>(null);
+  useEffect(() => {
+    if (!pointKey) return;
+    let active = true;
+    void getDeviceAddressAliases(latitude, longitude).then(aliases => {
+      if (active) setResolvedPremise({ key: pointKey, aliases });
+    });
+    return () => { active = false; };
+  }, [pointKey, latitude, longitude]);
+  const sameHomeDestination = directMatch || Boolean(lookupPremise && resolvedPremise?.key === pointKey
+    && placeSearchOrigin && homePremiseMatchesAlias(placeSearchOrigin.locationName, resolvedPremise.aliases));
   const targetMs = Date.parse(state.destinationCare.departureAdvice?.arrivalAt ?? "");
   const targetAt = destinationReady && Number.isFinite(targetMs) ? new Date(targetMs).toISOString() : undefined;
   const useOriginForSamePlace = sameHomeDestination && !targetAt;
@@ -247,7 +262,7 @@ export function HomeScreen({
   }, [reliableWeather, isWeatherLoading, current.condition, ambientDaylight.phase]);
   const companionMessage = preparation.copy;
   const companionBasis = `${preparation.basis === "목적지 도착 무렵" && homeSchedulePreference.timeBasis === "departure" ? "목적지 도착 예상" : preparation.basis}${targetAt && preparation.basis === "목적지 도착 무렵" ? ` · ${forecastTime(targetMs, outingWeather)}` : ""}`;
-  const compactSameDestination = sameHomeDestination && !(Date.parse(homeDepartureAt ?? "") < forecastNow);
+  const compactSameDestination = sameHomeDestination;
   const departureSummary = compactSameDestination ? { value: weatherLocationMode === "manual" ? "선택한 위치와 같은 곳" : "현재 위치와 같은 곳", body: "", soon: false } : getHomeDepartureSummary(
     state.destinationCare,
     destinationReady,
