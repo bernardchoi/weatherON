@@ -95,8 +95,10 @@ let retries=0;tree=render(false,'경로 확인 실패',{onRetry:()=>retries++});
 for(const e of effects)e?.cleanup?.();assert.equal(timers.size,0);
 const home=fs.readFileSync('apps/mobile/src/screens/HomeScreen.tsx','utf8');assert.match(home,/changeKey=\{`\$\{selectedDestination\?\.place\.id\}:\$\{departureSummary\.value\}`\}/);assert.ok(!home.includes('outputRange: [3, 0]'),'Result transition never translates the control');
 assert.match(home,/active=\{homeMotionActive && !lowPowerMode\}/);
-assert.match(state,/homeRouteRequests\[destinationLeavingNow\[homeDestinationPlace.id\]/);assert.match(state,/result.pendingLocationIds \?\? \[\]/);
-console.log('PASS Home update-state: actual estimate projection, request-key/ownership races, TTL/offline/failure basis, actual busy component fast/slow timers, stable slot, Reduce Motion, wrapping and privacy. Native/device layout remains unverified.');
+assert.match(state,/homeRouteRequests\[homeLeavingNowKey/);
+assert.match(state,/leavingNowRoute: homeLeavingNowKey \? \{ key: homeLeavingNowKey, state: leavingNowRoutes\[homeLeavingNowKey\] \}/);
+assert.match(home,/sameHomePremise && placeSearchOrigin && homeSamePremiseCanHideRoute/);assert.match(state,/result.pendingLocationIds \?\? \[\]/);
+
 
 const roadPlace = {...lotPlace, provider:'kakao', address:'서울 용산구 예시로 123'};
 assert.equal(model.needsHomePremiseLookup(lotOrigin,roadPlace),true);
@@ -104,3 +106,39 @@ assert.equal(model.homePremiseMatchesAlias(lotOrigin.locationName,[lotPlace.addr
 assert.equal(model.homePremiseMatchesAlias(lotOrigin.locationName,['서울 용산구 예시로3가 51-8']),false);
 assert.equal(model.needsHomePremiseLookup(lotOrigin,{...roadPlace,coordinate:{latitude:37.7,longitude:126.89}}),false);
 assert.equal(model.needsHomePremiseLookup(lotOrigin,{...roadPlace,address:'서울 용산구 예시로3가 51-8'}),false);
+
+const displayedTarget = '2090-01-01T00:00:00.000Z';
+const scheduledTrip = {...estimate, originPlaceId: lotOrigin.locationId, destinationPlaceId: roadPlace.id};
+const nowKey = travel.getLeavingNowRouteKey(lotOrigin,roadPlace,schedule.transportMode);
+const hides = (route = scheduledTrip, active, destination = roadPlace, preference = schedule, pointKey = nowKey) =>
+  model.homeSamePremiseCanHideRoute(lotOrigin, destination, preference, route, displayedTarget, active, pointKey, now);
+assert.equal(hides(),false,'a fresh exact scheduled route wins over alias-level matching');
+assert.equal(hides(scheduledTrip,undefined,{...roadPlace,coordinate:lotOrigin.coordinate}),true,'a true same point stays compact');
+for (const [label, changed] of Object.entries({
+  expired:{expiresAt:new Date(now).toISOString()},
+  fallback:{status:'fallback',provider:'fallback'},
+  stale:{cacheStatus:'stale'},
+  wrongDestination:{destinationPlaceId:'previous-selection'},
+  wrongOrigin:{originPlaceId:'old-origin'},
+  wrongMode:{transportMode:'transit'},
+  wrongTarget:{requestArrivalTime:'2090-01-02T00:00:00.000Z'},
+  noTargetEcho:{requestArrivalTime:undefined},
+  unscheduled:{requestKind:'now'},
+  noMovement:{durationSeconds:0},
+  noDistance:{distanceMeters:0},
+  noRouteBasis:{timingBasis:undefined},
+})) assert.equal(hides({...scheduledTrip,...changed}),true,label);
+const nearNewOrigin = {...lotOrigin,coordinate:{...lotOrigin.coordinate,latitude:lotOrigin.coordinate.latitude+0.0001}};
+assert.equal(model.homeSamePremiseCanHideRoute(nearNewOrigin,roadPlace,schedule,scheduledTrip,displayedTarget,undefined,nowKey,now),true,'a rounded origin ID is not proof of the same request coordinates');
+assert.equal(hides(scheduledTrip,undefined,roadPlace,schedule,''),true,'legacy persisted route without point provenance cannot override');
+const departing = {...schedule,timeBasis:'departure'};
+assert.equal(hides({...scheduledTrip,requestArrivalTime:undefined,requestDepartureTime:displayedTarget},undefined,roadPlace,departing),false);
+assert.equal(hides(scheduledTrip,undefined,roadPlace,departing),true,'arrival lookup cannot override a departure schedule');
+const nowTrip = {...scheduledTrip,requestKind:'now',requestArrivalTime:undefined,timingBasis:'current'};
+const live = {key:nowKey,state:{status:'ready',result:nowTrip}};
+assert.equal(hides(scheduledTrip,live),false,'a fresh leaving-now route can keep the itinerary visible');
+assert.equal(hides(scheduledTrip,{key:nowKey}),true,'a pending now lookup cannot fall back to the scheduled route');
+assert.equal(hides(scheduledTrip,{...live,key:travel.getLeavingNowRouteKey(lotOrigin,{...roadPlace,id:'previous-selection'},schedule.transportMode)}),true,'late response cannot override the new destination');
+assert.equal(hides(scheduledTrip,{...live,state:{...live.state,status:'offline'}}),true,'offline route is a reference only');
+assert.equal(hides(scheduledTrip,{...live,state:{...live.state,result:{...nowTrip,expiresAt:new Date(now).toISOString()}}}),true,'expired now-route is a reference only');
+console.log('PASS Home update-state: actual estimate projection, request-key/ownership races, TTL/offline/failure basis, actual busy component fast/slow timers, stable slot, Reduce Motion, wrapping and privacy. Native/device layout remains unverified.');

@@ -9,7 +9,7 @@ import { OutfitMotionImage } from "../components/OutfitMotion";
 import { HomeUpdateStatus } from "../components/HomeUpdateStatus";
 import { HomeUpdateRegion } from "../components/HomeUpdateRegion";
 import { getDeviceAddressAliases } from "../providers/deviceLocation";
-import { homeDestinationMatchesOrigin, homePremiseMatchesAlias, homeRouteStatus, needsHomePremiseLookup } from "../utils/homeUpdateState";
+import { homeDestinationMatchesOrigin, homePremiseMatchesAlias, homeRouteStatus, homeSamePremiseCanHideRoute, needsHomePremiseLookup } from "../utils/homeUpdateState";
 import { getDestinationTiming } from "../state/appStateHelpers";
 import { writeAmbientTouchEvidence } from "../debug/ambientTouchEvidence";
 import { File, Paths } from "expo-file-system";
@@ -197,7 +197,9 @@ export function HomeScreen({
     }));
   }, []);
   const forecastNow = useForecastNow();
-  const validHomeTiming = Boolean(placeSearchOrigin && getDestinationTiming(selectedDestinationTravelEstimate, homeSchedulePreference, homeDestinationPlace.timezone, forecastNow, placeSearchOrigin.countryCode, homeDestinationPlace.countryCode, placeSearchOrigin.locationId));
+  const routeNow = Date.now();
+  const homeTiming = placeSearchOrigin ? getDestinationTiming(selectedDestinationTravelEstimate, homeSchedulePreference, homeDestinationPlace.timezone, routeNow, placeSearchOrigin.countryCode, homeDestinationPlace.countryCode, placeSearchOrigin.locationId) : undefined;
+  const validHomeTiming = Boolean(homeTiming);
   const canComparePlaces = Platform.OS === "ios" && destinationReady && locationReady;
   const directMatch = canComparePlaces && homeDestinationMatchesOrigin(placeSearchOrigin, homeDestinationPlace);
   const lookupPremise = canComparePlaces && !directMatch && weatherLocationMode === "auto"
@@ -213,8 +215,12 @@ export function HomeScreen({
     });
     return () => { active = false; };
   }, [pointKey, latitude, longitude]);
-  const sameHomeDestination = directMatch || Boolean(lookupPremise && resolvedPremise?.key === pointKey
+  const sameHomePremise = directMatch || Boolean(lookupPremise && resolvedPremise?.key === pointKey
     && placeSearchOrigin && homePremiseMatchesAlias(placeSearchOrigin.locationName, resolvedPremise.aliases));
+  const sameHomeDestination = Boolean(sameHomePremise && placeSearchOrigin && homeSamePremiseCanHideRoute(
+    placeSearchOrigin, homeDestinationPlace, homeSchedulePreference, selectedDestinationTravelEstimate,
+    homeTiming?.targetAt, homeUpdateState?.leavingNowRoute, homeUpdateState?.scheduledRoutePointKey, routeNow,
+  ));
   const targetMs = Date.parse(state.destinationCare.departureAdvice?.arrivalAt ?? "");
   const targetAt = destinationReady && Number.isFinite(targetMs) ? new Date(targetMs).toISOString() : undefined;
   const useOriginForSamePlace = sameHomeDestination && !targetAt;

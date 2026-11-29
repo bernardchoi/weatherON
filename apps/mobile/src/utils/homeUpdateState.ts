@@ -1,9 +1,19 @@
 import { getCoordinateDistanceMeters } from "./placeSearchRanking";
 import type { PlaceSearchResult } from "@weatheron/shared";
 import type { WeatherLocationPreset } from "../providers/weatherLocations";
-import type { DestinationTravelEstimate } from "../state/appStateTypes";
+import { canScheduleTravelEstimate, getLeavingNowRouteKey, isLeavingNowRouteResult, type LeavingNowRouteState } from "./travelEstimate";
+import type { DestinationSchedulePreference, DestinationTravelEstimate } from "../state/appStateTypes";
 
-export type HomeUpdateState = { routePending: boolean; currentWeatherPending: boolean; destinationWeatherPending: boolean; currentWeatherRevision?: number };
+type HomeLeavingNowRoute = { key: string; state?: LeavingNowRouteState };
+
+export type HomeUpdateState = {
+  routePending: boolean;
+  currentWeatherPending: boolean;
+  destinationWeatherPending: boolean;
+  currentWeatherRevision?: number;
+  leavingNowRoute?: HomeLeavingNowRoute;
+  scheduledRoutePointKey?: string;
+};
 
 /** Request identity is shared with the existing fetch effect, not a new request. */
 export function homeRouteRequestKey(origin: unknown, place: unknown, schedule: unknown, targetAt: string | null | undefined) {
@@ -86,4 +96,48 @@ export function homePremiseMatchesAlias(locationName: string, aliases: readonly 
     const alias = koreanAddressKey(address);
     return alias && sameNumberedPremise(origin, alias);
   }));
+}
+
+// A matching address is weaker evidence than a fresh route for the displayed
+// trip. True same-point matches remain compact regardless of provider noise.
+export function homeSamePremiseCanHideRoute(
+  origin: WeatherLocationPreset,
+  place: PlaceSearchResult,
+  schedule: DestinationSchedulePreference,
+  estimate: DestinationTravelEstimate,
+  targetAt: string | undefined,
+  leavingNow: HomeLeavingNowRoute | undefined,
+  scheduledRoutePointKey: string | undefined,
+  now: number,
+): boolean {
+  if (origin.locationId === place.id || getCoordinateDistanceMeters(origin.coordinate, place.coordinate) < 1) return true;
+  const mode = schedule.transportMode === "auto" ? "drive" : schedule.transportMode;
+  const matchesMode = (value: DestinationTravelEstimate["transportMode"]) => (value === "auto" ? "drive" : value) === mode;
+  const pointKey = getLeavingNowRouteKey(origin, place, schedule.transportMode);
+  if (leavingNow) {
+    const result = leavingNow.state?.result;
+    return !(leavingNow.key === pointKey
+      && leavingNow.state?.status === "ready"
+      && isLeavingNowRouteResult(result, now)
+      && matchesMode(result.transportMode)
+      && result.cacheStatus !== "stale"
+      && Date.parse(result.expiresAt!) > now
+      && Number.isFinite(result.distanceMeters) && result.distanceMeters > 0
+      && result.durationSeconds! > 0);
+  }
+
+  const matchesTarget = Boolean(targetAt && (schedule.timeBasis === "arrival"
+    ? estimate.requestArrivalTime === targetAt && !estimate.requestDepartureTime
+    : estimate.requestDepartureTime === targetAt && !estimate.requestArrivalTime));
+  const seconds = estimate.durationSeconds ?? estimate.travelMinutes * 60;
+  return !(scheduledRoutePointKey === pointKey
+    && estimate.originPlaceId === origin.locationId
+    && estimate.destinationPlaceId === place.id
+    && matchesMode(estimate.transportMode)
+    && estimate.requestKind !== "now"
+    && matchesTarget
+    && (estimate.timingBasis === "predicted" || estimate.timingBasis === "current" || estimate.timingBasis === "route")
+    && canScheduleTravelEstimate(estimate, now)
+    && Number.isFinite(estimate.distanceMeters) && estimate.distanceMeters > 0
+    && Number.isFinite(seconds) && seconds > 0 && seconds <= 7 * 86400);
 }
