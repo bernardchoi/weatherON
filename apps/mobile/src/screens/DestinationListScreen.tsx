@@ -171,9 +171,7 @@ export function DestinationListScreen({
                   onNavigate("G2");
                 }}
               />}
-              <OpenMeteoTimezoneAttribution />
               <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} />
-              <AppleWeatherAttribution modified source={item.weatherSource} />
               </View>
             ))
           ) : (
@@ -182,6 +180,10 @@ export function DestinationListScreen({
               theme={theme}
               onAdd={() => onNavigate("P1")}
             />
+          )}
+          {hasDestinations && <OpenMeteoTimezoneAttribution compact linkFontSize={12} />}
+          {visibleCards.some(item => item.weatherSource === "weatherkit") && (
+            <AppleWeatherAttribution modified inline compact source="weatherkit" />
           )}
         </AmbientReveal>
 
@@ -335,16 +337,16 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
   const stacked = width < 360 || fontScale > 1.3;
   const isNight = useIsNightHour({ coordinate: item.place.coordinate, timeZone: resolveWeatherTimeZone(item.place.countryCode, item.place.timezone) });
   const weatherIcon = item.weatherCondition ? ambientWeatherIcon(item.weatherCondition, isNight, theme) : undefined;
-  const content = <FeedbackPressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${item.title} 목적지 상세 보기`} hapticFeedback="none" onPress={onOpen} style={{ gap: 14, minHeight: stacked ? undefined : 112 }}>
+  const content = <FeedbackPressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${item.title} 목적지 상세 보기`} hapticFeedback="none" onPress={onOpen} style={{ gap: 6, minHeight: 44 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Image source={selected ? ambientUiIcons.check : ambientUiIcons.location} accessible={false} style={{ width: 22, height: 22, tintColor: selected ? theme.clear : theme.muted }} />
-      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <RawText style={{ fontSize: 20, lineHeight: 26, fontWeight: "700", color: theme.text }}>{item.title}</RawText>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: stacked ? "column" : "row", flexWrap: "wrap", alignItems: stacked ? "flex-start" : "baseline", columnGap: 8, rowGap: 2 }}>
+        <RawText style={{ flexShrink: 1, fontSize: 20, lineHeight: 26, fontWeight: "700", color: theme.text }}>{item.title}</RawText>
         <RawText style={[pageStyles.caption, { color: theme.muted }]}>{item.area}{item.label ? ` · ${translateText(getDestinationLabelText(item.label), language)}` : ""}</RawText>
       </View>
       <Text accessible={false} style={{ fontSize: 22, color: theme.muted }}>›</Text>
     </View>
-    <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 12 }}>
+    <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 6 }}>
       <View style={{ flex: stacked ? undefined : 1, minWidth: 0, gap: 2 }}>
         <Text style={{ fontSize: item.departureTime.includes(":") ? 28 : 18, lineHeight: 32, fontWeight: "600", fontVariant: ["tabular-nums"], color: theme.text }}>{item.departureTime}{item.departureTime.includes(":") ? <Text style={[pageStyles.caption, { color: theme.muted }]}> 출발</Text> : null}</Text>
         <Text style={[pageStyles.caption, { color: theme.muted }]}>{item.arrivalTime} {translateText(item.arrivalLabel, language)}</Text>
@@ -359,7 +361,7 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
       </View>
     </View>
     {item.weatherNotice && !selected ? <Text style={[pageStyles.caption, { color: theme.warm }]}>{item.weatherNotice}</Text> : null}
-    {selected ? <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingTop: 12, gap: 6, minHeight: stacked ? undefined : 52 }}>
+    {selected ? <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingTop: 6, gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
         <Image source={item.warningKind === "wind" ? ambientUiIcons.wind : ambientUiIcons.umbrella} accessible={false} style={{ width: 20, height: 20, tintColor: theme.clear }} />
         <Text style={[pageStyles.caption, { flex: 1, color: theme.text }]}>{item.weatherNotice ? item.weatherNotice : getDestinationActionText(item)}</Text>
@@ -368,8 +370,8 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
     </View> : null}
   </FeedbackPressable>;
   return selected
-    ? <AmbientControlSurface style={{ paddingHorizontal: 20, paddingVertical: 18, gap: 0 }}>{content}</AmbientControlSurface>
-    : <View style={{ padding: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}</View>;
+    ? <AmbientControlSurface style={{ paddingHorizontal: 16, paddingVertical: 10 }}>{content}</AmbientControlSurface>
+    : <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}</View>;
 }
 
 function DestinationCard({

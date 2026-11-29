@@ -29,7 +29,7 @@ export function GoogleMapsAttribution({ provider }: { provider?: string }) {
   );
 }
 
-export function AppleWeatherAttribution({ source, modified = false, inline = false }: { source?: string; modified?: boolean; inline?: boolean }) {
+export function AppleWeatherAttribution({ source, modified = false, inline = false, compact = false }: { source?: string; modified?: boolean; inline?: boolean; compact?: boolean }) {
   const theme = useAppTheme();
   const { language } = useContext(LocalizationContext);
   if (source !== "weatherkit") return null;
@@ -38,7 +38,7 @@ export function AppleWeatherAttribution({ source, modified = false, inline = fal
       <Pressable accessibilityRole="link" accessibilityLabel="Apple Weather"
         onPress={() => { void Linking.openURL("https://developer.apple.com/weatherkit/data-source-attribution/"); }}
         style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
-        <Image resizeMode="contain" source={appleMarks[theme.name]} style={{ width: 88, height: 16 }} />
+        <Image resizeMode="contain" source={appleMarks[theme.name]} style={compact ? { width: 77, height: 14 } : { width: 88, height: 16 }} />
       </Pressable>
       {modified && <Text style={{ color: theme.muted, fontSize: 12 }}>
         {modificationNotice[language === "ko" || language === "ja" ? language : "en"]}
@@ -55,11 +55,11 @@ const timezoneCredit = {
 
 const shortTimezoneCredit = { ko: "시간대 보완 자료", en: "Time zone data", ja: "タイムゾーン補完データ" };
 
-export function OpenMeteoTimezoneAttribution({ compact = false }: { compact?: boolean } = {}) {
+export function OpenMeteoTimezoneAttribution({ compact = false, linkFontSize = 13 }: { compact?: boolean; linkFontSize?: number } = {}) {
   const theme = useAppTheme();
   const { language } = useContext(LocalizationContext);
   const label = (compact ? shortTimezoneCredit : timezoneCredit)[language === "ko" || language === "ja" ? language : "en"];
-  const linkStyle = { color: theme.text, textDecorationLine: "underline" as const, fontSize: 13 };
+  const linkStyle = { color: theme.text, textDecorationLine: "underline" as const, fontSize: linkFontSize };
   return (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8 }}>
       <Text style={{ color: theme.muted, fontSize: 12 }}>{label}</Text>
