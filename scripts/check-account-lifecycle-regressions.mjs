@@ -42,7 +42,7 @@ function harness() {
     AccountAuthError, isAccountAuthCancellation:()=>false, getAccountAuthDisplayMessage:e=>e.message,
     completeAccountAction:async()=>true, signOutAccountSession:async()=>{}, deleteAccountSession:async()=>{}, clearLocalAccountSession:async()=>{},
   };
-  for (const key of ['AccountLinked','AccountProfile','TermsRequiredAccepted','AccountAuthStatus','AccountAuthMessage','Route','Gate','OutfitSaved','OutfitSaveMessage','SavedOutfitSnapshot','RecentlyRemovedDestination','WardrobeOwnedItemIds','PhotoWardrobeItems','SelectedWardrobeItemId','RecentlyRemovedWardrobeItemId','AccountGateResult','OnboardingProgress','DestinationSelectionReady','SelectedDestinationPlace','DepartureActivityIntentDestinationId','CommittedDepartureDestinationId','DepartureActivityReplacementDestinationId']) {
+  for (const key of ['ManualWeatherLocation','AccountLinked','AccountProfile','TermsRequiredAccepted','AccountAuthStatus','AccountAuthMessage','Route','Gate','OutfitSaved','OutfitSaveMessage','SavedOutfitSnapshot','RecentlyRemovedDestination','WardrobeOwnedItemIds','PhotoWardrobeItems','SelectedWardrobeItemId','RecentlyRemovedWardrobeItemId','AccountGateResult','OnboardingProgress','DestinationSelectionReady','SelectedDestinationPlace','DepartureActivityIntentDestinationId','CommittedDepartureDestinationId','DepartureActivityReplacementDestinationId']) {
     context['set'+key]=value=>{state[key]=typeof value==='function'?value(state[key]??[]):value;events.push([key,state[key]]);};
   }
   context.clearLinkedAccountState=callback('clearLinkedAccountState',context);

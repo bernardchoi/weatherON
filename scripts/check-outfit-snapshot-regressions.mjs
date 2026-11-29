@@ -68,12 +68,16 @@ await assert.rejects(storage.writeAppValue(key, normalize({ savedOutfitSnapshot:
 failWrite = false;
 assert.deepEqual(normalize(await storage.readAppValue(key, true)).savedOutfitSnapshot, snapshot, "failed transaction preserves previous save");
 const values = new Map();
+const loadWebStorage = () => load("apps/mobile/src/providers/appStorage.web.ts", {
+  "../state/appStateTypes": { appStateStorageKey: key },
+  "../state/persistedAppState": { normalizePersistedAppState: normalize },
+});
 const oldStorage = globalThis.localStorage;
 globalThis.localStorage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
 try {
-  const web = load("apps/mobile/src/providers/appStorage.web.ts");
+  const web = loadWebStorage();
   await web.writeAppValue(key, normalize({ savedOutfitSnapshot: snapshot }), true);
-  assert.deepEqual(normalize(await load("apps/mobile/src/providers/appStorage.web.ts").readAppValue(key, true)).savedOutfitSnapshot, snapshot, "web module restart restores snapshot");
+  assert.deepEqual(normalize(await loadWebStorage().readAppValue(key, true)).savedOutfitSnapshot, snapshot, "web module restart restores snapshot");
 } finally { if (oldStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = oldStorage; }
 
 const hookPath = "apps/mobile/src/state/useWeatherOnAppState.ts";
@@ -269,7 +273,7 @@ const cleanupBindings = {
   updateSavedDestinations: update => logoutEvents.push(["destinations", update(storedAccount.savedDestinations)]),
   signOutAccountSession: async () => { sessionPresent = false; logoutEvents.push(["delete-session"]); },
 };
-for (const name of ["AccountLinked", "AccountProfile", "TermsRequiredAccepted", "SavedOutfitSnapshot", "OutfitSaveMessage", "RecentlyRemovedDestination", "WardrobeOwnedItemIds", "PhotoWardrobeItems", "SelectedWardrobeItemId", "OnboardingProgress", "DestinationSelectionReady", "SelectedDestinationPlace", "DepartureActivityIntentDestinationId", "CommittedDepartureDestinationId", "DepartureActivityReplacementDestinationId", "RecentlyRemovedWardrobeItemId", "AccountGateResult", "AccountAuthStatus", "AccountAuthMessage", "Route"]) {
+for (const name of ["ManualWeatherLocation", "AccountLinked", "AccountProfile", "TermsRequiredAccepted", "SavedOutfitSnapshot", "OutfitSaveMessage", "RecentlyRemovedDestination", "WardrobeOwnedItemIds", "PhotoWardrobeItems", "SelectedWardrobeItemId", "OnboardingProgress", "DestinationSelectionReady", "SelectedDestinationPlace", "DepartureActivityIntentDestinationId", "CommittedDepartureDestinationId", "DepartureActivityReplacementDestinationId", "RecentlyRemovedWardrobeItemId", "AccountGateResult", "AccountAuthStatus", "AccountAuthMessage", "Route"]) {
   cleanupBindings[`set${name}`] = value => logoutEvents.push([name, value]);
 }
 cleanupBindings.clearLinkedAccountState = callback("clearLinkedAccountState", cleanupBindings);
@@ -311,15 +315,15 @@ globalThis.localStorage = {
   setItem: (key, value) => { if (webWriteFails) throw new Error("quota exceeded"); webValues.set(key, value); },
 };
 try {
-  const web = load("apps/mobile/src/providers/appStorage.web.ts");
+  const web = loadWebStorage();
   await web.writeAppValue(key, storedAccount, true);
   webWriteFails = true;
   await assert.rejects(web.writeAppValue(key, createClearedAccountState(storedAccount), true), /quota exceeded/);
-  const restarted = load("apps/mobile/src/providers/appStorage.web.ts");
+  const restarted = loadWebStorage();
   assert.deepEqual(normalize(await restarted.readAppValue(key, true)).savedOutfitSnapshot, storedAccount.savedOutfitSnapshot);
   webWriteFails = false;
   await restarted.writeAppValue(key, createClearedAccountState(storedAccount), true);
-  assert.equal(normalize(await load("apps/mobile/src/providers/appStorage.web.ts").readAppValue(key, true)).savedOutfitSnapshot, null);
+  assert.equal(normalize(await loadWebStorage().readAppValue(key, true)).savedOutfitSnapshot, null);
 } finally { if (oldStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = oldStorage; }
 console.log("Web cleanup durability passed: failed write retains original record; successful retry stays cleared after module restart.");
 
@@ -397,9 +401,9 @@ await nativeMarker.writePendingAccountDeletion(null);
 assert.equal(await nativeMarker.readPendingAccountDeletion(), null);
 globalThis.localStorage = { getItem: key => webValues.get(key) ?? null, setItem: (key, value) => webValues.set(key, value) };
 try {
-  const web = load("apps/mobile/src/providers/appStorage.web.ts");
+  const web = loadWebStorage();
   await load(markerPath, { "./appStorage": web }).writePendingAccountDeletion("server-deleted");
-  assert.equal(await load(markerPath, { "./appStorage": load("apps/mobile/src/providers/appStorage.web.ts") }).readPendingAccountDeletion(), "server-deleted");
+  assert.equal(await load(markerPath, { "./appStorage": loadWebStorage() }).readPendingAccountDeletion(), "server-deleted");
   webValues.set("weatheron.accountDeletion.v1", '"corrupt"');
   await assert.rejects(load(markerPath, { "./appStorage": web }).readPendingAccountDeletion(), "malformed markers fail closed instead of exposing cached account data");
 } finally { if (oldStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = oldStorage; }

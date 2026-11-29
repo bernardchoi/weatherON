@@ -11,6 +11,7 @@ const korean = /[가-힣]/u;
 const preservedKoreanTargets = new Set(["개인정보 보호책임자: 최대현 · support@weatheron.app"]);
 const overrides = {
   en: {
+    "시간대 보완 자료": "Supplemental time zone data",
     "현지 시각 계산에 필요한 시간대 보완 자료": "Supplemental time zone data for local times",
     "Apple 날씨 데이터를 가공한 추천입니다.": "Recommendations use modified Apple Weather data.",
     "확인 안 함": "Not checked",
@@ -201,6 +202,7 @@ const overrides = {
     "저장한 {0}곳 · 눌러서 바꿔보기": "plural:{0} saved location · Tap to change|{0} saved locations · Tap to change",
   },
   ja: {
+    "시간대 보완 자료": "タイムゾーンの補完データ",
     "현지 시각 계산에 필요한 시간대 보완 자료": "現地時刻の計算に使うタイムゾーンの補完データ",
     "Apple 날씨 데이터를 가공한 추천입니다.": "Appleの気象データを加工したおすすめです。",
     "확인 안 함": "未確認",

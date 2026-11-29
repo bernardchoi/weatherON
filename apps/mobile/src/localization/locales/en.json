@@ -1212,6 +1212,7 @@
   "시간당 최대 {0}mm · {1}": "Up to {0}mm · {1} per hour",
   "시간대 교통 예측 반영": "Time-specific traffic prediction applied",
   "시간대 미반영": "Selected time not reflected",
+  "시간대 보완 자료": "Supplemental time zone data",
   "시간대별 강수량": "Precipitation by hour",
   "시간대별 기온 차가 커요.\n벗고 입기 편한 겉옷을 챙겨요.": "Temperatures vary considerably by hour.\nBring outerwear that is easy to put on and take off.",
   "시간대별 예보 확인 중": "Checking hourly forecast",
