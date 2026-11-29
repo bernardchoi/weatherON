@@ -129,6 +129,8 @@ export function HomeScreen({
   const cardViewport = Math.max(1, viewportHeight - (state.destinationCare.originWeather.source === "weatherkit" ? weatherCreditHeight : 0) - timezoneCreditHeight);
   const availableCardHeight = Platform.OS === "ios" && viewportHeight > 0 ? cardViewport : viewportHeight;
   const viewportSpacing = resolveHomeViewportSpacing(availableCardHeight);
+  // Share spare space between cards. At the scroll limit each spacer returns to the original gap.
+  const cardSpacer = Platform.OS === "ios" ? <View pointerEvents="none" style={{ flexGrow: 1, minHeight: viewportSpacing.contentGap, maxHeight: 24 }} /> : null;
   const density = resolveHomeCardDensity(Platform.OS === "ios" ? availableCardHeight : 0, layout.width, fontScale);
   // Debug evidence is limited to layout numbers; never user content or stored records.
   useEffect(() => {
@@ -360,7 +362,7 @@ export function HomeScreen({
           styles.homeContent,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? viewportSpacing.contentGap : Math.max(layout.isShort ? 6 : 8, layout.homeContentGap),
+            gap: Platform.OS === "ios" ? 0 : Math.max(layout.isShort ? 6 : 8, layout.homeContentGap),
             paddingHorizontal: layout.screenHorizontalPadding,
             // 출발·MY의 44pt 제목 행과 첫 줄 시작점을 맞춘다.
             paddingTop: Platform.OS === "ios" ? viewportSpacing.topPadding : layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2,
@@ -377,7 +379,7 @@ export function HomeScreen({
           />
         }
       >
-        <View ref={readHeaderRef} onLayout={() => measureReadArea("header", readHeaderRef.current)} style={styles.topBar}>
+        <View ref={readHeaderRef} onLayout={() => measureReadArea("header", readHeaderRef.current)} style={[styles.topBar, Platform.OS === "ios" && { marginBottom: viewportSpacing.contentGap }]}>
           <View style={styles.iosLocationHeader}>
             {IosHomeWordmark ? <IosHomeWordmark theme={theme} /> : <RawText accessibilityLabel="WeatherON" style={[styles.homeWordmark, { color: theme.muted }]}>Weather<RawText style={{ color: ambientPalette(theme).wordmarkOn }}>ON</RawText></RawText>}
             <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -438,9 +440,13 @@ export function HomeScreen({
         </View>
 
         {HOME_OUTFIT_CARD_VISIBLE ? (
-          <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone)} locationName={state.weather.locationName} weatherBasis={state.weather.locationId === state.destinationCare.originWeather.locationId ? translateText(originBasis) : translateText("목적지")} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
+          <>
+            {cardSpacer}
+            <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone)} locationName={state.weather.locationName} weatherBasis={state.weather.locationId === state.destinationCare.originWeather.locationId ? translateText(originBasis) : translateText("목적지")} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
+          </>
         ) : null}
 
+        {cardSpacer}
         <View
           ref={readPlanRef} onLayout={() => measureReadArea("plan", readPlanRef.current)}
           testID="home-plan-card"
@@ -540,7 +546,7 @@ export function HomeScreen({
           </AmbientReveal>
         </View>
 
-        {alertWeatherProvider ? <View style={styles.cardStack}>
+        {alertWeatherProvider ? <View style={[styles.cardStack, Platform.OS === "ios" && { marginTop: viewportSpacing.contentGap }]}>
             <WeatherStatusPanel
               status={state.weatherProvider.status}
               message={state.weatherProvider.message}
