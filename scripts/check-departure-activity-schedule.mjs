@@ -9,6 +9,7 @@ function load(file) {
   return module.exports;
 }
 const helpers = load("apps/mobile/src/state/appStateHelpers.ts");
+const { isGoogleProvider } = load("apps/mobile/src/utils/googleMapsContent.ts");
 const travel = load("apps/mobile/src/utils/travelEstimate.ts");
 const shared = load("apps/mobile/src/providers/departureLiveActivity.shared.ts");
 const intent = load("apps/mobile/src/state/departureActivityIntent.ts");
@@ -31,6 +32,7 @@ assert.ok(foregroundCallback, "Execute the actual foreground route-recovery call
 const now = Date.parse("2026-11-02T09:00:00+09:00");
 const weather = { locationId: "destination", current: { rainProbabilityPct: 10, windMs: 2 }, hourly: [] };
 const context = {
+  isGoogleProvider,
   ...helpers, ...shared, canScheduleTravelEstimate: travel.canScheduleTravelEstimate,
   nowMinuteTick: now, placeSearchOrigin: { locationId: "origin" }, activeWeatherLocation: { countryCode: "KR" },
   weatherProviderResult: { destinationSnapshots: [weather] }, localePolicy: { language: "ko" }, translateText: value => value,
@@ -358,6 +360,7 @@ for (const timeBasis of ["arrival", "departure"]) {
   let effectNow = requestNow;
   const attempts = new Map(), requests = [];
   const effectContext = {
+    isGoogleProvider, scheduledRoutePointKeys: { current: new WeakMap() },
     ...load("apps/mobile/src/utils/homeUpdateState.ts"), homeRouteRevisionRef: { current: 0 }, setHomeRouteRequests() {},
     ...helpers, getLeavingNowRouteKey: travel.getLeavingNowRouteKey, isLeavingNowRouteResult: travel.isLeavingNowRouteResult,
     appStateHydrated: true, AppState: { currentState: "active" }, nowMinuteTick: requestNow,

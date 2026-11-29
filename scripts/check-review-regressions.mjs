@@ -178,7 +178,10 @@ commit.resolve(); await registering;
 assert.deepEqual(removedFiles, [], "registration component delegates file cleanup to the state owner, which knows saved snapshot references");
 
 // Browser storage must report denied access/quota errors when durable user state is requested.
-const web = load("apps/mobile/src/providers/appStorage.web.ts");
+const web = load("apps/mobile/src/providers/appStorage.web.ts", {
+  "../state/appStateTypes": { appStateStorageKey: key },
+  "../state/persistedAppState": { normalizePersistedAppState: persistenceContext.normalizePersistedAppState },
+});
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 try {
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
@@ -257,6 +260,7 @@ new Function("module", "exports", buildSync({ entryPoints: ["apps/mobile/src/sta
 const umbrellaSignals = { exports: {} };
 new Function("module", "exports", buildSync({ entryPoints: ["apps/mobile/src/utils/umbrellaRainSignals.ts"], bundle: true, platform: "node", format: "cjs", write: false }).outputFiles[0].text)(umbrellaSignals, umbrellaSignals.exports);
 const demo = load("apps/mobile/src/data/demoState.ts", {
+  "../utils/googleMapsContent": load("apps/mobile/src/utils/googleMapsContent.ts"),
   "../utils/umbrellaRainSignals": umbrellaSignals.exports,
   "../state/appStateHelpers": timingHelpers.exports,
   "../localization/react-native": { Platform: { OS: "ios" } },
