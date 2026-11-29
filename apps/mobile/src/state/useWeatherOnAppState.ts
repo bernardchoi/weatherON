@@ -1094,6 +1094,12 @@ export function useWeatherOnAppState() {
   // arrival/departure time even though the native Activity owner was retained.
   const homeDestinationSchedulePreference = homeDepartureDestination?.schedulePreference ?? selectedDestinationSchedulePreference;
   const homeDestinationPlace = homeDepartureDestination?.place ?? selectedDestinationPlace;
+  const homeDestinationEstimate = homeDepartureDestination?.travelEstimate ?? selectedDestinationTravelEstimate;
+  // Track exact request points only in memory, never in saved trip data.
+  const scheduledRoutePointKeys = useRef(new WeakMap<DestinationTravelEstimate, string>());
+  const homeLeavingNowKey = placeSearchOrigin && destinationLeavingNow[homeDestinationPlace.id]
+    ? getLeavingNowRouteKey(placeSearchOrigin, homeDestinationPlace, homeDestinationSchedulePreference.transportMode)
+    : undefined;
   const homeDestinationTargetAt = useMemo(() => {
     if (!homeDepartureDestination || homeDepartureDestination.place.id === selectedDestinationPlace.id) return destinationTargetTimeIso ?? undefined;
     return getRouteArrivalTimeIso(
@@ -1180,6 +1186,7 @@ export function useWeatherOnAppState() {
             continue;
           }
           const estimate = createDestinationTravelEstimate(origin.locationId, place.id, result);
+          scheduledRoutePointKeys.current.set(estimate, nowKey);
           if (place.id === selectedDestinationPlace.id) setPreviewDestinationTravelEstimate(estimate);
           updateSavedDestinations(current => current.map(destination => destination.place.id === place.id ? { ...destination, travelEstimate: estimate } : destination));
           if (place.id === selectedDestinationPlace.id) setDestinationTravelEstimateRequestStatus("idle");
@@ -2642,11 +2649,13 @@ export function useWeatherOnAppState() {
       currentWeatherRevision: homeWeatherCompletionRevision,
       currentWeatherPending: pendingWeatherLocations.includes(homeState.destinationCare.originWeather.locationId),
       destinationWeatherPending: pendingWeatherLocations.includes(homeState.destinationCare.destinationWeather.locationId),
-      routePending: Boolean(placeSearchOrigin && homeRouteRequests[destinationLeavingNow[homeDestinationPlace.id]
-        ? `now:${getLeavingNowRouteKey(placeSearchOrigin, homeDestinationPlace, homeDestinationSchedulePreference.transportMode)}`
+      routePending: Boolean(placeSearchOrigin && homeRouteRequests[homeLeavingNowKey
+        ? `now:${homeLeavingNowKey}`
         : homeRouteRequestKey(placeSearchOrigin, homeDestinationPlace, homeDestinationSchedulePreference, homeDestinationTargetAt)]),
+      scheduledRoutePointKey: scheduledRoutePointKeys.current.get(homeDestinationEstimate),
+      leavingNowRoute: homeLeavingNowKey ? { key: homeLeavingNowKey, state: leavingNowRoutes[homeLeavingNowKey] } : undefined,
     },
-    homeDestinationEstimate: homeDepartureDestination?.travelEstimate ?? selectedDestinationTravelEstimate,
+    homeDestinationEstimate,
     useDestinationWeather,
     umbrellaReviewed,
     smartCareEnabled,
