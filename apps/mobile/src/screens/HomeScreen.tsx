@@ -492,7 +492,7 @@ export function HomeScreen({
                 style={[styles.iosDeparture, { borderColor: theme.border }, isHomeTightLayout(layout) && styles.iosDepartureCompact, Platform.OS === "ios" && [styles.ambientDepartureChip, { borderWidth: 0, paddingHorizontal: 0, borderTopWidth: 0 }], density.compact && { paddingVertical: 2 }]}
               >
                 {compactRoutePendingHere ? <HomeUpdateStatus active={homeMotionActive && !lowPowerMode} testID="home-route-update" pending={true} label={departureDisplay} color={theme.muted} /> : <View style={styles.ambientDepartureRow}>
-                  <Image source={ambientUiIcons.time} style={{ width: 24, height: 24, tintColor: theme.muted }} />
+                  {Platform.OS !== "ios" ? <Image source={ambientUiIcons.time} style={{ width: 24, height: 24, tintColor: theme.muted }} /> : null}
                   <View style={Platform.OS === "ios" ? styles.ambientDepartureInline : { flex: 1, minWidth: 0 }}>
                     {Platform.OS !== "ios" ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureSummaryLabel}</Text> : null}
                     <Text numberOfLines={Platform.OS === "ios" && homeTimingText !== departureSummary.value && fontScale <= 1.3 ? 1 : undefined} adjustsFontSizeToFit={Platform.OS === "ios" && homeTimingText !== departureSummary.value && fontScale <= 1.3} minimumFontScale={0.8} style={[styles.ambientDepartureValue, { color: theme.text }]}>{compactRouteRetriesHere ? departureDisplay : Platform.OS === "ios" ? homeTimingText : departureDisplay}{compactRouteRetriesHere ? " ›" : ""}</Text>
@@ -634,9 +634,9 @@ function DestinationSelectorCard({
           <View style={[styles.destinationSelectIconFrame, { backgroundColor: "transparent" }, Platform.OS === "ios" && { flexShrink: 0 }]} accessibilityElementsHidden>
             <Image source={ambientUiIcons.location} resizeMode="contain" style={[styles.destinationSelectIcon, { tintColor: theme.text }]} />
           </View>
-          <View style={[styles.destinationSelectCopy, Platform.OS === "ios" && { flex: 1, flexShrink: 1 }]}>
+          <View style={[styles.destinationSelectCopy, Platform.OS === "ios" && { flex: 0, flexShrink: 1 }]}>
             <View style={styles.destinationChipTitleRow}>
-              <RawText style={[styles.destinationChipTitle, { color: theme.text }, Platform.OS === "ios" && { flex: 1, flexShrink: 1, fontSize: 24, lineHeight: 32 }]} numberOfLines={1}>{selectedDestination.place.name}</RawText>
+              <RawText style={[styles.destinationChipTitle, { color: theme.text }, Platform.OS === "ios" && { flex: 0, flexShrink: 1, fontSize: 24, lineHeight: 32 }]} numberOfLines={1}>{selectedDestination.place.name}</RawText>
             </View>
 
           </View>
@@ -1303,7 +1303,7 @@ const styles = StyleSheet.create({
   homeLocationAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
   ambientDepartureRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   ambientDepartureInline: { flexShrink: 1, flexDirection: "row", alignItems: "center" },
-  ambientDepartureChip: { minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6 },
+  ambientDepartureChip: { minHeight: 44, justifyContent: "center", borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 6 },
   ambientPreparationRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   ambientPreparationAction: { flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
   ambientForecastChip: { minHeight: 44, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, justifyContent: "center" },

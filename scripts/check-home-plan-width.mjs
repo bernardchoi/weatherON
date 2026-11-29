@@ -38,6 +38,9 @@ for(const width of [320,375,390,440])for(const fontScale of [1,1.3,1.6,2])for(co
  assert.equal(flatten(controls.props.style).flexDirection,width<390||fontScale>1.3?'column':'row');
  assert.equal(departure.props.value,'','iOS destination change must not stack the legacy time fade');
  assert.equal(flatten(departure.props.style).maxWidth,width<390||fontScale>1.3?'100%':'48%');
+ const departureAction=nodes(departure).find(n=>n.type==='Pressable');
+ assert.equal(flatten(departureAction.props.style).justifyContent,'center','Vertically center the iOS timing label in its touch target');
+ assert.ok(!nodes(departure).some(n=>n.type==='Image'&&n.props.source==='time'),'Keep the decorative disc out of the iOS timing label');
  assert.equal(text(controls).includes('도착 예상 20:17'),status!=='loading','Show estimated arrival in the existing time chip');
  assert.ok(!text(controls).includes(body),'Explanation must not compete for horizontal name width');
  assert.equal(!!explanation,status!=='ready');
