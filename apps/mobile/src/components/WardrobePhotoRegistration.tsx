@@ -1,7 +1,7 @@
 import React from "react";
 import * as Crypto from "expo-crypto";
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from "../localization/react-native";
-import type { Purpose, Season, WardrobeCategory, WardrobeItem, WeatherTag } from "@weatheron/shared";
+import type { OuterwearRainProtection, Purpose, Season, WardrobeCategory, WardrobeItem, WeatherTag } from "@weatheron/shared";
 import { ambientUiIcons } from "../ambientAssets";
 import { IosSelectionRow } from "./IosSelectionRow";
 import { useConfirmedOptionFeedback } from "../hooks/useConfirmedOptionFeedback";
@@ -26,7 +26,13 @@ import {
   type WardrobePhotoSource,
 } from "../providers/wardrobePhoto";
 
-type Draft = Pick<WardrobeItem, "name" | "category" | "seasons" | "purposes" | "weatherTags">;
+type Draft = Pick<WardrobeItem, "name" | "category" | "seasons" | "purposes" | "weatherTags" | "outerwearRainProtection">;
+type RainProtectionChoice = OuterwearRainProtection | "unknown";
+const rainProtectionLabels: Record<RainProtectionChoice, string> = {
+  unknown: "확인 안 함",
+  "water-repellent": "발수 (약한 비)",
+  waterproof: "방수 표기 확인",
+};
 type Status = "idle" | "picking" | "analyzing" | "ready" | "saving" | "error";
 
 const categories: WardrobeCategory[] = ["outer", "top", "bottom", "shoes", "accessory"];
@@ -82,7 +88,8 @@ export function WardrobePhotoRegistration({
     try {
       const result = await analyzeWardrobePhoto(photo);
       setAnalysis(result);
-      if (!draftEdited.current) setDraft(toDraft(result));
+      // Never accept a waterproofing claim inferred from an image.
+      if (!draftEdited.current) setDraft(toDraft(result, false));
       setStatus("ready");
       setDetailsOpen(result.quality !== "good" || result.confidence < 0.72);
       setMessage(getAnalysisMessage(result));
@@ -113,6 +120,7 @@ export function WardrobePhotoRegistration({
         return;
       }
       draftEdited.current = false;
+      setDraft(current => ({ ...current, outerwearRainProtection: undefined }));
       replacePreparedPhoto(photo);
       setPreviewUri(photo.previewUri);
       await runAnalysis(photo);
@@ -239,10 +247,14 @@ export function WardrobePhotoRegistration({
                 style={[[styles.input, { color: theme.text, backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.input]}
                 maxLength={30}
               />
-              <ChoiceRow multiple={false} label="옷 종류" values={categories} selected={[draft.category]} labelFor={getWardrobeCategoryLabel} onToggle={(category) => { draftEdited.current = true; setDraft((current) => ({ ...current, category })); }} />
+              <ChoiceRow multiple={false} label="옷 종류" values={categories} selected={[draft.category]} labelFor={getWardrobeCategoryLabel} onToggle={(category) => { draftEdited.current = true; setDraft((current) => ({ ...current, category, outerwearRainProtection: category === "outer" ? current.outerwearRainProtection : undefined })); }} />
               <ChoiceRow label="입는 계절" values={seasons} selected={draft.seasons} labelFor={getPhotoTagLabel} onToggle={(season) => { draftEdited.current = true; setDraft((current) => ({ ...current, seasons: toggleValue(current.seasons, season) })); }} />
               <ChoiceRow label="입는 상황" values={purposes} selected={draft.purposes} labelFor={getPhotoTagLabel} onToggle={(purpose) => { draftEdited.current = true; setDraft((current) => ({ ...current, purposes: toggleValue(current.purposes, purpose) })); }} />
               <ChoiceRow label="어울리는 날씨" values={weatherTags} selected={draft.weatherTags} labelFor={getPhotoTagLabel} onToggle={(weatherTag) => { draftEdited.current = true; setDraft((current) => ({ ...current, weatherTags: toggleValue(current.weatherTags, weatherTag) })); }} />
+              {draft.category === "outer" ? <ChoiceRow<RainProtectionChoice> multiple={false} label="겉옷의 비 차단" values={["unknown", "water-repellent", "waterproof"]} selected={[draft.outerwearRainProtection ?? "unknown"]} labelFor={value => rainProtectionLabels[value]} onToggle={value => {
+                draftEdited.current = true;
+                setDraft(current => ({ ...current, outerwearRainProtection: value === "unknown" ? undefined : value }));
+              }} /> : null}
             </View>
           ) : null}
 
@@ -314,8 +326,9 @@ function FieldLabel({ label }: { label: string }) {
   return <Text style={[[styles.fieldLabel, { color: theme.text }], Platform.OS === "ios" && ambientVisual.fieldLabel]}>{label}</Text>;
 }
 
-function toDraft(item: Pick<WardrobeItem, "name" | "category" | "seasons" | "purposes" | "weatherTags">): Draft {
-  return { name: item.name, category: item.category, seasons: [...item.seasons], purposes: [...item.purposes], weatherTags: [...item.weatherTags] };
+function toDraft(item: Draft, retainProtection = true): Draft {
+  return { name: item.name, category: item.category, seasons: [...item.seasons], purposes: [...item.purposes], weatherTags: [...item.weatherTags],
+    outerwearRainProtection: retainProtection && item.category === "outer" ? item.outerwearRainProtection : undefined };
 }
 
 function toggleValue<T>(values: T[], value: T): T[] {

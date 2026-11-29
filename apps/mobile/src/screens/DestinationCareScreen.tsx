@@ -473,6 +473,7 @@ export function DestinationCareScreen({
             </View>
           </View>
           <OutfitGrid outfit={destinationOutfit} maxItems={4} compact singleRow={!compactControls} />
+          {destinationOutfit.preparation.needsWaterproofOuterwear ? <Text style={[[styles.outfitReason, { color: theme.warm }], Platform.OS === "ios" && ambientVisual.outfitReason]}>방수 겉옷을 따로 확인해요</Text> : null}
           {destinationOutfit.preparation.missingItemNames.length > 0 ? <Text style={[[styles.outfitReason, { color: theme.warm }], Platform.OS === "ios" && ambientVisual.outfitReason]}>추가 준비: {destinationOutfit.preparation.missingItemNames.join(", ")}</Text> : null}
         </AmbientReveal>
 

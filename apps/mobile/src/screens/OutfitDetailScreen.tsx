@@ -98,7 +98,7 @@ export function OutfitDetailScreen({
             <Text style={[pageStyles.compactCaption, { color: theme.warm }]}>추가 준비: {state.outfit.preparation.missingItemNames.map(name => Object.values(state.outfit.items).some(item => item?.name === name && item.source === "photo") ? name : localize(name)).join(", ")}</Text>
           ) : null}
           {state.outfit.preparation.rainProtectionGaps.length > 0 ? (
-            <Text style={[pageStyles.compactCaption, { color: theme.warm }]}>온열 조건에 맞는 비 대응 품목이 부족해요: {state.outfit.preparation.rainProtectionGaps.map(slot => localize(getOutfitSlotLabel(slot))).join(", ")}. 별도 비 대비가 필요해요.</Text>
+            <Text style={[pageStyles.compactCaption, { color: theme.warm }]}>온열 조건에 맞는 비 대응 품목이 부족해요: {state.outfit.preparation.rainProtectionGaps.map(slot => localize(slot === "outer" && state.outfit.preparation.needsWaterproofOuterwear ? "방수 겉옷" : getOutfitSlotLabel(slot))).join(", ")}. 별도 비 대비가 필요해요.</Text>
           ) : null}
   </>;
 

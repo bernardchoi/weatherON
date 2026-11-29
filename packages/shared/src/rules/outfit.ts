@@ -5,7 +5,7 @@ import type { WeatherSnapshot } from "../types/weather";
 import { validTemperature, validMeasure, thermalPreparation } from "./thermalJudgment";
 import { OUTFIT_RULE_VERSION } from "./constants";
 import { getWeatherSignals } from "./weatherSignals";
-import { selectWardrobeItem } from "./wardrobeSelect";
+import { hasSuitableRainProtection, requiresWaterproofOuterwear, selectWardrobeItem } from "./wardrobeSelect";
 
 export function recommendOutfit(
   weather: WeatherSnapshot,
@@ -24,20 +24,23 @@ export function recommendOutfit(
   const signals = getWeatherSignals(weather);
   const top = temperatureAvailable ? selectWardrobeItem(wardrobe, "top", signals, profile) : undefined;
   const bottom = temperatureAvailable ? selectWardrobeItem(wardrobe, "bottom", signals, profile) : undefined;
-  const shoes = temperatureAvailable ? selectWardrobeItem(wardrobe, "shoes", signals, profile) : undefined;
-  const accessory = temperatureAvailable && shouldUseAccessory(signals) ? selectWardrobeItem(wardrobe, "accessory", signals, profile) : undefined;
-  const outer = temperatureAvailable && shouldUseOuter(signals) ? selectWardrobeItem(wardrobe, "outer", signals, profile) : undefined;
+  const selectOptional = (slot: "outer" | "shoes" | "accessory") => wardrobe.some(item => item.category === slot)
+    ? selectWardrobeItem(wardrobe, slot, signals, profile) : undefined;
+  const shoes = temperatureAvailable ? selectOptional("shoes") : undefined;
+  const accessory = temperatureAvailable && shouldUseAccessory(signals) ? selectOptional("accessory") : undefined;
+  const outer = temperatureAvailable && shouldUseOuter(signals) ? selectOptional("outer") : undefined;
   const reasons = buildReasons(weather, signals, Boolean(accessory && (!signals.isRainy || accessory.weatherTags.includes("rain"))), temperatureLabel, temperatureAvailable);
   const items = { outer, top, bottom, shoes, accessory };
   const selectedItems = Object.values(items).filter((item): item is WardrobeItem => Boolean(item));
+  const rainProtectionGaps = temperatureAvailable && signals.isRainy
+    ? (["outer", "shoes", "accessory"] as const).filter(slot => !hasSuitableRainProtection(items[slot], signals))
+    : [];
   const preparation = {
     ownedItemCount: selectedItems.filter((item) => item.owned).length,
     totalItemCount: selectedItems.length,
     missingItemNames: selectedItems.filter((item) => !item.owned).map((item) => item.name),
-    rainProtectionGaps: temperatureAvailable && signals.isRainy
-      ? [outer, shoes, accessory].filter((item) => !item?.weatherTags.includes("rain"))
-          .map((item) => item?.category ?? "accessory")
-      : [],
+    rainProtectionGaps,
+    ...(requiresWaterproofOuterwear(signals) && rainProtectionGaps.includes("outer") ? { needsWaterproofOuterwear: true as const } : {}),
   };
 
   const reliable = !weather.stale && !weather.locationUnverified && weather.source !== "cache" && weather.source !== "fallback";

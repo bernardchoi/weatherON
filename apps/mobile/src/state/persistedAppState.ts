@@ -420,6 +420,8 @@ function normalizePhotoWardrobeItem(value: unknown): WardrobeItem | null {
     seasons: normalizedSeasons,
     purposes: normalizedPurposes,
     weatherTags: normalizedWeatherTags,
+    ...(item.category === "outer" && (item.outerwearRainProtection === "water-repellent" || item.outerwearRainProtection === "waterproof")
+      ? { outerwearRainProtection: item.outerwearRainProtection } : {}),
     imageUrl: toStoredWardrobePhotoUri(item.imageUrl).slice(0, 2_000),
     owned: true,
     photoPolicyVersion: typeof item.photoPolicyVersion === "string" ? item.photoPolicyVersion.slice(0, 80) : undefined,
