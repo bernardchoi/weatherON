@@ -1,3 +1,4 @@
+import "./check-wardrobe-rain-storage.mjs";
 import "./check-kma-alert-ingestion.mjs";
 import "./check-japan-weather-alerts.mjs";
 import "./check-weather-guidance.mjs";
@@ -32,6 +33,7 @@ const demo = load("apps/mobile/src/data/demoState.ts", {
   "../state/appStateHelpers": appStateHelpersModule.exports,
   "../utils/zonedDateTime": zonedDateTime,
   "../utils/travelEstimate": travelTiming,
+  "../utils/googleMapsContent": load("apps/mobile/src/utils/googleMapsContent.ts"),
 });
 let now = Date.parse("2026-07-01T12:00:00+09:00");
 const base = { ...shared.gangneungClearSnapshot, timezone: "Asia/Seoul", observedAt: new Date(now).toISOString(), source: "openmeteo", stale: false,
@@ -130,6 +132,32 @@ for (const item of [outfit.items.outer, outfit.items.shoes, outfit.items.accesso
   assert.ok(outfit.preparation.missingItemNames.includes(item.name));
 }
 assert.deepEqual(outfit.preparation.rainProtectionGaps, []);
+// Waterproofing is independent of the legacy rain tag and applies to outerwear only.
+const shell = { ...outfit.items.outer, id: "verified-shell", name: "방수 쉘", outerwearRainProtection: "waterproof", owned: false };
+const showerJacket = { ...shell, id: "photo-shower-jacket", name: "긴 이름의 가벼운 발수 재킷", source: "photo", outerwearRainProtection: "water-repellent", owned: true };
+const legacyJacket = { ...showerJacket, id: "photo-legacy", outerwearRainProtection: undefined };
+const rainWardrobe = wardrobe.filter(item => item.category !== "outer");
+const recommendation = (conditions, ...outerwear) => shared.recommendOutfit(conditions, shared.defaultPreferenceProfile, [...rainWardrobe, ...outerwear]);
+const heavy = { ...rainy, current: { ...rainy.current, precipitationMm: 5 } };
+const windyRain = { ...rainy, current: { ...rainy.current, windMs: 8 } };
+for (const partial of [legacyJacket, showerJacket]) {
+  assert.equal(recommendation(rainy, partial, shell).items.outer.id, partial.id);
+  for (const conditions of [heavy, windyRain]) {
+    const ready = recommendation(conditions, partial, shell);
+    assert.equal(ready.items.outer.id, shell.id);
+    assert.ok(ready.preparation.missingItemNames.includes(shell.name), "suitability never implies ownership");
+    assert.ok(!ready.preparation.rainProtectionGaps.includes("outer"));
+    const fallback = recommendation(conditions, partial);
+    assert.equal(fallback.items.outer.id, partial.id);
+    assert.ok(fallback.preparation.rainProtectionGaps.includes("outer"));
+    assert.equal(fallback.preparation.needsWaterproofOuterwear, true);
+  }
+}
+const untaggedShell = { ...shell, weatherTags: ["dry"] };
+assert.equal(recommendation(heavy, showerJacket, untaggedShell).items.outer.id, shell.id, "explicit waterproofing supersedes a missing generic rain tag");
+const winterShell = { ...shell, seasons: ["winter"], weatherTags: ["rain", "cold"] };
+assert.equal(recommendation(heavy, showerJacket, winterShell).preparation.needsWaterproofOuterwear, true);
+assert.deepEqual(recommendation(heavy).preparation.rainProtectionGaps, ["outer"], "an absent outer slot must not be labeled accessory");
 const otherOwnership = wardrobe.map((item) => ({ ...item, owned: item.weatherTags.includes("cold") ? !item.owned : item.owned }));
 assert.deepEqual(shared.recommendOutfit(rainy, shared.defaultPreferenceProfile, otherOwnership).preparation, outfit.preparation);
 assert.equal("matchPct" in outfit, false);

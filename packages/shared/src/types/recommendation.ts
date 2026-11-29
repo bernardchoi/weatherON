@@ -36,6 +36,7 @@ export type OutfitRecommendation = {
     totalItemCount: number;
     missingItemNames: string[];
     rainProtectionGaps: string[];
+    needsWaterproofOuterwear?: true;
   };
   decisionText: string;
   timeAdvice: Array<{ time: string; text: string }>;

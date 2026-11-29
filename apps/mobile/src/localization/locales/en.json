@@ -2337,5 +2337,13 @@
   "특보 원문 보기": "Read the original alert",
   "야외 활동을 피하고 실내에서 쉬어요": "Avoid outdoor activity and rest indoors",
   "중대경보": "Critical warning",
-  "폭염중대경보": "Extreme heat warning"
+  "폭염중대경보": "Extreme heat warning",
+  "겉옷의 비 차단": "Outerwear rain protection",
+  "발수 (약한 비)": "Water-repellent (light rain)",
+  "방수 겉옷": "Waterproof outerwear",
+  "방수 겉옷을 따로 확인해요": "Check for waterproof outerwear",
+  "방수 표기 확인": "Labeled waterproof",
+  "현지 시각 계산에 필요한 시간대 보완 자료": "Supplemental time zone data for local times",
+  "확인 안 함": "Not checked",
+  "Apple 날씨 데이터를 가공한 추천입니다.": "Recommendations use modified Apple Weather data."
 }

@@ -54,6 +54,8 @@ export function normalizeSavedOutfitSnapshot(value: unknown): SavedOutfitSnapsho
       id: item.id, name: item.name, category: slot, source: item.source as WardrobeItem["source"],
       imageUrl: toStoredWardrobePhotoUri(item.imageUrl), owned: item.owned,
       seasons: [...item.seasons] as WardrobeItem["seasons"], purposes: [...item.purposes] as WardrobeItem["purposes"], weatherTags: [...item.weatherTags] as WardrobeItem["weatherTags"],
+      ...(slot === "outer" && (item.outerwearRainProtection === "water-repellent" || item.outerwearRainProtection === "waterproof")
+        ? { outerwearRainProtection: item.outerwearRainProtection } : {}),
       ...(typeof item.ownerId === "string" ? { ownerId: item.ownerId } : {}),
       ...(typeof item.photoPolicyVersion === "string" ? { photoPolicyVersion: item.photoPolicyVersion } : {}),
       ...(typeof item.photoDigest === "string" ? { photoDigest: item.photoDigest } : {}),
@@ -68,7 +70,8 @@ export function normalizeSavedOutfitSnapshot(value: unknown): SavedOutfitSnapsho
       id: outfit.id, weatherSnapshotId: outfit.weatherSnapshotId, ruleVersion: outfit.ruleVersion, variant: outfit.variant as OutfitRecommendation["variant"],
       items, decisionText: outfit.decisionText, reasons: [...outfit.reasons],
       timeAdvice: outfit.timeAdvice.map(item => ({ time: item.time as string, text: item.text as string })),
-      preparation: { ownedItemCount: prep.ownedItemCount as number, totalItemCount: prep.totalItemCount as number, missingItemNames: [...prep.missingItemNames], rainProtectionGaps: [...prep.rainProtectionGaps] },
+      preparation: { ownedItemCount: prep.ownedItemCount as number, totalItemCount: prep.totalItemCount as number, missingItemNames: [...prep.missingItemNames], rainProtectionGaps: [...prep.rainProtectionGaps],
+        ...(prep.needsWaterproofOuterwear === true && prep.rainProtectionGaps.includes("outer") ? { needsWaterproofOuterwear: true as const } : {}) },
     },
   };
 }

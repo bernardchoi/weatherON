@@ -19,18 +19,37 @@ export function selectWardrobeItem(
   // 온열 조건을 충족한 비 대응 품목 안에서만 보유품을 우선한다.
   const needsRainProtection = signals.isRainy && ["outer", "shoes", "accessory"].includes(category);
   const weatherReadyCandidates = seasonReadyCandidates.filter((item) =>
-    needsRainProtection ? item.weatherTags.includes("rain") : matchesDesiredWeather(item, desiredTags));
-  const weatherReadyOwnedCandidates = weatherReadyCandidates.filter((item) => item.owned);
+    needsRainProtection ? hasSuitableRainProtection(item, signals) : matchesDesiredWeather(item, desiredTags));
+  // If nothing meets the stronger requirement, retain the best partial outfit.
+  // The same suitability check in recommendOutfit leaves its protection gap open.
+  const rainFallback = needsRainProtection && weatherReadyCandidates.length === 0
+    ? seasonReadyCandidates.filter(isRainReady) : [];
+  const usableCandidates = rainFallback.length > 0 ? rainFallback : weatherReadyCandidates;
+  const weatherReadyOwnedCandidates = usableCandidates.filter((item) => item.owned);
   const rankingCandidates =
     weatherReadyOwnedCandidates.length > 0
       ? weatherReadyOwnedCandidates
-      : weatherReadyCandidates.length > 0
-        ? weatherReadyCandidates
+      : usableCandidates.length > 0
+        ? usableCandidates
         : seasonReadyCandidates.length > 0
           ? seasonReadyCandidates
           : candidates;
   const ranked = [...rankingCandidates].sort((a, b) => scoreItem(b, signals, profile) - scoreItem(a, signals, profile));
   return ranked[0];
+}
+
+export function requiresWaterproofOuterwear(signals: WeatherSignals): boolean {
+  return signals.isRainy && (signals.isHeavyRain || signals.maxWindMs >= 8);
+}
+
+export function hasSuitableRainProtection(item: WardrobeItem | undefined, signals: WeatherSignals): boolean {
+  if (!item || !isThermallyCompatible(item, signals)) return false;
+  return item.category === "outer" && requiresWaterproofOuterwear(signals)
+    ? item.outerwearRainProtection === "waterproof" : isRainReady(item);
+}
+
+function isRainReady(item: WardrobeItem): boolean {
+  return item.weatherTags.includes("rain") || (item.category === "outer" && (item.outerwearRainProtection === "waterproof" || item.outerwearRainProtection === "water-repellent"));
 }
 
 function scoreItem(item: WardrobeItem, signals: WeatherSignals, profile: UserPreferenceProfile): number {

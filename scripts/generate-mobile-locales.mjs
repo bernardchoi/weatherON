@@ -11,6 +11,14 @@ const korean = /[가-힣]/u;
 const preservedKoreanTargets = new Set(["개인정보 보호책임자: 최대현 · support@weatheron.app"]);
 const overrides = {
   en: {
+    "현지 시각 계산에 필요한 시간대 보완 자료": "Supplemental time zone data for local times",
+    "Apple 날씨 데이터를 가공한 추천입니다.": "Recommendations use modified Apple Weather data.",
+    "확인 안 함": "Not checked",
+    "발수 (약한 비)": "Water-repellent (light rain)",
+    "방수 표기 확인": "Labeled waterproof",
+    "겉옷의 비 차단": "Outerwear rain protection",
+    "방수 겉옷": "Waterproof outerwear",
+    "방수 겉옷을 따로 확인해요": "Check for waterproof outerwear",
     "외 {0}건": "plural:+{0} more alert|+{0} more alerts",
     "폭염중대경보": "Extreme heat warning",
     "중대경보": "Critical warning",
@@ -193,6 +201,14 @@ const overrides = {
     "저장한 {0}곳 · 눌러서 바꿔보기": "plural:{0} saved location · Tap to change|{0} saved locations · Tap to change",
   },
   ja: {
+    "현지 시각 계산에 필요한 시간대 보완 자료": "現地時刻の計算に使うタイムゾーンの補完データ",
+    "Apple 날씨 데이터를 가공한 추천입니다.": "Appleの気象データを加工したおすすめです。",
+    "확인 안 함": "未確認",
+    "발수 (약한 비)": "撥水（弱い雨）",
+    "방수 표기 확인": "防水表示を確認済み",
+    "겉옷의 비 차단": "アウターの雨対策",
+    "방수 겉옷": "防水アウター",
+    "방수 겉옷을 따로 확인해요": "防水アウターを別に確認しましょう",
     "외 {0}건": "ほか{0}件",
     "폭염중대경보": "猛暑重大警報",
     "중대경보": "重大警報",
