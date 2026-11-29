@@ -53,7 +53,7 @@ function visitClocks(node){if(ts.isPropertyAssignment(node)&&node.name.getText(a
 assert.equal(notificationClocks.length,2,'Selected and committed Home models both carry an automation clock');
 const demoAst=ts.createSourceFile('demo.ts',fs.readFileSync('apps/mobile/src/data/demoState.ts','utf8'),ts.ScriptTarget.Latest,true);
 const notificationTiming=demoAst.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='getDestinationNotificationTiming').getText(demoAst);
-const notificationBindings={...travel,...helpers,isValidTimeText:value=>/^\d{2}:\d{2}$/.test(value),getWeatherAtDeparture:weather=>weather};
+const notificationBindings={...travel,...helpers,...load("apps/mobile/src/utils/googleMapsContent.ts"),isValidTimeText:value=>/^\d{2}:\d{2}$/.test(value),getWeatherAtDeparture:weather=>weather};
 const getNotificationTiming=new Function(...Object.keys(notificationBindings),ts.transpileModule(notificationTiming,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+';return getDestinationNotificationTiming;')(...Object.values(notificationBindings));
 for(const expression of notificationClocks){
  const clock=new Function('Date','nowMinuteTick',`return (${expression});`)(DecisionDate,now);

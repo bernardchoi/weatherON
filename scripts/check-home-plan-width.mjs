@@ -27,6 +27,9 @@ for(const width of [320,375,390,440])for(const fontScale of [1,1.3,1.6,2])for(co
  env.homeTimingText=status==='loading'?'경로 확인 중':'도착 예상 20:17';
  env.styles={};for(const property of styles.properties){const key=property.name.getText(ast);if(/destinationSelect|destinationChipTitle|destinationEmpty|destinationSheet|iosDeparture|ambientDeparture|iosSecondaryText|homePlanCard/.test(key))env.styles[key]=vm.runInNewContext('('+property.initializer.getText(ast)+')',env);}
  env.onRefreshWeather=()=>{};
+ env.OpenMeteoTimezoneAttribution='TimezoneCredit';
+ env.GoogleMapsAttribution='GoogleCredit';
+ env.selectedDestinationTravelEstimate={status};
  env.AmbientReveal='Reveal';env.AmbientChange='Change';
  const project=extra=>{const x={...env,...extra};for(const [key,value] of Object.entries(expressions))x[key]=vm.runInNewContext('('+value+')',x);return x;};
  Object.assign(env,project());

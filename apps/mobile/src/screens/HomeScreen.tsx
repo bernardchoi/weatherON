@@ -122,8 +122,13 @@ export function HomeScreen({
   const viewportHeight = useContext(HomeViewportContext);
   const [contentHeight, setContentHeight] = useState(0);
   const { fontScale } = useWindowDimensions();
-  const viewportSpacing = resolveHomeViewportSpacing(viewportHeight);
-  const density = resolveHomeCardDensity(Platform.OS === "ios" ? viewportHeight : 0, layout.width, fontScale);
+  const [weatherCreditHeight, setWeatherCreditHeight] = useState(0);
+  const [timezoneCreditHeight, setTimezoneCreditHeight] = useState(0);
+  // The dock is already excluded. Reserve the actual credit rows before sizing the hero and cards.
+  const cardViewport = Math.max(1, viewportHeight - (state.destinationCare.originWeather.source === "weatherkit" ? weatherCreditHeight : 0) - timezoneCreditHeight);
+  const availableCardHeight = Platform.OS === "ios" && viewportHeight > 0 ? cardViewport : viewportHeight;
+  const viewportSpacing = resolveHomeViewportSpacing(availableCardHeight);
+  const density = resolveHomeCardDensity(Platform.OS === "ios" ? availableCardHeight : 0, layout.width, fontScale);
   // Debug evidence is limited to layout numbers; never user content or stored records.
   useEffect(() => {
     if (!__DEV__ || Platform.OS !== "ios" || viewportHeight === 0 || contentHeight === 0) return;
@@ -360,10 +365,13 @@ export function HomeScreen({
         <View ref={readHeaderRef} onLayout={() => measureReadArea("header", readHeaderRef.current)} style={styles.topBar}>
           <View style={styles.iosLocationHeader}>
             {IosHomeWordmark ? <IosHomeWordmark theme={theme} /> : <RawText accessibilityLabel="WeatherON" style={[styles.homeWordmark, { color: theme.muted }]}>Weather<RawText style={{ color: ambientPalette(theme).wordmarkOn }}>ON</RawText></RawText>}
-            <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${currentLocationName}, ${locationStatus.value}, 위치 변경`} onPress={() => onNavigate("H2")} style={styles.homeLocationAction}>
-              <Image source={ambientUiIcons.location} style={{ width: 20, height: 20, tintColor: theme.muted }} />
-              <RawText style={[styles.iosLocationName, { color: theme.text, flex: 1 }]} numberOfLines={2}>{currentLocationName}</RawText>
-            </FeedbackPressable>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${currentLocationName}, ${locationStatus.value}, 위치 변경`} onPress={() => onNavigate("H2")} style={[styles.homeLocationAction, { flex: 1 }]}>
+                <Image source={ambientUiIcons.location} style={{ width: 20, height: 20, tintColor: theme.muted }} />
+                <RawText style={[styles.iosLocationName, { color: theme.text, flex: 1 }]} numberOfLines={2}>{currentLocationName}</RawText>
+              </FeedbackPressable>
+              <GoogleMapsAttribution provider={currentWeather.locationId.startsWith("google-") ? "google" : undefined} />
+            </View>
             <HomeUpdateStatus active={homeMotionActive && !lowPowerMode} testID="home-weather-update" pending={currentWeatherPending} label={refreshMessage || locationStatus.value} color={theme.muted} />
           </View>
           <NotificationBellButton
@@ -396,8 +404,9 @@ export function HomeScreen({
             theme={theme}
             onOpenForecast={() => onNavigate("H6")}
           />
-          <AppleWeatherAttribution modified source={currentWeather.source} />
-          <GoogleMapsAttribution provider={currentWeather.locationId.startsWith("google-") ? "google" : undefined} />
+          {currentWeather.source === "weatherkit" && <View onLayout={event => setWeatherCreditHeight(event.nativeEvent.layout.height)}>
+            <AppleWeatherAttribution inline={Platform.OS === "ios"} modified source={currentWeather.source} />
+          </View>}
           {activeWeatherAlert ? (
             <SpecialWeatherAlertCard
               alert={activeWeatherAlert}
@@ -467,7 +476,9 @@ export function HomeScreen({
             </HomeValueTransition>
           ) : null}
           </AmbientChange>
-          <OpenMeteoTimezoneAttribution />
+          <View onLayout={event => setTimezoneCreditHeight(event.nativeEvent.layout.height)}>
+            <OpenMeteoTimezoneAttribution compact={Platform.OS === "ios"} />
+          </View>
           <GoogleMapsAttribution provider={homeDestinationPlace.provider === "google" ? "google" : selectedDestinationTravelEstimate.provider} />
           {Platform.OS === "ios" && showPlanPreparation ? <AmbientChange changeKey={`${selectedDestination?.place.id}:${companionMessage}`} order={1} testID="home-plan-preparation" style={{ gap: 6 }}>
             <Text numberOfLines={density.compact ? 2 : undefined} style={{ color: theme.text, fontSize: density.compact ? 15 : 18, lineHeight: density.compact ? 21 : 26 }}>{summarizeHomeOutfit(companionMessage, forecastNow, outingWeather.timezone)}</Text>
