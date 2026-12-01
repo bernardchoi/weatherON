@@ -101,6 +101,7 @@ for(const width of [320,375,390,440])for(const fontScale of [1,1.3,1.6,2])for(co
 const outfitCard = ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='HomeOutfitPreviewCard');
 const outfitEnv = {
   React:{createElement:jsx}, Platform:{OS:'ios'}, FeedbackPressable:'Pressable', View:'View', Text:'Text', Image:'Image',
+  RawText:'RawText', LocalizationContext:{}, useContext:()=>({language:'ko'}), useState:value=>[value,()=>{}],
   styles:{}, OutfitMotionImage:'OutfitMotionImage', ambientUiIcons:{expand:'expand',droplet:'drop'}, useAmbientEntrance:()=>({}), isHomeTightLayout:()=>false,
   buildOutfitPreview:previewExports.buildOutfitPreview, OutfitPrecipitationRow:({forecast,testID})=>forecast?jsx('View',{testID},jsx('Text',{},forecast)):null,
   translateText:s=>s, getDisplayLocationName:s=>s, getOutfitImageSource:()=>null,
@@ -141,8 +142,63 @@ for (const width of [320, 390, 440]) for(const fontScale of [1,1.6]) {
   assert.ok(!nodes(noRain).some(n=>n.props.testID==='home-outfit-precipitation'));
   assert.equal(flatten(withRain.props.style).paddingTop,flatten(noRain.props.style).paddingTop,'Forecast must not change outer card padding');
   assert.ok(text(withRain).includes('겉옷을 챙겨요'));
-  assert.equal(nodes(withRain).find(n=>n.props.testID==='home-outfit-advice').props.numberOfLines,fontScale>1.3?undefined:2);
+  assert.equal(nodes(withRain).find(n=>n.props.testID==='home-outfit-advice').props.numberOfLines,undefined);
 }
+// Exercise the real card's native event handlers, without pretending to measure iOS fonts here.
+for (const language of ['ko','en','ja']) {
+  let cursor=0, width=375, fontScale=1;
+  const slots=[];
+  const layer={id:'layer',name:'layer',imageUrl:'layer'}, shoes={id:'shoes',name:'shoes',imageUrl:'shoes'};
+  const summary='두툼한 겉옷에 목도리도 챙겨요 · 얼음·혼합 강수엔 방수와 미끄럼을 살펴요 · 오늘 12:00 무렵 얼음·혼합 강수 예보';
+  const input={density:{compact:true,stackOutfit:false,outfitPhotoHeight:60},viewportSpacing:{outfitTop:8,outfitBottom:8},
+    outfit:{decisionText:summary,items:{outer:layer,shoes}},summary,weatherBasis:'현재 위치',locationName:'Test',theme:{},onPress(){}};
+  const render=()=>{
+    cursor=0;
+    return vm.runInNewContext(code(outfitCard.getText(ast)+'\nHomeOutfitPreviewCard(input)'),{
+      ...outfitEnv,input,getOutfitImageSource:url=>url,useResponsiveLayout:()=>({width}),useWindowDimensions:()=>({fontScale}),
+      useContext:()=>({language}),translateText:(value,lang)=>lang&&lang!=='ko'?lang+': '+value:value,
+      useState:initial=>{const index=cursor++;if(!(index in slots))slots[index]=initial;return [slots[index],value=>{slots[index]=value;}];},
+    });
+  };
+  const find=(tree,id)=>nodes(tree).find(n=>n.props.testID===id);
+  const row=tree=>find(tree,'home-outfit-layout');
+  const advice=tree=>find(tree,'home-outfit-advice');
+  const guidance=tree=>find(tree,'home-outfit-guidance');
+  const layoutEvent=(tree,width)=>row(tree).children[0].props.onLayout({nativeEvent:{layout:{width}}});
+  const measure=(tree,count)=>advice(tree).props.onTextLayout({nativeEvent:{lines:Array(count).fill({})}});
+  layoutEvent(render(),180);
+  let tree=render();
+  assert.ok(find(row(tree),'home-outfit-guidance'));
+  assert.equal(advice(tree).props.numberOfLines,undefined,'Native measurement must see all wrapped lines');
+  measure(tree,2);
+  tree=render();
+  assert.ok(find(row(tree),'home-outfit-guidance'),'Two measured lines stay beside the photos');
+  const originalText=text(advice(tree)), originalRail=JSON.stringify(find(row(tree),'home-outfit-photo-rail'));
+  measure(tree,3);
+  tree=render();
+  assert.ok(!find(row(tree),'home-outfit-guidance'),'Long advice moves out of the photo row');
+  assert.equal(flatten(row(tree).props.style).flexDirection,'row','The side-by-side photo rail is kept');
+  assert.equal(JSON.stringify(find(row(tree),'home-outfit-photo-rail')),originalRail,'No image alignment or sizing changes on overflow');
+  assert.equal(text(advice(tree)),originalText,'Keep both the mixed precipitation warning and the thermal clause');
+  assert.equal(advice(tree).props.onTextLayout,undefined,'Do not remeasure the fallback width or oscillate');
+  assert.equal(text(find(guidance(tree),'home-outfit-precipitation')),'오늘 12:00 무렵 얼음·혼합 강수 예보');
+  layoutEvent(tree,240);
+  tree=render();
+  assert.ok(find(row(tree),'home-outfit-guidance'),'A newly available width can fit the same advice');
+  measure(tree,3);
+  tree=render();
+  assert.ok(!find(row(tree),'home-outfit-guidance'));
+  input.summary='겉옷을 챙겨요';
+  tree=render();
+  assert.ok(find(row(tree),'home-outfit-guidance'),'New forecast copy is measured independently');
+  assert.ok(!find(tree,'home-outfit-precipitation'),'No forecast line without forecast data');
+  fontScale=1.6; input.density.stackOutfit=true;
+  tree=render();
+  assert.equal(flatten(row(tree).props.style).flexDirection,'column');
+  assert.equal(advice(tree).props.numberOfLines,undefined);
+  assert.equal(advice(tree).props.onTextLayout,undefined,'Large text does not wait for measurement');
+}
+console.log('PASS: Home outfit overflow fallback keeps photo alignment, both advice clauses, and independent precipitation across three locales.');
 for(const value of ['경로 확인 필요','도착 시간 변경 필요','출발 시간 변경 필요']) {
  assert.equal(vm.runInNewContext(expressions.showDepartureExplanation,{destinationReady:true,compactSameDestination:false,routeAdvice:{travelStatus:'ready'},departureSummary:{value}}),true,'Ready route must retain invalid/past schedule guidance');
 }

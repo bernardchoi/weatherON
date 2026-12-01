@@ -1064,6 +1064,9 @@ function HomeOutfitPreviewCard({
   const layout = useResponsiveLayout();
   const tightLayout = isHomeTightLayout(layout);
   const { fontScale } = useWindowDimensions();
+  const { language } = useContext(LocalizationContext);
+  const [copyWidth, setCopyWidth] = useState(0);
+  const [overflowKey, setOverflowKey] = useState<string>();
   const entrance = useAmbientEntrance(1);
   const { advice, precipitation } = buildOutfitPreview(summary, forecastStatus);
   const itemNames = Object.values(outfit.items).filter(Boolean).map(item => translateText(item!.name)).join(" + ");
@@ -1074,10 +1077,19 @@ function HomeOutfitPreviewCard({
     .filter(item => getOutfitImageSource(item?.imageUrl)).slice(0, 2);
   const ios = Platform.OS === "ios";
   const photosBesideCopy = ios && !density.stackOutfit && photos.length > 0;
-  const adviceContent = ios ? <View style={{ gap: 2 }}>
-    <Text testID="home-outfit-advice" numberOfLines={fontScale > 1.3 ? undefined : 2} style={{ color: theme.text, fontSize: 16, lineHeight: 22 }}>
-      {advice.map(clause => translateText(clause)).join("\n")}
-    </Text>
+  const adviceText = advice.map(clause => translateText(clause, language)).join("\n");
+  const fitKey = JSON.stringify([layout.width, copyWidth, fontScale, language, adviceText]);
+  const adviceBesidePhotos = photosBesideCopy && overflowKey !== fitKey;
+  // Measure untruncated text at its actual width. Moving only the copy keeps both
+  // images in the same rail; no second measurement at the wider width can undo the decision.
+  const adviceContent = ios ? <View testID="home-outfit-guidance" style={{ gap: 2 }}>
+    {adviceText ? <RawText key={adviceBesidePhotos ? fitKey : undefined}
+      testID="home-outfit-advice" style={{ color: theme.text, fontSize: 16, lineHeight: 22 }}
+      onTextLayout={adviceBesidePhotos && copyWidth > 0 ? event => {
+        if (event.nativeEvent.lines.length > 2) setOverflowKey(fitKey);
+      } : undefined}>
+      {adviceText}
+    </RawText> : null}
     <OutfitPrecipitationRow testID="home-outfit-precipitation" forecast={precipitation} theme={theme} />
   </View> : <Text style={[styles.iosSecondaryText, { color: theme.text, fontSize: 18, lineHeight: 26 }]}>{summary}</Text>;
   const photoRail = photos.length > 0 ? (
@@ -1097,17 +1109,18 @@ function HomeOutfitPreviewCard({
     <FeedbackPressable testID="home-outfit-card" onLayout={onReadingLayout} accessibilityLabel={`${getDisplayLocationName(locationName)} 기준 코디. ${previewSummary}. 코디 자세히 보기`} accessibilityRole="button" onPress={onPress}
       style={[styles.ambientOutfit, { borderColor: theme.border }, ios && { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, marginTop: density.compact ? 0 : 8, gap: density.cardGap, backgroundColor: theme.reducedTransparency ? theme.card : theme.name === "dark" ? `${theme.materialTint}0C` : "#FFFFFF26" }, entrance]}>
       <View testID="home-outfit-layout" style={ios ? { flexDirection: photosBesideCopy ? "row" : "column", alignItems: "center", gap: density.compact ? 8 : 16 } : undefined}>
-        <View style={{ ...(photosBesideCopy || !ios ? { flex: 1 } : {}), alignSelf: "stretch", minWidth: 0, justifyContent: "center", gap: 8 }}>
+        <View onLayout={photosBesideCopy ? event => setCopyWidth(event.nativeEvent.layout.width) : undefined}
+          style={{ ...(photosBesideCopy || !ios ? { flex: 1 } : {}), alignSelf: "stretch", minWidth: 0, justifyContent: "center", gap: 8 }}>
           <View style={styles.ambientOutfitHeading}>
             <Text style={[styles.ambientOutfitTitle, { color: theme.text }, ios && { fontSize: 24, lineHeight: 32, flexShrink: 1 }]}>오늘의 코디</Text>
             {ios ? <Image source={ambientUiIcons.expand} style={{ width: 20, height: 20, tintColor: theme.text, transform: [{ rotate: "-90deg" }] }} /> : <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>보기</Text>}
           </View>
           <Text style={{ color: theme.muted, fontSize: 14, lineHeight: 22 }}>{weatherBasis}{forecastStatus ? ` · ${translateText(forecastStatus)}` : ""}</Text>
-          {photosBesideCopy ? adviceContent : null}
+          {adviceBesidePhotos ? adviceContent : null}
         </View>
         {photoRail}
       </View>
-      {!photosBesideCopy ? adviceContent : null}
+      {!adviceBesidePhotos ? adviceContent : null}
     </FeedbackPressable>
   );
 }

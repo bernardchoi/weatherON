@@ -145,13 +145,13 @@ const jsx=ts.transpileModule(fn.getText(ast),{compilerOptions:{module:ts.ModuleK
 const createElement=(type,props,...children)=>({type,props,children});
 for(const fontScale of [1,1.6,2]) for(const language of ['ko','en','ja']) {
  const {outfit,outfitContext}=buildTodayOutfit(cold,s.defaultPreferenceProfile,s.presetWardrobe,now);
- const render=new Function('React','useResponsiveLayout','isHomeTightLayout','useWindowDimensions','Platform','getOutfitImageSource','translateText','buildOutfitPreview','OutfitPrecipitationRow','getDisplayLocationName','FeedbackPressable','View','Text','Image','styles','ambientUiIcons','const useAmbientEntrance = () => ({});const useOutfitNavigation=()=> (_id,_target,navigate)=>navigate();const OutfitMotionImage=Image;'+jsx+';return HomeOutfitPreviewCard;')({createElement},()=>({width:390}),()=>false,()=>({fontScale}),{OS:'ios'},url=>url,v=>translateText(v,language),buildOutfitPreview,'PrecipitationRow',v=>v,'button','div','span','img',new Proxy({},{get:()=>({})}),{expand:'expand'});
+ const render=new Function('React','useResponsiveLayout','isHomeTightLayout','useWindowDimensions','Platform','getOutfitImageSource','translateText','buildOutfitPreview','OutfitPrecipitationRow','getDisplayLocationName','FeedbackPressable','View','Text','RawText','Image','styles','ambientUiIcons','LocalizationContext','useContext','useState','const useAmbientEntrance = () => ({});const useOutfitNavigation=()=> (_id,_target,navigate)=>navigate();const OutfitMotionImage=Image;'+jsx+';return HomeOutfitPreviewCard;')({createElement},()=>({width:390}),()=>false,()=>({fontScale}),{OS:'ios'},url=>url,v=>translateText(v,language),buildOutfitPreview,'PrecipitationRow',v=>v,'button','div','span','span','img',new Proxy({},{get:()=>({})}),{expand:'expand'},{},()=>({language}),value=>[value,()=>{}]);
  const tree=render({density:resolveHomeCardDensity(780,390,fontScale),viewportSpacing:{outfitTop:8,outfitBottom:8},outfit,summary:summarizeHomeOutfit(outfit.decisionText),forecastStatus:outfitContext.status,locationName:'P2',weatherBasis:'목적지',theme:{},onPress(){}});
  const nodes=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;nodes.push(n);n.children?.forEach(visit);}visit(tree);
  const expected = buildOutfitPreview(summarizeHomeOutfit(outfit.decisionText), outfitContext.status);
  const advice = nodes.find(n=>n.props?.testID==='home-outfit-advice');
  assert.equal(advice.children.join('').trim(), expected.advice.map(clause=>translateText(clause,language)).join('\n'));
- assert.equal(advice.props.numberOfLines, fontScale > 1.3 ? undefined : 2);
+ assert.equal(advice.props.numberOfLines, undefined);
  assert.equal(advice.props.adjustsFontSizeToFit, undefined);
  const forecast = nodes.find(n=>n.props?.testID==='home-outfit-precipitation');
  assert.equal(forecast.props.forecast, expected.precipitation);
