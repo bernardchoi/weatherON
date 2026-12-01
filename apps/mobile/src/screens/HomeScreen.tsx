@@ -125,10 +125,10 @@ export function HomeScreen({
   const { fontScale } = useWindowDimensions();
   const [weatherCreditHeight, setWeatherCreditHeight] = useState(0);
   const currentWeather = state.destinationCare.originWeather;
-  const mascotWeather = state.outfitContext?.weather ?? state.weather;
+  const outfitAttributionWeather = state.outfitContext?.weather ?? state.weather;
   const needsAppleWeatherFooter = Platform.OS === "ios" && (
     currentWeather.source === "weatherkit"
-    || (HOME_OUTFIT_CARD_VISIBLE && mascotWeather.source === "weatherkit")
+    || (HOME_OUTFIT_CARD_VISIBLE && outfitAttributionWeather.source === "weatherkit")
     || (state.hasDestination && state.destinationCare.destinationWeather.source === "weatherkit")
   );
   // The dock is already excluded. Reserve the actual credit rows before sizing the hero and cards.
@@ -243,25 +243,38 @@ export function HomeScreen({
   const preparationPending = !useOriginForSamePlace && destinationWeatherPending;
   const reliableWeather = snapshotReliable(currentWeather, forecastNow);
   // Clothing and props share the card's scoped place/time, not origin weather.
+  // Android's mascot is beside the current-weather reading; never decorate it
+  // with another destination's forecast. The existing iOS scope stays intact.
+  const androidHome = Platform.OS === "android";
+  const mascotWeather = androidHome ? currentWeather : state.outfitContext?.weather ?? state.weather;
   const mascotCurrent = mascotWeather.current;
   const mascotReliable = snapshotReliable(mascotWeather, forecastNow)
-    && (state.outfitContext?.reliable ?? true);
+    && (androidHome || (state.outfitContext?.reliable ?? true));
   const mascotClothing = resolveMascotClothing(state.outfit, {
     reliable: mascotReliable,
-    currentAvailable: state.outfitContext?.currentAvailable ?? (mascotCurrent.tempAvailable !== false && Number.isFinite(mascotCurrent.tempC)),
-    pending: isWeatherLoading,
+    currentAvailable: (!androidHome ? state.outfitContext?.currentAvailable : undefined) ?? (mascotCurrent.tempAvailable !== false && Number.isFinite(mascotCurrent.tempC)),
+    pending: androidHome ? currentWeatherPending : isWeatherLoading,
     weatherSnapshotId: mascotWeather.id ?? mascotWeather.locationId,
   });
   const mascotState = withMascotClothing(resolveHomeMascotState({
     condition: mascotCurrent.atmosphere?.kind ?? mascotCurrent.condition,
     reliable: mascotReliable && !mascotWeather.locationUnverified && mascotWeather.source !== "fallback" && mascotCurrent.atmosphere?.conditionAvailable !== false,
-    pending: isWeatherLoading,
+    pending: androidHome ? currentWeatherPending : isWeatherLoading,
     tempC: mascotCurrent.tempC,
     tempAvailable: mascotCurrent.tempAvailable,
     daylight: mascotWeather.locationId === currentWeather.locationId ? ambientDaylight.phase : "unknown",
   }), mascotClothing);
   // Share the full weather summary's height, rather than adding a separate row.
   const mascotSize = Math.min(density.mascotMax, layout.width < 360 ? (density.compact ? 110 : 152) : layout.width < 390 ? 152 : 176, Math.max(0, layout.width - 2 * layout.screenHorizontalPadding));
+  // Keep the decoration within the existing weather row and leave the text
+  // the entire width when a narrow pane or accessibility text needs it.
+  const androidMascotSize = androidHome && fontScale <= 1.3 && layout.width >= 320
+    ? Math.min(layout.isShort ? 96 : 112, Math.floor((layout.width - 2 * layout.screenHorizontalPadding) * 0.29))
+    : 0;
+  const onAndroidMascotScroll = (event: import("react-native").NativeSyntheticEvent<import("react-native").NativeScrollEvent>) => {
+    const visible = event.nativeEvent.contentOffset.y < 220;
+    if (visible !== mascotVisibleRef.current) { mascotVisibleRef.current = visible; setMascotVisible(visible); }
+  };
   useEffect(() => {
     if (!__DEV__) return;
     try {
@@ -360,12 +373,12 @@ export function HomeScreen({
       </HomeAmbientPortal>
       <AmbientHomeScrollView
         testID="home-scroll"
-        scrollEventThrottle={Platform.OS === "ios" ? 64 : undefined}
-        onScroll={Platform.OS === "ios" ? Animated.event([{ nativeEvent: { contentOffset: { y: ambientScrollOffset } } }], { useNativeDriver: true, listener: event => { ambientScrollRef.current = (event as import("react-native").NativeSyntheticEvent<import("react-native").NativeScrollEvent>).nativeEvent.contentOffset.y; const visible = ambientScrollRef.current < 300; if (visible !== mascotVisibleRef.current) { mascotVisibleRef.current = visible; setMascotVisible(visible); } } }) : undefined}
-        onScrollBeginDrag={() => { touchController.cancel(); if (Platform.OS === "ios") setAmbientScrolling(true); }}
-        onScrollEndDrag={event => { if (Platform.OS === "ios") { setMeteorScrollY(ambientScrollRef.current); if (!event.nativeEvent.velocity?.y) setAmbientScrolling(false); } }}
-        onMomentumScrollEnd={() => { if (Platform.OS === "ios") { setMeteorScrollY(ambientScrollRef.current); setAmbientScrolling(false); } }}
-        onMomentumScrollBegin={() => { touchController.cancel(); if (Platform.OS === "ios") setAmbientScrolling(true); }}
+        scrollEventThrottle={Platform.OS === "ios" || androidHome ? 64 : undefined}
+        onScroll={Platform.OS === "ios" ? Animated.event([{ nativeEvent: { contentOffset: { y: ambientScrollOffset } } }], { useNativeDriver: true, listener: event => { ambientScrollRef.current = (event as import("react-native").NativeSyntheticEvent<import("react-native").NativeScrollEvent>).nativeEvent.contentOffset.y; const visible = ambientScrollRef.current < 300; if (visible !== mascotVisibleRef.current) { mascotVisibleRef.current = visible; setMascotVisible(visible); } } }) : androidHome ? onAndroidMascotScroll : undefined}
+        onScrollBeginDrag={() => { touchController.cancel(); if (Platform.OS === "ios" || androidHome) setAmbientScrolling(true); }}
+        onScrollEndDrag={event => { if (Platform.OS === "ios") { setMeteorScrollY(ambientScrollRef.current); if (!event.nativeEvent.velocity?.y) setAmbientScrolling(false); } else if (androidHome) setAmbientScrolling(false); }}
+        onMomentumScrollEnd={() => { if (Platform.OS === "ios") { setMeteorScrollY(ambientScrollRef.current); setAmbientScrolling(false); } else if (androidHome) setAmbientScrolling(false); }}
+        onMomentumScrollBegin={() => { touchController.cancel(); if (Platform.OS === "ios" || androidHome) setAmbientScrolling(true); }}
         onContentSizeChange={(_, height) => setContentHeight(height)}
         style={styles.homeScroll}
         contentContainerStyle={[
@@ -411,10 +424,10 @@ export function HomeScreen({
 
         <View testID="home-decision-stack" style={styles.decisionStack}>
           <HomeDecisionHero
-            mascot={Platform.OS === "ios" ? <HomeWeatherMascot state={mascotState} size={mascotSize} darkMode={theme.name === "dark"}
+            mascot={Platform.OS === "ios" || androidMascotSize > 0 ? <HomeWeatherMascot state={mascotState} size={androidHome ? androidMascotSize : mascotSize} darkMode={theme.name === "dark"}
             active={homeMotionActive} visible={mascotVisible} reducedMotion={reducedMotion}
             wind={homeMascotWind(mascotCurrent.windMs, mascotState.weather !== "neutral" && mascotCurrent.windAvailable !== false)} accentColor={theme.muted}
-            lowPowerMode={lowPowerMode} scrolling={ambientScrolling} /> : null}
+            lowPowerMode={androidHome ? false : lowPowerMode} scrolling={ambientScrolling} /> : null}
             onReadingRegion={measureReadArea}
             heroGap={viewportSpacing.heroGap}
             density={density}
@@ -970,15 +983,20 @@ function HomeDecisionHero({
   const iosCompanionCopy = translateText(companionCopy ?? "", language).replace(/([.!?])\s+|([。！？])(?=\S)/, "$1$2\n");
   // Weather is a compact reading cue; atmosphere belongs to the background.
   const heroIconSize = Platform.OS === "ios" ? 28 : 72;
+  const androidMascot = Platform.OS === "android" && Boolean(mascot);
+  const androidInlineWeatherIcon = Platform.OS === "android" && (androidMascot || heroFontScale > 1.3 || layout.width < 320);
   return (
       <View testID="home-weather" style={[styles.iosWeatherHero, { paddingVertical: Platform.OS === "ios" ? 2 : layout.homePanelPadding, gap: Platform.OS === "ios" ? heroGap : 8 }]}>
-        <FeedbackPressable testID="home-weather-main" accessibilityRole="button" accessibilityLabel={`${currentLocationName} ${formatTemperature(current.tempC, temperatureUnit)}, ${getConditionLabel(current.condition)}. ${feelsLikeAvailable !== false && Number.isFinite(current.feelsLikeC) ? `체감 ${formatTemperature(current.feelsLikeC, temperatureUnit)}` : "체감 정보 없음"}, 강수 ${current.rainProbabilityPct}%, 날씨 상세 보기`} onPress={onOpenForecast} style={[styles.iosWeatherMain, Platform.OS === "ios" && { flexDirection: stackedWeatherDetails ? "column" : "row", alignItems: stackedWeatherDetails ? "stretch" : "center", gap: 12 }]}>
-          <View testID="home-weather-summary" style={[styles.iosWeatherCopy, Platform.OS === "ios" && { flex: stackedWeatherDetails ? 0 : 1, minWidth: 0, gap: density.compact ? 4 : 8 }]}>
+        <FeedbackPressable testID="home-weather-main" accessibilityRole="button" accessibilityLabel={`${currentLocationName} ${formatTemperature(current.tempC, temperatureUnit)}, ${getConditionLabel(current.condition)}. ${feelsLikeAvailable !== false && Number.isFinite(current.feelsLikeC) ? `체감 ${formatTemperature(current.feelsLikeC, temperatureUnit)}` : "체감 정보 없음"}, 강수 ${current.rainProbabilityPct}%, 날씨 상세 보기`} onPress={onOpenForecast} style={[styles.iosWeatherMain, Platform.OS === "ios" && { flexDirection: stackedWeatherDetails ? "column" : "row", alignItems: stackedWeatherDetails ? "stretch" : "center", gap: 12 }, androidMascot && { gap: 8 }]}>
+          <View testID="home-weather-summary" style={[styles.iosWeatherCopy, Platform.OS === "ios" && { flex: stackedWeatherDetails ? 0 : 1, minWidth: 0, gap: density.compact ? 4 : 8 }, androidInlineWeatherIcon && { minWidth: 0 }]}>
           <View ref={copyReadRef} onLayout={() => onReadingRegion?.("hero-copy", copyReadRef.current)} style={Platform.OS !== "ios" ? { gap: 2 } : undefined}>
             <HomeValueTransition value={`${current.tempC}:${temperatureUnit}`}>
               <Text testID="home-current-temperature" numberOfLines={Platform.OS === "ios" ? undefined : 1} adjustsFontSizeToFit={Platform.OS !== "ios"} minimumFontScale={0.8} maxFontSizeMultiplier={Platform.OS === "ios" ? 1.3 : undefined} style={[styles.iosTemperature, { color: theme.text, fontSize: Platform.OS === "ios" ? temperatureSize : layout.isShort ? 76 : 94, lineHeight: Platform.OS === "ios" ? density.compact ? density.heroLine : layout.isShort ? 84 : 92 : layout.isShort ? 84 : 102 }]}>{formatTemperature(current.tempC, temperatureUnit)}</Text>
             </HomeValueTransition>
-            {Platform.OS !== "ios" ? <><Text style={[styles.iosCondition, { color: theme.text }]}>{getConditionLabel(current.condition)}</Text><Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{todayMinMax ? getHeroTemperatureRange(todayMinMax, temperatureUnit) : ""}</Text></> : null}
+            {Platform.OS !== "ios" ? <>{androidInlineWeatherIcon ? <View style={styles.androidWeatherCondition}>
+              {weatherIcon ? <Image accessible={false} importantForAccessibility="no" source={weatherIcon.source} resizeMode="contain" style={{ width: 22, height: 22, tintColor: weatherIcon.tintColor }} /> : null}
+              <Text style={[styles.iosCondition, { color: theme.text, flexShrink: 1 }]}>{getConditionLabel(current.condition)}</Text>
+            </View> : <Text style={[styles.iosCondition, { color: theme.text }]}>{getConditionLabel(current.condition)}</Text>}<Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{todayMinMax ? getHeroTemperatureRange(todayMinMax, temperatureUnit) : ""}</Text></> : null}
           </View>
           {Platform.OS === "ios" ? <View ref={detailsReadRef} onLayout={() => onReadingRegion?.("hero-details", detailsReadRef.current)} testID="home-weather-details" style={{ minWidth: 0, gap: density.compact ? 2 : 5 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -990,7 +1008,8 @@ function HomeDecisionHero({
           </View> : null}
           </View>
           {Platform.OS === "ios" && mascot ? <View testID="home-weather-character-slot" pointerEvents="none" style={{ flexShrink: 0, alignSelf: stackedWeatherDetails ? "flex-end" : "center" }}>{mascot}</View> : null}
-          {Platform.OS !== "ios" && weatherIcon ? <Image accessibilityIgnoresInvertColors source={weatherIcon.source} resizeMode="contain" style={{ tintColor: weatherIcon.tintColor, width: heroIconSize, height: heroIconSize, marginHorizontal: 12 }} /> : null}
+          {androidMascot ? <View testID="home-android-weather-character-slot" pointerEvents="none" importantForAccessibility="no-hide-descendants" style={{ flexShrink: 0 }}>{mascot}</View> : null}
+          {Platform.OS !== "ios" && !androidInlineWeatherIcon && weatherIcon ? <Image accessibilityIgnoresInvertColors source={weatherIcon.source} resizeMode="contain" style={{ tintColor: weatherIcon.tintColor, width: heroIconSize, height: heroIconSize, marginHorizontal: 12 }} /> : null}
         </FeedbackPressable>
         {companionMessage ? <HomeValueTransition value={companionMessage}>
           {Platform.OS === "ios" ? <View style={{ gap: 8, marginTop: 20, marginBottom: 8 }}>{companionBasis ?  <Text style={{ color: theme.muted, fontSize: 17, lineHeight: 24 }}>{companionBasis}</Text> : null}<Text lineBreakStrategyIOS="hangul-word" ref={companionReadRef} onLayout={() => onReadingRegion?.("companion", companionReadRef.current)} style={[styles.iosCompanion, { color: theme.text, fontSize: 26, lineHeight: 34 }]}>{iosCompanionCopy}</Text></View> : <View style={{ gap: 8 }}>{companionBasis ? <Text style={{ color: theme.muted, fontSize: 17, lineHeight: 24 }}>{companionBasis}</Text> : null}<Text style={[styles.iosCompanion, { color: theme.text }]}>{companionMessage}</Text></View>}
@@ -1069,8 +1088,9 @@ function HomeOutfitPreviewCard({
   const [overflowKey, setOverflowKey] = useState<string>();
   const entrance = useAmbientEntrance(1);
   const { advice, precipitation } = buildOutfitPreview(summary, forecastStatus);
+  const androidOutfit = Platform.OS === "android";
   const itemNames = Object.values(outfit.items).filter(Boolean).map(item => translateText(item!.name)).join(" + ");
-  const previewSummary = [forecastStatus ?? "", outfit.decisionText, itemNames].filter(Boolean).map(value => translateText(value)).join(" · ");
+  const previewSummary = (androidOutfit ? [forecastStatus, ...advice, precipitation, itemNames] : [forecastStatus ?? "", outfit.decisionText, itemNames]).filter((value): value is string => Boolean(value)).map(value => translateText(value)).join(" · ");
   // The approved Home composition pairs the recommended layer and footwear;
   // both remain actual recommendation items, never the board's example clothing.
   const photos = (Platform.OS === "ios" ? [outfit.items.outer ?? outfit.items.top, outfit.items.shoes] : Object.values(outfit.items))
@@ -1091,6 +1111,9 @@ function HomeOutfitPreviewCard({
       {adviceText}
     </RawText> : null}
     <OutfitPrecipitationRow testID="home-outfit-precipitation" forecast={precipitation} theme={theme} />
+  </View> : androidOutfit ? <View style={{ gap: 2 }}>
+    {advice.length ? <Text testID="home-android-outfit-advice" style={[styles.iosSecondaryText, { color: theme.text }]}>{advice.map(clause => translateText(clause, language)).join("\n")}</Text> : null}
+    <OutfitPrecipitationRow testID="home-android-outfit-precipitation" forecast={precipitation} theme={theme} />
   </View> : <Text style={[styles.iosSecondaryText, { color: theme.text, fontSize: 18, lineHeight: 26 }]}>{summary}</Text>;
   const photoRail = photos.length > 0 ? (
     <View testID="home-outfit-photo-rail" style={[styles.ambientOutfitPhotos, ios && { height: density.outfitPhotoHeight, width: photosBesideCopy ? "38%" : "100%" }]}>
@@ -1101,13 +1124,13 @@ function HomeOutfitPreviewCard({
           height, top: (density.outfitPhotoHeight - height) / 2,
           left: photos.length === 1 ? "10%" : index === 0 ? 0 : undefined,
           right: photos.length > 1 && index === 1 ? 0 : undefined,
-        } : { width: photos.length > 1 ? "46%" : "80%", height: tightLayout ? 100 : 132 }} />;
+        } : { width: photos.length > 1 ? "46%" : "80%", height: androidOutfit ? (tightLayout || layout.width < 390 ? 64 : 82) : tightLayout ? 100 : 132 }} />;
       })}
     </View>
   ) : null;
   return (
     <FeedbackPressable testID="home-outfit-card" onLayout={onReadingLayout} accessibilityLabel={`${getDisplayLocationName(locationName)} 기준 코디. ${previewSummary}. 코디 자세히 보기`} accessibilityRole="button" onPress={onPress}
-      style={[styles.ambientOutfit, { borderColor: theme.border }, ios && { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, marginTop: density.compact ? 0 : 8, gap: density.cardGap, backgroundColor: theme.reducedTransparency ? theme.card : theme.name === "dark" ? `${theme.materialTint}0C` : "#FFFFFF26" }, entrance]}>
+      style={[styles.ambientOutfit, { borderColor: theme.border }, androidOutfit && styles.androidOutfitCompact, ios && { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, marginTop: density.compact ? 0 : 8, gap: density.cardGap, backgroundColor: theme.reducedTransparency ? theme.card : theme.name === "dark" ? `${theme.materialTint}0C` : "#FFFFFF26" }, entrance]}>
       <View testID="home-outfit-layout" style={ios ? { flexDirection: photosBesideCopy ? "row" : "column", alignItems: "center", gap: density.compact ? 8 : 16 } : undefined}>
         <View onLayout={photosBesideCopy ? event => setCopyWidth(event.nativeEvent.layout.width) : undefined}
           style={{ ...(photosBesideCopy || !ios ? { flex: 1 } : {}), alignSelf: "stretch", minWidth: 0, justifyContent: "center", gap: 8 }}>
@@ -1335,6 +1358,8 @@ const styles = StyleSheet.create({
   ambientForecastChip: { minHeight: 44, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, justifyContent: "center" },
   ambientDepartureValue: { flexShrink: 1, fontSize: Platform.OS === "ios" ? 18 : 20, lineHeight: 27, fontWeight: Platform.OS === "ios" ? "500" : "600", fontVariant: ["tabular-nums"] },
   ambientOutfit: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, paddingBottom: 12, gap: 8 },
+  androidOutfitCompact: { paddingTop: 10, paddingBottom: 8, gap: 6 },
+  androidWeatherCondition: { flexDirection: "row", alignItems: "center", gap: 6 },
   ambientOutfitHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   ambientOutfitTitle: { fontSize: 22, lineHeight: 30, fontWeight: "700" },
   ambientOutfitPhotos: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
