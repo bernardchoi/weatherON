@@ -10,7 +10,7 @@ const androidGradle = readFileSync(join(rootDir, "apps/mobile/android/app/build.
 
 assert.equal(appConfig.version, "1.0.0", "Android user-facing version must match the 1.0.0 release baseline");
 assert.ok(Number.isInteger(appConfig.android.versionCode) && appConfig.android.versionCode >= 10, "Android versionCode must advance past the 0.1.0 (9) private-test baseline");
-assert.equal(appConfig.ios.version, "1.0.0", "iOS user-facing version must match the 1.0.0 release baseline");
+assert.match(appConfig.ios.version, /^1\.0\.\d+$/, "iOS version must stay on the approved 1.0 patch series");
 assert.match(appConfig.ios.buildNumber, /^[1-9]\d*$/, "iOS buildNumber must be a positive integer string");
 assert.ok(iosInfo.includes("<string>$(MARKETING_VERSION)</string>"), "Info.plist must use MARKETING_VERSION");
 assert.ok(iosInfo.includes("<string>$(CURRENT_PROJECT_VERSION)</string>"), "Info.plist must use CURRENT_PROJECT_VERSION");

@@ -50,12 +50,13 @@ widget_target.build_configurations.each do |configuration|
   settings = configuration.build_settings
   settings["APPLICATION_EXTENSION_API_ONLY"] = "YES"
   settings["CODE_SIGN_ENTITLEMENTS"] = "WeatherONWidget/WeatherONWidget.entitlements"
-  settings["CURRENT_PROJECT_VERSION"] = app_target.build_configurations.find { |config| config.name == configuration.name }.build_settings["CURRENT_PROJECT_VERSION"]
+  app_settings = app_target.build_configurations.find { |config| config.name == configuration.name }.build_settings
+  settings["CURRENT_PROJECT_VERSION"] = app_settings.fetch("CURRENT_PROJECT_VERSION")
   settings["GENERATE_INFOPLIST_FILE"] = "NO"
   settings["INFOPLIST_FILE"] = "WeatherONWidget/Info.plist"
   settings["IPHONEOS_DEPLOYMENT_TARGET"] = "17.0"
   settings["LD_RUNPATH_SEARCH_PATHS"] = ["$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"]
-  settings["MARKETING_VERSION"] = "1.0.0"
+  settings["MARKETING_VERSION"] = app_settings.fetch("MARKETING_VERSION")
   settings["PRODUCT_BUNDLE_IDENTIFIER"] = "com.weatheron.mobile.widget"
   settings["PRODUCT_NAME"] = "$(TARGET_NAME)"
   settings["SKIP_INSTALL"] = "YES"
