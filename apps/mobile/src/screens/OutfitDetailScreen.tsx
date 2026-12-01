@@ -1,4 +1,4 @@
-import { AppleWeatherAttribution } from "../components/ProviderAttribution";
+import { AppleWeatherFooter } from "../components/ProviderAttribution";
 import React from "react";
 import { Image, Platform, StyleSheet, Text, RawText, View, useWindowDimensions } from "../localization/react-native";
 import { ambientUiIcons } from "../ambientAssets";
@@ -114,6 +114,7 @@ export function OutfitDetailScreen({
       contentPaddingTop={layout.weatherTopPadding}
       contentGap={layout.destinationContentGap}
       contentPaddingBottom={ambient ? 20 : 0}
+      scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
     >
       {state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
       {savedOutfitSnapshot ? <SavedOutfitPreview snapshot={savedOutfitSnapshot} /> : null}
@@ -261,7 +262,6 @@ export function OutfitDetailScreen({
         {outfitSaveMessage ? <Text accessibilityRole="alert" style={[pageStyles.compactCaption, { color: theme.warm }]}>{localize(outfitSaveMessage)}</Text> : null}
       </Section>
       </AmbientControlSurface>
-    <AppleWeatherAttribution modified source={(state.outfitContext?.weather ?? state.weather).source} />
     </AppScreen>
   );
 }

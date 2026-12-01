@@ -1,4 +1,4 @@
-import { AppleWeatherAttribution } from "../components/ProviderAttribution";
+import { AppleWeatherFooter } from "../components/ProviderAttribution";
 import React from "react";
 import { Image, Platform, StyleSheet, Text, View } from "../localization/react-native";
 import { AppScreen } from "../components/AppScreen";
@@ -18,7 +18,9 @@ export function IosRainForecastScreen({ state, rainForecastContext, onGoBack, al
   const weather = resolveRainWeather(rainForecastContext, state.destinationCare.originWeather, state.destinationWeatherById, state.weather);
   const forecast = buildRainForecast(weather, rainForecastContext, now);
   const enabled = alertPreferences.rainDetail;
-  return <AppScreen title="강수 예보" subtitle={weather ? getDisplayLocationName(weather.locationName) : "위치 확인 필요"} onBack={onGoBack} compactHeader contentGap={16}>
+  return <AppScreen title="강수 예보" subtitle={weather ? getDisplayLocationName(weather.locationName) : "위치 확인 필요"} onBack={onGoBack} compactHeader contentGap={16}
+    scrollFooter={<AppleWeatherFooter source={weather?.source} />}
+  >
     <View style={{ gap: 6 }}>
       <Text style={{ color: theme.muted }}>{rainForecastContext?.basisLabel ?? "현재 선택 위치"}{rainForecastContext?.targetAt ? ` · ${forecastTime(Date.parse(rainForecastContext.targetAt), weather)}` : ""}</Text>
       <Text style={{ color: theme.text, fontSize: 22, lineHeight: 30, fontWeight: "600" }}>{forecast.title}</Text>
@@ -44,7 +46,6 @@ export function IosRainForecastScreen({ state, rainForecastContext, onGoBack, al
       <Text style={{ color: theme.muted, fontSize: 12 }}>표시된 시간대의 예보예요. 이후 비 그침은 확인되지 않았어요.</Text>
       {weather ? <Text style={{ color: theme.muted, fontSize: 12 }}>{forecastTime(Date.parse(weather.observedAt), weather)} 자료 기준</Text> : null}
     </View>
-  <AppleWeatherAttribution source={weather.source} />
   </AppScreen>;
 }
 const styles = StyleSheet.create({

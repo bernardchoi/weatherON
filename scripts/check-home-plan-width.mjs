@@ -101,7 +101,7 @@ for(const width of [320,375,390,440])for(const fontScale of [1,1.3,1.6,2])for(co
 const outfitCard = ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='HomeOutfitPreviewCard');
 const outfitEnv = {
   React:{createElement:jsx}, Platform:{OS:'ios'}, FeedbackPressable:'Pressable', View:'View', Text:'Text', Image:'Image',
-  styles:{}, ambientUiIcons:{expand:'expand',droplet:'drop'}, useAmbientEntrance:()=>({}), isHomeTightLayout:()=>false,
+  styles:{}, OutfitMotionImage:'OutfitMotionImage', ambientUiIcons:{expand:'expand',droplet:'drop'}, useAmbientEntrance:()=>({}), isHomeTightLayout:()=>false,
   buildOutfitPreview:previewExports.buildOutfitPreview, OutfitPrecipitationRow:({forecast,testID})=>forecast?jsx('View',{testID},jsx('Text',{},forecast)):null,
   translateText:s=>s, getDisplayLocationName:s=>s, getOutfitImageSource:()=>null,
 };
@@ -113,6 +113,27 @@ for (const width of [320, 390, 440]) for(const fontScale of [1,1.6]) {
     ...outfitEnv,input:{...input,...changes},useResponsiveLayout:()=>({width}),useWindowDimensions:()=>({fontScale}),
   });
   const withRain=render({}), noRain=render({summary:'겉옷을 챙겨요'});
+  const layer={id:'layer',name:'layer',imageUrl:'layer'}, shoes={id:'shoes',name:'shoes',imageUrl:'shoes'};
+  for (const items of [{outer:layer,shoes},{shoes}]) {
+    const tree=vm.runInNewContext(code(outfitCard.getText(ast)+'\nHomeOutfitPreviewCard(input)'),{
+      ...outfitEnv,input:{...input,outfit:{...input.outfit,items}},useResponsiveLayout:()=>({width}),
+      useWindowDimensions:()=>({fontScale}),getOutfitImageSource:url=>url,
+    });
+    const parts=nodes(tree), layout=parts.find(n=>n.props.testID==='home-outfit-layout');
+    const rail=parts.find(n=>n.props.testID==='home-outfit-photo-rail');
+    const railStyle=flatten(rail.props.style), images=nodes(rail).filter(n=>n.type==='OutfitMotionImage');
+    assert.equal(flatten(layout.props.style).alignItems,'center');
+    assert.equal(flatten(layout.props.style).flexDirection,input.density.stackOutfit?'column':'row');
+    assert.equal(nodes(layout).some(n=>n.props.testID==='home-outfit-advice'),!input.density.stackOutfit,
+      'In a side-by-side card, the rail centers against heading, forecast basis and advice together');
+    assert.equal(images.length,Object.keys(items).length);
+    for(const image of images) {
+      const style=flatten(image.props.style);
+      assert.equal(style.top+style.height/2,railStyle.height/2,'Both item centers match the rail center');
+      assert.equal(style.bottom,undefined);
+    }
+    if(images.length===1) assert.equal(flatten(images[0].props.style).left,'10%','The sole item is also horizontally centered');
+  }
   const forecast=nodes(withRain).find(n=>n.props.testID==='home-outfit-precipitation');
   assert.equal(text(forecast),'오늘 12:00 무렵 강수 가능');
   assert.equal(nodes(forecast).filter(n=>n.type==='Text').length,1,'One wrapping forecast label rather than a nested mini-card');
