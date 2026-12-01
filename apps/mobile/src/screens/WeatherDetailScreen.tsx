@@ -1,4 +1,4 @@
-import { OpenMeteoTimezoneAttribution, AppleWeatherAttribution } from "../components/ProviderAttribution";
+import { WeatherAttributionFooter } from "../components/ProviderAttribution";
 import { forecastTime, snapshotReliable } from "../utils/homeOuting";
 import { ambientScreenIconOverrides, ambientUiIcons, ambientWeatherIcon } from "../ambientAssets";
 import React from "react";
@@ -163,8 +163,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
         </ForecastPanel>
 
         <View style={styles.bottomSpacer} />
-      <OpenMeteoTimezoneAttribution />
-      <AppleWeatherAttribution source={weather.source} />
+        <WeatherAttributionFooter openMeteoTimezone appleSource={weather.source} />
       </ScrollView>
     </View>
   );

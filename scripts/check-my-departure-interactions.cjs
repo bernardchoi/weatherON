@@ -35,14 +35,19 @@ for(const [width,fontScale] of [[320,1],[390,1],[430,1],[320,3.2],[768,2]])for(c
 console.log('PASS Android My JSX: narrow/wide and large-text layouts retain separate character/account controls and account gating.');
 let i=0,pending=[],slots=[],feedback=0,action;const react={createElement:jsx,useRef:v=>slots[i++]??={current:v},useEffect(fn,deps){const n=i++,old=slots[n];if(!old||deps.some((v,j)=>old[j]!==v)){pending.push(fn);slots[n]=deps}}};
 let cards=['a','b','c'].map(id=>({id,place:{id},careEnabled:true,departureTime:"09:00",arrivalTime:"10:00"}));
-const c={...base,ambientVisual:style,React:react,buildDestinationCards:()=>cards,toUserPreferenceProfile:()=>({}),getDestinationResultBanner:()=>null,triggerConfirmedSelectionHaptic:()=>feedback++,AmbientDestinationSummary:'AmbientDestinationSummary',DestinationCard:'DestinationCard',EmptyDestinationState:'EmptyDestinationState',MaterialSnackbar:'MaterialSnackbar'};
+const c={...base,ambientVisual:style,React:react,buildDestinationCards:()=>cards,toUserPreferenceProfile:()=>({}),getDestinationResultBanner:()=>null,triggerConfirmedSelectionHaptic:()=>feedback++,AmbientDestinationSummary:'AmbientDestinationSummary',DestinationCard:'DestinationCard',EmptyDestinationState:'EmptyDestinationState',MaterialSnackbar:'MaterialSnackbar',GoogleMapsAttribution:'GoogleMapsAttribution',WeatherAttributionFooter:'WeatherAttributionFooter'};
 vm.createContext(c);vm.runInContext(extract('apps/mobile/src/screens/DestinationListScreen.tsx',['DestinationListScreen']),c);
 const props={state:{destinationCare:{}},savedDestinations:cards,selectedDestinationPlace:{id:'b'},permissionReady:true,onSelectDestinationPlace:p=>action=p.id,onNavigate:r=>{assert.equal(r,'G2')},onDismissRemovedDestination(){},onRestoreRemovedDestination(){}};
 function render(p=props){i=0;const t=c.DestinationListScreen(p);pending.splice(0).forEach(fn=>fn());return nodes(t)}
 let n=render();assert.equal(n.find(x=>x.props.testID==='departure-header')?.props.order,0);assert.equal(n.find(x=>x.props.testID==='departure-content')?.props.order,1);assert.equal(feedback,0);let rows=n.filter(n=>n.type==='AmbientDestinationSummary');assert.deepEqual(rows.map(n=>n.props.item.id),['b','a','c']);assert.equal(rows.filter(n=>n.props.featured).length,1);
 rows[1].props.onOpen();assert.equal(action,'a');assert.equal(feedback,0);n=render({...props,selectedDestinationPlace:{id:'a'}});assert.equal(feedback,1);n.find(n=>n.type==='AmbientDestinationSummary').props.onOpen();render({...props,selectedDestinationPlace:{id:'a'}});assert.equal(feedback,1);render({...props,selectedDestinationPlace:{id:'c'}});assert.equal(feedback,1);
+cards=[{...cards[0],weatherSource:'weatherkit'},{...cards[1],weatherSource:'weatherkit'},cards[2]];
+n=render();const credits=n.filter(node=>node.type==='WeatherAttributionFooter');
+assert.equal(credits.length,1,'Apple Weather attribution is shared by all visible cards');
+assert.equal(credits[0].props.appleSource,'weatherkit');assert.equal(credits[0].props.openMeteoTimezone,true);
+assert.equal(nodes(n.find(node=>node.props.testID==='departure-content')).some(node=>node.type==='WeatherAttributionFooter'),false,'Credit does not interrupt the card list');
 c.Platform={OS:'android'};n=render(props);assert.deepEqual(n.filter(n=>n.type==='DestinationCard').map(n=>n.props.item.id),['a','b','c']);assert.equal(n.filter(n=>n.type==='AmbientDestinationSummary').length,0);
-c.Platform={OS:'ios'};cards=[];n=render({...props,savedDestinations:[]});assert.equal(n.filter(n=>n.type==='AmbientDestinationSummary').length,0);assert.equal(n.filter(n=>n.type==='EmptyDestinationState').length,1);
+c.Platform={OS:'ios'};cards=[];n=render({...props,savedDestinations:[]});assert.equal(n.filter(n=>n.type==='AmbientDestinationSummary').length,0);assert.equal(n.filter(n=>n.type==='EmptyDestinationState').length,1);assert.equal(n.find(n=>n.type==='WeatherAttributionFooter').props.openMeteoTimezone,false);
 console.log('PASS actual Departure JSX with model boundary: selected-first/all 3 destinations, single featured group, empty state, original Android order; haptic only after requested selection confirmation, not repeat/external changes.');
 // Execute the actual settings switch effect: unknown/reduced motion settles immediately.
 for (const motion of [null,true,false]) for (const enabled of [false,true]) {

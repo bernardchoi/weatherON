@@ -1,4 +1,4 @@
-import { OpenMeteoTimezoneAttribution, GoogleMapsAttribution, AppleWeatherAttribution } from "../components/ProviderAttribution";
+import { GoogleMapsAttribution, WeatherAttributionFooter } from "../components/ProviderAttribution";
 import React from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "../localization/react-native";
 import { BackButton } from "../components/BackButton";
@@ -50,9 +50,7 @@ export function DestinationGuideScreen({ state, selectedDestinationPlace, destin
           </Text>
         </View>
 
-        <OpenMeteoTimezoneAttribution />
         <GoogleMapsAttribution provider={selectedDestinationPlace.provider} />
-        <AppleWeatherAttribution modified source={[care.originWeather.source, care.destinationWeather.source].includes("weatherkit") ? "weatherkit" : undefined} />
         <View style={styles.weatherCompare}>
           <WeatherTile
             label={weatherDisplay.originLabel}
@@ -109,6 +107,8 @@ export function DestinationGuideScreen({ state, selectedDestinationPlace, destin
 
         <Text style={[styles.note, { color: theme.subtle }]}>등산·해변 등 다른 카테고리도 동일 패턴으로 제공돼요</Text>
         <View style={styles.bottomSpacer} />
+        <WeatherAttributionFooter openMeteoTimezone appleModified
+          appleSource={[care.originWeather.source, care.destinationWeather.source].includes("weatherkit") ? "weatherkit" : undefined} />
       </ScrollView>
 
       <View style={[styles.footer, { backgroundColor: theme.background }]}>

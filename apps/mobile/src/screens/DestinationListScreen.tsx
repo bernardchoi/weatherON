@@ -1,4 +1,4 @@
-import { OpenMeteoTimezoneAttribution, AppleWeatherAttribution, GoogleMapsAttribution } from "../components/ProviderAttribution";
+import { WeatherAttributionFooter, GoogleMapsAttribution } from "../components/ProviderAttribution";
 import { AmbientReveal } from "../components/AmbientReveal";
 import { LocalizationContext } from "../localization/LocalizationProvider";
 import { translateText } from "../localization/localization";
@@ -181,10 +181,6 @@ export function DestinationListScreen({
               onAdd={() => onNavigate("P1")}
             />
           )}
-          {hasDestinations && <OpenMeteoTimezoneAttribution compact linkFontSize={12} />}
-          {visibleCards.some(item => item.weatherSource === "weatherkit") && (
-            <AppleWeatherAttribution modified inline compact source="weatherkit" />
-          )}
         </AmbientReveal>
 
         {hasDestinations ? (
@@ -210,6 +206,8 @@ export function DestinationListScreen({
           </View>
         ) : null}
 
+        <WeatherAttributionFooter openMeteoTimezone={hasDestinations} appleModified
+          appleSource={visibleCards.some(item => item.weatherSource === "weatherkit") ? "weatherkit" : undefined} />
       </ScrollView>
       {recentlyRemovedDestination ? (
         <MaterialSnackbar

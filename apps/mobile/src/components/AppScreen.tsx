@@ -30,6 +30,8 @@ type AppScreenProps = {
   // 스크롤 밖에 고정하는 하단 영역. 저장/취소처럼 화면 어디서든 바로 눌러야 하는 주요 액션을 담는다 —
   // children으로 넣으면 콘텐츠가 많은 화면에서 스크롤 맨 끝까지 가야만 보이는 문제가 생긴다.
   footer?: React.ReactNode;
+  // 출처 표기처럼 본문 뒤에 배치하되, 고정 버튼 영역은 사용하지 않는 콘텐츠.
+  scrollFooter?: React.ReactNode;
   contentGap?: number;
   contentPaddingTop?: number;
   contentPaddingBottom?: number;
@@ -45,6 +47,7 @@ export function AppScreen({
   heroAction,
   onBack,
   footer,
+  scrollFooter,
   contentGap,
   contentPaddingTop,
   contentPaddingBottom,
@@ -124,6 +127,7 @@ export function AppScreen({
           ) : null}
         </AmbientReveal>
         <AmbientReveal testID="ambient-screen-content" order={1} style={{ gap: contentGap ?? layout.screenContentGap }}>{children}</AmbientReveal>
+        {scrollFooter}
       </ScrollView>
       {footer ? (
         <View
