@@ -18,7 +18,7 @@ import { translateText } from "../localization/localization";
 import type { AppLanguage } from "../localization/localePolicy";
 import { getConditionLabel } from "../utils/weatherPresentation";
 import { OutfitPrecipitationRow } from "../components/OutfitPrecipitationRow";
-import { buildOutfitPreview, summarizeHomeOutfit } from "../utils/homeOutfitSummary";
+import { buildOutfitPreview, getOutfitOverviewGuidance, summarizeHomeOutfit } from "../utils/homeOutfitSummary";
 import { useForecastNow } from "../hooks/useForecastNow";
 
 export function OutfitScreen({
@@ -39,6 +39,8 @@ export function OutfitScreen({
   const forecastNow = useForecastNow();
   const fullSummary = summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone);
   const preview = buildOutfitPreview(fullSummary, state.outfitContext?.status);
+  const overview = getOutfitOverviewGuidance(preview, state.outfitContext);
+  const [primaryAdvice, secondaryAdvice] = overview.advice;
   const ownedItemCount = wardrobeItems.filter((item) => item.owned).length;
   const recommendedItems = Object.values(state.outfit.items).filter(Boolean);
   const ownedRecommendedCount = recommendedItems.filter((item) => item?.owned).length;
@@ -52,18 +54,22 @@ export function OutfitScreen({
     : state.outfitContext.reliable ? `현재 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`
     : `최근 관측 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`;
   return (
-      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 20 : 8}
+      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 4 : 8}
         scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
       >
         <View style={{ gap: ambient ? 10 : 12 }}>
-          {state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
-          {ambient ? <View style={{ gap: 2 }}>
-            <Text testID="outfit-summary" numberOfLines={fontScale > 1.3 ? undefined : 2} style={[pageStyles.body, { color: theme.text }, { fontSize: 18, lineHeight: 25, fontWeight: "700" }]}>{preview.advice.map(clause => translateText(clause, language)).join("\n")}</Text>
+          {ambient ? <View style={{ gap: 4 }}>
+            {primaryAdvice ? <Text testID="outfit-summary" style={[pageStyles.body, { color: theme.text, fontSize: 18, lineHeight: 25, fontWeight: "700" }]}>{primaryAdvice}</Text> : null}
+            {secondaryAdvice ? <Text style={[pageStyles.compactCaption, { color: theme.text }]}>{secondaryAdvice}</Text> : null}
             <OutfitPrecipitationRow testID="outfit-precipitation" forecast={preview.precipitation} theme={theme} />
-          </View> : <Text style={[pageStyles.body, { color: theme.text }]}>{fullSummary}</Text>}
+            {overview.coverageNotice ? <Text testID="outfit-coverage-notice" style={[pageStyles.compactCaption, { color: theme.muted }]}>{overview.coverageNotice}</Text> : null}
+          </View> : <>
+            {state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
+            <Text style={[pageStyles.body, { color: theme.text }]}>{fullSummary}</Text>
+          </>}
           {ambient && state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.currentAvailable) ? <AppButton label="날씨 다시 확인" onPress={onRefreshWeather} tone="secondary" size="sm" /> : null}
           <OutfitGrid outfit={state.outfit} maxItems={4} mainVisual={ambient} dense singleRow={!ambient && layout.isShort} onItemPress={openDetail} />
-          <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{wardrobeCaption}</Text>
+          {!ambient || state.outfitContext?.currentAvailable !== false ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{wardrobeCaption}</Text> : null}
           {state.outfit.timeAdvice.slice(0, 1).map((item) => (
             <FeedbackPressable key={item.time} accessibilityRole="button" accessibilityLabel="시간별 코디 조언 상세 보기" onPress={openDetail} style={[styles.advicePreview, { minHeight: 44, backgroundColor: ambient ? "transparent" : theme.card }]}>
               <View style={[styles.advicePreviewRow, ambient && fontScale > 1.3 && { flexWrap: "wrap" }]}>

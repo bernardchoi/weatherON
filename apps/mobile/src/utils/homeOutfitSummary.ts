@@ -85,3 +85,18 @@ export function buildOutfitPreview(summary: string, forecastStatus?: string): {
   const action = weather && urgentAdvice.test(weather) ? [weather, thermal] : [thermal, second];
   return { advice: action.filter((clause): clause is string => Boolean(clause)), precipitation };
 }
+
+// The overview shows actions first. Routine metadata stays in Outfit Detail;
+// an incomplete forecast is still visible when outfit advice can be provided.
+export function getOutfitOverviewGuidance(
+  preview: ReturnType<typeof buildOutfitPreview>,
+  context?: { status: string; reliable: boolean; currentAvailable: boolean },
+): { advice: string[]; coverageNotice?: string } {
+  if (!context) return { advice: preview.advice };
+  const { status, reliable, currentAvailable } = context;
+  if (!reliable || !currentAvailable || status === "위치 시간대 확인 필요") {
+    return { advice: preview.advice.length ? preview.advice.slice(0, 1) : [status] };
+  }
+  const coverageNotice = status === "오늘 예보 일부 미확인" || status === "오늘 남은 시간 예보 없음" ? status : undefined;
+  return { advice: preview.advice, coverageNotice };
+}

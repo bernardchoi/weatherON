@@ -121,6 +121,8 @@ export function DestinationListScreen({
             gap: Platform.OS === "ios" ? 12 : layout.destinationContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
+            // The tab bar sits outside this scroller; don't reserve a second inset for it.
+            paddingBottom: Platform.OS === "ios" ? 4 : spacing.xl,
           },
         ]}
         showsVerticalScrollIndicator={false}

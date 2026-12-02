@@ -57,8 +57,11 @@ export function WeatherAttributionFooter({ appleSource, appleModified, openMeteo
   const showApple = appleSource === "weatherkit";
   if (!showApple && !openMeteoTimezone) return null;
   const compact = Platform.OS === "ios";
+  if (compact && showApple && openMeteoTimezone) {
+    return <CombinedIosAttributionFooter modified={appleModified} onLayout={onLayout} />;
+  }
   return (
-    <View testID="weather-attribution-footer" onLayout={onLayout} style={{ marginTop: "auto" }}>
+    <View testID="weather-attribution-footer" onLayout={onLayout} style={{ marginTop: compact ? 4 : "auto" }}>
       {openMeteoTimezone ? <OpenMeteoTimezoneAttribution compact={compact} linkFontSize={compact ? 12 : 13} /> : null}
       {showApple ? <AppleWeatherAttribution source={appleSource} modified={appleModified} inline={compact} compact={compact} /> : null}
     </View>
@@ -77,14 +80,39 @@ const timezoneCredit = {
 
 const shortTimezoneCredit = { ko: "시간대 보완 자료", en: "Time zone data", ja: "タイムゾーン補完データ" };
 
-function OpenMeteoTimezoneAttribution({ compact = false, linkFontSize = 13 }: { compact?: boolean; linkFontSize?: number } = {}) {
+function CombinedIosAttributionFooter({ modified, onLayout }: {
+  modified?: boolean;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
+  const theme = useAppTheme();
+  const { language } = useContext(LocalizationContext);
+  const locale = language === "ko" || language === "ja" ? language : "en";
+  return (
+    <View testID="weather-attribution-footer" onLayout={onLayout} style={{ marginTop: 4 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8 }}>
+        <OpenMeteoTimezoneAttribution compact linksOnly linkFontSize={12} />
+        <AppleWeatherAttribution source="weatherkit" compact />
+      </View>
+      <Text style={{ color: theme.muted, fontSize: 11 }}>
+        {shortTimezoneCredit[locale]}{" · Open-Meteo"}
+        {modified ? ` · ${modificationNotice[locale]}` : ""}
+      </Text>
+    </View>
+  );
+}
+
+function OpenMeteoTimezoneAttribution({ compact = false, linksOnly = false, linkFontSize = 13 }: {
+  compact?: boolean;
+  linksOnly?: boolean;
+  linkFontSize?: number;
+} = {}) {
   const theme = useAppTheme();
   const { language } = useContext(LocalizationContext);
   const label = (compact ? shortTimezoneCredit : timezoneCredit)[language === "ko" || language === "ja" ? language : "en"];
   const linkStyle = { color: theme.text, textDecorationLine: "underline" as const, fontSize: linkFontSize };
   return (
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8 }}>
-      <Text style={{ color: theme.muted, fontSize: 12 }}>{label}</Text>
+      {!linksOnly ? <Text style={{ color: theme.muted, fontSize: 12 }}>{label}</Text> : null}
       <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL("https://open-meteo.com/"); }}
         style={{ minHeight: 44, justifyContent: "center" }}>
         <Text style={linkStyle}>Open-Meteo</Text>

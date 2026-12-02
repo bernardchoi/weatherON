@@ -27,12 +27,20 @@ for (const source of [undefined, "fallback", "kma", "open-meteo"]) {
   assert.equal(exports.WeatherAttributionFooter({ appleSource: source }), null);
 }
 for (language of ["ko", "ja", "en"]) for (name of ["light", "dark"]) {
-  const footer = exports.WeatherAttributionFooter({ appleSource: "weatherkit", appleModified: true, openMeteoTimezone: true });
-  assert.equal(footer.props.style.marginTop, "auto");
-  const [openMeteo, credit] = footer.children;
+  const onLayout = () => {};
+  const component = exports.WeatherAttributionFooter({ appleSource: "weatherkit", appleModified: true, openMeteoTimezone: true, onLayout });
+  const footer = component.type(component.props);
+  assert.equal(footer.props.style.marginTop, 4);
+  assert.equal(footer.props.onLayout, onLayout);
+  const [brandRow, caption] = footer.children;
+  assert.equal(brandRow.props.style.flexWrap, "wrap");
+  assert.equal(caption.props.numberOfLines, undefined);
+  assert.ok(caption.children.join("").includes("Open-Meteo"));
+  assert.ok(caption.children.join("").includes("Apple"));
+  const [openMeteo, credit] = brandRow.children;
   const timezone = openMeteo.type(openMeteo.props);
   assert.equal(timezone.props.style.flexWrap, "wrap");
-  assert.ok(timezone.children[0].children[0].length > 0);
+  assert.equal(timezone.children[0], null);
   for (const [index, label, url] of [
     [1, "Open-Meteo", "https://open-meteo.com/"],
     [2, "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
@@ -44,19 +52,22 @@ for (language of ["ko", "ja", "en"]) for (name of ["light", "dark"]) {
     link.props.onPress();
     assert.equal(opened, url);
   }
-  const view = credit.type(credit.props);
-  assert.equal(view.props.style.flexWrap, "wrap");
-  const [link, notice] = view.children;
+  const [link] = credit.type(credit.props).children;
   assert.equal(link.props.accessibilityRole, "link");
   assert.equal(link.props.style.minHeight, 44);
   assert.equal(link.children[0].props.style.height, 14);
   assert.ok(link.children[0].props.source.endsWith(`apple-weather-${name}.png`));
-  assert.ok(notice.children[0].length > 0);
-  assert.equal(notice.props.numberOfLines, undefined);
   link.props.onPress();
   assert.equal(opened, "https://developer.apple.com/weatherkit/data-source-attribution/");
   assert.equal(exports.AppleWeatherAttribution({ source: "weatherkit" }).children[1], false);
 }
+
+platform.OS = "android";
+const nonIos = exports.WeatherAttributionFooter({ appleSource: "weatherkit", appleModified: true, openMeteoTimezone: true });
+assert.equal(nonIos.props.style.marginTop, "auto");
+assert.ok(nonIos.children[0].type(nonIos.children[0].props).children[0]);
+assert.ok(nonIos.children[1].type(nonIos.children[1].props).children[1]);
+platform.OS = "ios";
 
 const appleOnly = exports.WeatherAttributionFooter({ appleSource: "weatherkit" });
 assert.equal(appleOnly.children[0], null);
