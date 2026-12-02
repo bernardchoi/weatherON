@@ -9,7 +9,7 @@ function bundle(file, external = []) {
   return m.exports;
 }
 const s = bundle('packages/shared/src/index.ts');
-const { summarizeHomeOutfit, buildOutfitPreview } = bundle('apps/mobile/src/utils/homeOutfitSummary.ts');
+const { summarizeHomeOutfit, buildOutfitPreview, getOutfitOverviewGuidance } = bundle('apps/mobile/src/utils/homeOutfitSummary.ts');
 const { resolveHomeCardDensity } = bundle('apps/mobile/src/theme/homeViewport.ts');
 const { buildTodayOutfit } = bundle('apps/mobile/src/utils/todayOutfit.ts');
 const { buildHomePreparation } = bundle('apps/mobile/src/utils/homeOuting.ts');
@@ -161,21 +161,30 @@ for(const fontScale of [1,1.6,2]) for(const language of ['ko','en','ja']) {
 console.log('PASS: compound conditions, item assets/thermal consistency, instant thresholds, missing/stale/partial defenses, action-only hourly advice, ko/en/ja and real Home preview JSX at 1–2x type.');
 const outfitSource = fs.readFileSync('apps/mobile/src/screens/OutfitScreen.tsx', 'utf8');
 const outfitAst = ts.createSourceFile('outfit.tsx', outfitSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-let headline;
-function findHeadline(node) {
- if (ts.isJsxElement(node) && node.openingElement.attributes.getText(outfitAst).includes('testID="outfit-summary"')) headline = node.getText(outfitAst);
- ts.forEachChild(node, findHeadline);
+let overviewJsx;
+function findOverview(node) {
+ if (ts.isJsxElement(node) && node.openingElement.attributes.getText(outfitAst).includes('testID="outfit-summary"')) {
+   let parent = node.parent;
+   while (parent && !ts.isJsxElement(parent)) parent = parent.parent;
+   assert.equal(parent.openingElement.tagName.getText(outfitAst), 'View');
+   overviewJsx = parent.getText(outfitAst);
+ }
+ ts.forEachChild(node, findOverview);
 }
-findHeadline(outfitAst); assert.ok(headline);
-const renderHeadline = new Function('React', 'Text', 'pageStyles', 'theme', 'ambient', 'fontScale', 'preview', 'translateText', 'language', ts.transpileModule(`const headline = (${headline});`, { compilerOptions: { jsx: ts.JsxEmit.React } }).outputText + '\nreturn headline;');
+findOverview(outfitAst);
+assert.ok(overviewJsx);
+const renderOverview = new Function('React', 'View', 'Text', 'OutfitPrecipitationRow', 'pageStyles', 'theme', 'preview', 'overview',
+ 'const [primaryAdvice, secondaryAdvice] = overview.advice;\n' +
+ ts.transpileModule(`const result = (${overviewJsx});`, { compilerOptions: { jsx: ts.JsxEmit.React } }).outputText + '\nreturn result;');
 const photo = '영하의 추위라 두툼한 보온 겉옷과 목도리를 챙겨요 · 강수 가능성에 대비해 젖지 않을 겉옷을 챙겨요 · 확인된 기온 차가 커서 겉옷을 벗고 입으며 조절해요 · 오늘 08:00 무렵 비 예보';
 const photoPreview = buildOutfitPreview(summarizeHomeOutfit(photo));
 assert.deepEqual(photoPreview, {advice: ['두툼하게 겹쳐 입고 목도리도 챙겨요','강수에 대비해 방수 겉옷을 챙겨요'], precipitation:'오늘 08:00 무렵 비 예보'});
-for(const fontScale of [1,1.6]) {
- const rendered = renderHeadline({createElement},'Text',{body:{}},{},true,fontScale,photoPreview,translateText,'ko');
- assert.equal(rendered.children[0],photoPreview.advice.join('\n'));
- assert.equal(rendered.props.numberOfLines,fontScale>1.3?undefined:2);
-}
+const overview = getOutfitOverviewGuidance(photoPreview, { reliable: true, currentAvailable: true, status: '오늘 남은 시간 기준' });
+const rendered = renderOverview({createElement}, 'View', 'Text', 'PrecipitationRow', {}, {}, photoPreview, overview);
+const adviceRows = rendered.children.filter(child => child?.type === 'Text');
+assert.deepEqual(adviceRows.map(row => row.children[0]), photoPreview.advice);
+assert.ok(adviceRows.every(row => row.props.numberOfLines === undefined));
+assert.equal(rendered.children.find(child => child?.type === 'PrecipitationRow').props.forecast, photoPreview.precipitation);
 const thermal = ['두툼한 겉옷에 목도리도 챙겨요','따뜻한 상의와 겉옷을 챙겨요','시원한 옷에 물도 챙겨요','가벼운 겉옷을 걸쳐요','가볍고 편하게 입어요'];
 const weatherActions = ['', '우박 주의, 실내에서 잠시 기다려요', '눈·바람엔 미끄럼 적은 신발이 좋아요', '눈 오는 날엔 미끄럼 적은 신발이 좋아요',
  '얼음·혼합 강수엔 방수와 미끄럼을 살펴요', '강수·강풍엔 방수 겉옷을 챙겨요', '강한 강수엔 방수 겉옷과 신발이 좋아요',
