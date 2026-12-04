@@ -1,3 +1,4 @@
+import { AdaptiveFactGrid } from "../components/AdaptiveFactGrid";
 import { WeatherAttributionFooter } from "../components/ProviderAttribution";
 import { forecastTime, snapshotReliable } from "../utils/homeOuting";
 import { ambientScreenIconOverrides, ambientUiIcons, ambientWeatherIcon } from "../ambientAssets";
@@ -63,6 +64,12 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
     return () => { clearInterval(timer); subscription.remove(); };
   }, []);
 
+  const renderFacts = (inline: boolean) => ([
+    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={ios && !present(current.rainProbabilityPct, current.rainProbabilityAvailable) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} inline={inline} />,
+    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={ios && !present(current.windMs, current.windAvailable) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} inline={inline} />,
+    <WeatherFact key="humidity" icon={screenIcons.humidity} label="습도" value={!present(current.humidityPct, current.humidityAvailable) ? "—" : `${current.humidityPct}%`} color={theme.gold} theme={theme} inline={inline} />,
+  ]);
+
   return (
     <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
       <ScrollView
@@ -109,18 +116,22 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             </View>
             <View style={[styles.heroCopy, expandedText && ambientVisual.heroCopyExpanded]}>
               <Text style={[[styles.heroTemp, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTemp]} numberOfLines={1} adjustsFontSizeToFit>{temperatureText(current.tempC, current.tempAvailable)}</Text>
-              <Text style={[[styles.heroCondition, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroCondition]} numberOfLines={expandedText ? undefined : 1}>
+              <Text style={[[styles.heroCondition, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroCondition]} numberOfLines={ios ? undefined : 1}>
                 {getConditionLabel(current.condition)} · 체감 {temperatureText(current.feelsLikeC, current.feelsLikeAvailable)}
               </Text>
             </View>
             {uvIndex ? <UvSummaryBadge item={uvIndex} theme={theme} /> : null}
           </View>
           {ios ? <Text style={{ color: theme.muted }}>{snapshotReliable(weather, currentTimeMs) ? "관측" : "최근 자료 · 최신 확인 필요"} · {forecastTime(Date.parse(weather.observedAt), weather)}</Text> : null}
-          <View style={[styles.factGrid, compactFacts && styles.factGridCompact]}>
-            <WeatherFact icon={screenIcons.drop} label="강수" value={ios && !present(current.rainProbabilityPct, current.rainProbabilityAvailable) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} />
-            <WeatherFact icon={screenIcons.wind} label="바람" value={ios && !present(current.windMs, current.windAvailable) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} />
-            <WeatherFact icon={screenIcons.humidity} label="습도" value={!present(current.humidityPct, current.humidityAvailable) ? "—" : `${current.humidityPct}%`} color={theme.gold} theme={theme} />
-          </View>
+          {ios ? (
+            <AdaptiveFactGrid
+              testID="weather-facts"
+              estimatedWidth={Math.max(0, Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding)}
+              minimum={{ base: 18, text: 76 }}
+            >{renderFacts}</AdaptiveFactGrid>
+          ) : (
+            <View style={[styles.factGrid, compactFacts && styles.factGridCompact]}>{renderFacts(false)}</View>
+          )}
         </View>
 
         {airQualityIndices.length > 0 ? (
@@ -181,12 +192,12 @@ type LifestyleIndexItem = {
 
 const PENDING_VALUE_PLACEHOLDER = "—";
 
-function WeatherFact({ icon, label, value, color, theme }: { icon: number; label: string; value: string; color: string; theme: AppTheme }) {
+function WeatherFact({ icon, label, value, color, theme, inline }: { icon: number; label: string; value: string; color: string; theme: AppTheme; inline: boolean }) {
   return (
-    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.factCard]}>
+    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && [ambientVisual.factCard, { flex: 0, flexBasis: "auto" }], inline && styles.factCardInline]}>
       <Image source={icon} style={[styles.factIcon, { tintColor: color }]} resizeMode="contain" />
-      <Text style={[[styles.factLabel, { color }], Platform.OS === "ios" && ambientVisual.factLabel]}>{label}</Text>
-      <Text style={[styles.factValue, { color: theme.text }]}>{value}</Text>
+      <Text style={[[styles.factLabel, { color }], Platform.OS === "ios" && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
+      <Text style={[styles.factValue, { color: theme.text }, inline && styles.factInlineValue]}>{value}</Text>
     </View>
   );
 }
@@ -322,12 +333,14 @@ function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: 
   const color = getConditionColor(item.condition, theme, isNight);
   const icon = Platform.OS === "ios" ? ambientWeatherIcon(item.condition, isNight, theme) : undefined;
   const layout = useResponsiveLayout();
+  const { fontScale } = useWindowDimensions();
+  const naturalWidth = layout.isShort ? 64 : layout.isRegular ? 74 : 70;
   return (
     <View
       style={[[
         styles.hourlyCard,
         {
-          width: layout.isShort ? 64 : layout.isRegular ? 74 : 70,
+          width: Platform.OS === "ios" ? Math.max(naturalWidth, 12 + Math.ceil(52 * fontScale)) : naturalWidth,
           minHeight: layout.isShort ? 102 : layout.isRegular ? 118 : 112,
           backgroundColor: theme.cardMuted,
           borderColor: theme.border,
@@ -542,6 +555,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
   },
+  factCardInline: { flexDirection: "row", flexWrap: "wrap", minHeight: 44, paddingVertical: 5, gap: 8 },
+  factInlineLabel: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  factInlineValue: { flexShrink: 1 },
   factIcon: {
     width: 16,
     height: 16,

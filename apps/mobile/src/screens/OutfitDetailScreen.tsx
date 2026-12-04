@@ -1,3 +1,4 @@
+import { fitAdaptiveColumns } from "../theme/adaptiveColumns";
 import { AppleWeatherFooter } from "../components/ProviderAttribution";
 import React from "react";
 import { Image, Platform, StyleSheet, Text, RawText, View, useWindowDimensions } from "../localization/react-native";
@@ -51,7 +52,9 @@ export function OutfitDetailScreen({
   const usesWrappedItemGrid = items.length > 3;
   // The approved detail board compares the complete set in one rail. Keep
   // wrapping when width or text scale needs more room for unchanged labels.
-  const comparisonRail = ambient && layout.width >= 390 && fontScale <= 1.15 && items.length <= 2;
+  const outfitInnerWidth = Math.max(0, Math.min(layout.contentMaxWidth, layout.width) - 2 * layout.screenHorizontalPadding);
+  const itemColumns = fitAdaptiveColumns(outfitInnerWidth, fontScale, { base: 30, text: 106 }, 12, 2);
+  const comparisonRail = ambient && itemColumns === 2 && fontScale <= 1.15 && items.length <= 2;
   const comparisonImageHeight = layout.width >= 430 ? 116 : 104;
   const weatherReasons = buildWeatherReasons(state, theme);
   const ownedItemCount = wardrobeItems.filter((item) => item.owned).length;
@@ -137,7 +140,7 @@ export function OutfitDetailScreen({
                     backgroundColor: theme.cardMuted,
                     borderColor: theme.border,
                   },
-                  ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, justifyContent: "flex-start", width: fontScale > 1.5 ? "100%" : "47%", flexGrow: 0, flexShrink: 0, flexBasis: fontScale > 1.5 ? "100%" : "47%" },
+                  ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, justifyContent: "flex-start", width: itemColumns === 1 ? "100%" : "47%", flexGrow: 0, flexShrink: 0, flexBasis: itemColumns === 1 ? "100%" : "47%" },
                   comparisonRail && { width: undefined, flexBasis: 0, flexGrow: 1 },
                 ]}
               >

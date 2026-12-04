@@ -80,15 +80,15 @@ export function OutfitScreen({
             </FeedbackPressable>
           ))}
           <AmbientControlSurface style={ambient ? { paddingHorizontal: 14, paddingVertical: 4 } : undefined}>
-          <View style={[styles.actions, ambient && { alignItems: "center", ...(fontScale > 1.3 || layout.width < 360 ? { flexDirection: "column", alignItems: "stretch" } : {}), justifyContent: "space-between", paddingTop: 4, gap: 12 }]}>
+          <View style={[styles.actions, ambient && { alignItems: "center", ...(fontScale > 1.3 || layout.width < 360 ? { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" } : {}), justifyContent: "space-between", paddingTop: 4, gap: 12 }]}>
             {ambient ? <>
               <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 자세히 보기" onPress={openDetail} style={styles.readingAction}>
                 <Image source={ambientUiIcons.tabOutfit} style={{ width: 26, height: 26, tintColor: theme.clear }} />
-                <Text style={[pageStyles.body, { color: theme.clear, fontWeight: "700", flexShrink: 1 }]}>코디 자세히 보기</Text>
+                <Text style={[pageStyles.body, { color: theme.clear, fontWeight: "700", flexShrink: 1, minWidth: 0 }]}>코디 자세히 보기</Text>
               </FeedbackPressable>
               <FeedbackPressable accessibilityRole="button" accessibilityLabel="우산 추천" onPress={() => onNavigate("H4")} style={styles.readingAction}>
                 <Image source={ambientUiIcons.umbrella} style={{ width: 24, height: 24, tintColor: theme.muted }} />
-                <Text style={[pageStyles.body, { color: theme.text, flexShrink: 1 }]}>우산 추천</Text>
+                <Text style={[pageStyles.body, { color: theme.text, flexShrink: 1, minWidth: 0 }]}>우산 추천</Text>
               </FeedbackPressable>
             </> : <>
               <AppButton label="코디 자세히 보기" onPress={openDetail} size="sm" />
@@ -125,7 +125,7 @@ function formatAdviceTime(value: string) {
 }
 
 const styles = StyleSheet.create({
-  readingAction: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2, paddingVertical: 8, flexShrink: 1 },
+  readingAction: { minHeight: 44, minWidth: 0, maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2, paddingVertical: 8, flexShrink: 1 },
   criteriaStats: {
     flexDirection: "row",
     gap: 7,

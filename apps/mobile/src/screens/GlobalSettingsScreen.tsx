@@ -202,13 +202,18 @@ function SegmentControl({
 }) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const ambient = Platform.OS === "ios";
-  const stacked = ambient && (width < 390 || fontScale > 1.15);
-  const verticalOptions = stacked && (options.length > 2 || fontScale > 1.6);
+  const [controlWidth, setControlWidth] = React.useState(0);
+  const stacked = ambient && (layout.width < 390 || fontScale > 1.15);
+  const defaultWidth = options.length > 2 ? 192 : 160;
+  const availableWidth = controlWidth || (stacked ? Math.max(0, layout.width - 2 * layout.screenHorizontalPadding - 64) : defaultWidth);
+  // Give localized labels room. Where the whole control fits, keep actions on one row.
+  const verticalOptions = ambient && availableWidth < 6 + options.length * (16 + 44 * Math.max(1, fontScale));
   const feedback = useConfirmedOptionFeedback(options.find(option => option.active)?.label ?? "");
   return (
     <View
+      onLayout={ambient ? ({ nativeEvent }) => setControlWidth(nativeEvent.layout.width) : undefined}
       style={[
         styles.segmentControl,
         Platform.OS === "android" ? styles.materialBorder : null,
@@ -216,7 +221,7 @@ function SegmentControl({
         layout.isShort && !fullWidth ? styles.segmentControlShort : null,
         { backgroundColor: theme.nav, borderColor: theme.border },
         androidMaterialSurface(theme, "surfaceContainer"),
-        ambient && { width: options.length > 2 ? 192 : 160, minHeight: 48, padding: 2, borderWidth: StyleSheet.hairlineWidth, backgroundColor: theme.card },
+        ambient && { width: defaultWidth, minHeight: 48, padding: 2, borderWidth: StyleSheet.hairlineWidth, backgroundColor: theme.card },
         ambient && (fullWidth || stacked) && { width: "100%" },
         verticalOptions && { flexDirection: "column", alignItems: "stretch" },
       ]}

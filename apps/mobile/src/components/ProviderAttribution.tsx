@@ -111,7 +111,7 @@ function OpenMeteoTimezoneAttribution({ compact = false, linksOnly = false, link
   const label = (compact ? shortTimezoneCredit : timezoneCredit)[language === "ko" || language === "ja" ? language : "en"];
   const linkStyle = { color: theme.text, textDecorationLine: "underline" as const, fontSize: linkFontSize };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8, ...(compact ? { maxWidth: "100%", flexShrink: 1 } : {}) }}>
       {!linksOnly ? <Text style={{ color: theme.muted, fontSize: 12 }}>{label}</Text> : null}
       <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL("https://open-meteo.com/"); }}
         style={{ minHeight: 44, justifyContent: "center" }}>

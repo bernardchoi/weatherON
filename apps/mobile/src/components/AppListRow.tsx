@@ -1,3 +1,4 @@
+import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { pageStyles } from "../theme/pageStyles";
 import React from "react";
 import { Image, type ImageSourcePropType, Platform, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
@@ -66,7 +67,8 @@ export function AppListRow({
 }: AppListRowProps) {
   const theme = useAppTheme();
   const ambient = useAmbientReadingSurface();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const { width } = useResponsiveLayout();
   // Opt-in for M1/M3 only; other reading routes keep their current geometry.
   const editorial = Platform.OS === "ios" && ambient && ambientLayout !== undefined;
   const stackControl = editorial && ambientLayout === "setting" && right !== undefined
