@@ -1,5 +1,5 @@
 import * as Location from "expo-location";
-import { canonicalRegion, readKmaAdministrativeArea } from "./kmaAlertZones";
+import { canonicalKmaAddressToken, readKmaAdministrativeArea } from "./kmaAlertZones";
 import { resolveTimezoneFromCoordinate } from "./placeSearchClient";
 import { createKmaWeatherLocationFromCoordinate, type KmaWeatherLocationPreset } from "./weatherLocations";
 
@@ -136,7 +136,7 @@ function getKmaDeviceAdministrativeArea(address: Location.LocationGeocodedAddres
   // Use the address already returned with the weather location, not another lookup.
   const components = [address.region, address.city, address.subregion, address.district]
     .filter((part): part is string => Boolean(part?.trim()));
-  const unique = [...new Map(components.map(part => [canonicalRegion(part), part])).values()];
+  const unique = [...new Map(components.map(part => [canonicalKmaAddressToken(part), part])).values()];
   const structured = readKmaAdministrativeArea(unique.join(" "));
   const formatted = readKmaAdministrativeArea(address.formattedAddress ?? "");
   if (!structured) return formatted;
@@ -146,7 +146,7 @@ function getKmaDeviceAdministrativeArea(address: Location.LocationGeocodedAddres
   // A consistent formatted path can provide an additional village; do not
   // replace nonmatching structured districts with unrelated free text.
   return formattedUnits.length > structuredUnits.length
-    && structuredUnits.every((part, index) => canonicalRegion(part) === canonicalRegion(formattedUnits[index]))
+    && structuredUnits.every((part, index) => canonicalKmaAddressToken(part) === canonicalKmaAddressToken(formattedUnits[index]))
     ? formatted : structured;
 }
 

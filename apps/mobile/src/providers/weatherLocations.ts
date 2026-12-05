@@ -33,6 +33,7 @@ export const seongsuWeatherLocation: KmaWeatherLocationPreset = withKmaGrid({
 export const defaultSeoulWeatherLocation: KmaWeatherLocationPreset = withKmaGrid({
   locationId: "kr-default-seoul",
   locationName: "기본 위치 서울",
+  kmaAdministrativeArea: "서울특별시 중구",
   countryCode: "KR",
   coordinate: {
     latitude: 37.5665,
@@ -44,6 +45,7 @@ export const defaultSeoulWeatherLocation: KmaWeatherLocationPreset = withKmaGrid
 export const gangneungWeatherLocation: KmaWeatherLocationPreset = withKmaGrid({
   locationId: "kr-gangneung-beach",
   locationName: "강릉 안목해변",
+  kmaAdministrativeArea: "강원특별자치도 강릉시 견소동",
   countryCode: "KR",
   coordinate: {
     latitude: 37.7715,

@@ -8,7 +8,7 @@ import {
   type WeatherSnapshot,
 } from "@weatheron/shared";
 import { japanWeatherAlertStatus, normalizeJapanWeatherAlerts, type JapanWeatherAlertResult } from "./japanWeatherAlerts";
-import { matchesKmaBulletinArea, normalizeKmaBulletin } from "./kmaAlertBulletin";
+import { matchKmaBulletinArea, normalizeKmaBulletin } from "./kmaAlertBulletin";
 import { Platform } from "../localization/react-native";
 import { getWeatherRuntimeConfig } from "../config/weatherEnv";
 import { fixtureWeatherClient, runtimeWeatherClient, type WeatherClient } from "./weatherClient";
@@ -513,11 +513,16 @@ export function normalizeKmaOfficialSpecialAlerts(payload: unknown, location: We
   if (bulletin) {
     return selectOfficialSpecialAlerts(bulletin.alerts, bulletin.unavailable ? "feed_unavailable" : undefined);
   }
+  let unresolved = false;
   const candidates = records
     .map(parseKmaOfficialSpecialAlertRecord)
     .filter((alert): alert is OfficialSpecialAlert => Boolean(alert))
-    .filter((alert) => matchesOfficialAlertLocation(alert, location));
-  return selectOfficialSpecialAlerts(candidates);
+    .filter(alert => {
+      const scope = alert.regionName ? matchKmaBulletinArea(alert.regionName, location) : "unknown";
+      if (scope === "unknown") unresolved = true;
+      return scope === "in";
+    });
+  return selectOfficialSpecialAlerts(candidates, unresolved ? "feed_unavailable" : undefined);
 }
 
 function selectOfficialSpecialAlerts(candidates: OfficialSpecialAlert[], rawStatus?: string): OfficialSpecialAlertResult {
@@ -608,35 +613,6 @@ function isReleasedOrPreliminaryKmaAlert(commandRaw: string | undefined, haystac
   return command === "3" || command === "4" || command === "7" || haystack.includes("해제") || haystack.includes("예비");
 }
 
-function matchesOfficialAlertLocation(alert: OfficialSpecialAlert, location: WeatherLocationPreset): boolean {
-  if (!alert.regionName) return true;
-  // The legacy structured response can carry the same exact KMA scopes.
-  // Don't use substring/coordinate guesses for the ambiguous former-city name.
-  if (/^광주(?:광역시|동부|서부)?\s*(?:\(|$)|^전남광주(?:통합특별시)?\s*\(\s*광주(?:동부|서부)/u.test(alert.regionName)) {
-    return matchesKmaBulletinArea(alert.regionName, location);
-  }
-  const region = normalizeKoreanRegionText(alert.regionName);
-  const locationName = normalizeKoreanRegionText(location.locationName);
-  const locationParts = locationName.split(/\s+/u).filter(Boolean);
-  const city = locationParts[0];
-  const district = locationParts[1];
-  const coordinateRegions = inferKoreanRegionNamesFromCoordinate(location);
-  return Boolean(
-    (city && region.includes(city)) ||
-    (district && region.includes(district)) ||
-    region.includes(locationName.replace(/\s+/gu, "")) ||
-    coordinateRegions.some((name) => region.includes(normalizeKoreanRegionText(name))),
-  );
-}
-
-function inferKoreanRegionNamesFromCoordinate(location: WeatherLocationPreset): string[] {
-  if (location.countryCode !== "KR") return [];
-  const { latitude, longitude } = location.coordinate;
-  if (latitude >= 37.4 && latitude <= 37.72 && longitude >= 126.75 && longitude <= 127.2) return ["서울"];
-  if (latitude >= 37.68 && latitude <= 37.86 && longitude >= 128.78 && longitude <= 129.08) return ["강릉", "강원"];
-  return [];
-}
-
 function compareOfficialSpecialAlerts(left: OfficialSpecialAlert, right: OfficialSpecialAlert): number {
   const severityRank = { advisory: 1, warning: 2, critical: 3 };
   const leftLevel = left.level ? severityRank[left.level] : 0;
@@ -678,11 +654,4 @@ function normalizeFieldName(value: string): string {
 
 function cleanKmaText(value: string): string {
   return value.replace(/\s+/gu, " ").trim();
-}
-
-function normalizeKoreanRegionText(value: string): string {
-  return value
-    .replace(/특별시|광역시|특별자치시|특별자치도|자치도|도|시|군|구/gu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
 }

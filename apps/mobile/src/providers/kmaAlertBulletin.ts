@@ -1,10 +1,9 @@
 import type { OfficialSpecialAlert } from "./weatherProvider";
 import type { WeatherLocationPreset } from "./weatherLocations";
-import { canonicalRegion, matchKmaExcludedZone, matchKmaGwangjuScope, matchKmaNamedZone, provinces } from "./kmaAlertZones";
+import { canonicalRegion, matchKmaExcludedZone, matchKmaNamedZone, matchKmaWholeArea, readKmaAdministrativeArea, type KmaAreaScope } from "./kmaAlertZones";
 
 type RecordReader = (record: Record<string, unknown>, keys: string[]) => string | undefined;
 const bulletinKeys = new Set(["t6", "t7", "tmef"]);
-const ambiguousCities = new Set(["고성", "광주", "중", "동", "서", "남", "북", "강서"]);
 
 function parseKst(value?: string): number {
   const parts = value?.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/u);
@@ -31,48 +30,39 @@ function splitAreas(value: string): string[] {
   return depth === 0 ? [...parts, part.trim()].filter(Boolean) : [];
 }
 
+export function matchKmaBulletinArea(area: string, location: WeatherLocationPreset): KmaAreaScope {
+  const address = readKmaAdministrativeArea(location.kmaAdministrativeArea ?? location.locationName)?.split(" ") ?? [];
+  const visit = (label: string, outer?: string, depth = 0): KmaAreaScope => {
+    if (depth > 2) return "out";
+    const special = matchKmaNamedZone(label, address, outer);
+    if (special !== undefined) return special;
+    const group = label.match(/^([가-힣]+)\s*(?:\((.*)\))?$/u);
+    if (!group) return "out";
+    const [, parent, contents] = group;
+    if (!contents) return matchKmaWholeArea(parent, address, outer);
+    // Nested scope must belong to its stated parent, not merely contain a matching name.
+    if (outer && matchKmaWholeArea(parent, address, outer, true) !== "in") return "out";
+    const key = parent === "제주시" ? parent : canonicalRegion(parent);
+    const children = splitAreas(contents);
+    if (!children.length) return "out";
+    if (children.length === 1) {
+      const exclusion = children[0].match(/^([가-힣\s.·]+?)\s*제외$/u);
+      if (exclusion) return matchKmaExcludedZone(key, exclusion[1], address);
+    }
+    if (children.some(child => /제외/u.test(child) && !child.includes("("))) return "out";
+    let unresolved = false;
+    for (const child of children) {
+      const scope = visit(child, key, depth + 1);
+      if (scope === "in") return scope;
+      if (scope === "unknown") unresolved = true;
+    }
+    return unresolved ? "unknown" : "out";
+  };
+  return visit(area);
+}
+
 export function matchesKmaBulletinArea(area: string, location: WeatherLocationPreset): boolean {
-  // Prefer administrative data over user-facing place names or POI text.
-  const address: string[] = (location.kmaAdministrativeArea ?? location.locationName).match(/[가-힣]+(?:[0-9]+[가-힣]+)*/gu) ?? [];
-  const names = new Set(address.map(canonicalRegion));
-  const province = [...names].find(name => provinces.has(name));
-  const group = area.match(/^([가-힣]+)\s*(?:\((.*)\))?$/u);
-  if (!group) return false;
-  const outer = canonicalRegion(group[1]);
-  if (!group[2]) {
-    const zone = matchKmaNamedZone(group[1], address);
-    if (zone !== undefined) return zone;
-    if (outer === "전국") return true;
-    const cityScope = matchKmaGwangjuScope(group[1], address);
-    if (cityScope !== undefined) return cityScope;
-    if (outer === "광주") return false;
-    return names.has(outer);
-  }
-  if (provinces.has(outer) && province && outer !== province) return false;
-  const children = splitAreas(group[2]);
-  if (!children.length) return false;
-  // Recognize only a documented, complete exclusion rule. A partial or
-  // ambiguous address never proves the location lies outside an exclusion.
-  if (children.length === 1) {
-    const exclusion = children[0].match(/^([가-힣\s]+?)\s*제외$/u);
-    if (exclusion) return matchKmaExcludedZone(outer, exclusion[1], address);
-  }
-  if (children.some(child => /제외/u.test(child) && !child.includes("("))) return false;
-  const gwangjuScope = matchKmaGwangjuScope(group[1], address);
-  return children.some(child => {
-    if (child.includes("(")) {
-      const nested = child.match(/^(완도(?:군)?)\s*\([가-힣\s]+제외\)$/u);
-      return Boolean(nested && ["전라남", "전남광주"].includes(outer) && matchesKmaBulletinArea(child, location));
-    }
-    const zone = matchKmaNamedZone(child, address, outer);
-    if (zone !== undefined) return zone;
-    if (gwangjuScope !== undefined) {
-      return matchKmaGwangjuScope(group[1], address, child) === true;
-    }
-    const childName = canonicalRegion(child);
-    return /^[가-힣]+$/u.test(child) && names.has(childName)
-      && (provinces.has(outer) ? !ambiguousCities.has(childName) || province === outer : names.has(outer));
-  });
+  return matchKmaBulletinArea(area, location) === "in";
 }
 
 type KmaBulletinResult = { alerts: OfficialSpecialAlert[]; unavailable?: true };
@@ -109,6 +99,7 @@ export function normalizeKmaBulletin(
   if (!latest?.text) return { alerts: [] };
   const text = latest.text.replace(/<br\s*\/?\s*>/giu, "\n").replace(/\r/gu, "");
   const alerts: OfficialSpecialAlert[] = [];
+  let unresolved = false;
   const sections = text.split(/(?:^|\s)[o○●]\s*(?=[가-힣])/u);
   for (const section of sections) {
     const match = section.trim().match(/^(호우|폭염)\s*(중대\s*경보|경보|주의보)\s*[:：]\s*([\s\S]+)$/u);
@@ -118,8 +109,16 @@ export function normalizeKmaBulletin(
     if (severity === "중대경보" && hazard !== "폭염") continue;
     // Stop at non-bulletin paragraphs, and allow whitespace in wrapped lists.
     const areas = splitAreas(description.split(/\n\s*\n/u)[0].replace(/\s+/gu, " ").trim().replace(/[.]$/u, ""));
-    const area = areas.find(candidate => matchesKmaBulletinArea(candidate, location));
-    if (!area) continue;
+    let sectionUnresolved = false;
+    const area = areas.find(candidate => {
+      const scope = matchKmaBulletinArea(candidate, location);
+      if (scope === "unknown") sectionUnresolved = true;
+      return scope === "in";
+    });
+    if (!area) {
+      unresolved ||= sectionUnresolved;
+      continue;
+    }
     alerts.push({
       source: "kma",
       active: true,
@@ -133,5 +132,5 @@ export function normalizeKmaBulletin(
       rawStatus: "getPwnStatus",
     });
   }
-  return { alerts };
+  return { alerts, ...(unresolved ? { unavailable: true } : {}) };
 }

@@ -435,6 +435,21 @@ function shouldUseGoogleRoute(originCountryCode, destinationCountryCode) {
   return originCountryCode === destinationCountryCode && destinationCountryCode !== "KR";
 }
 
+// Keep the road address for display. Kakao's existing land-lot result can
+// include a dong/ri the road address omits; only ship its administrative prefix.
+function kakaoAdministrativeArea(address) {
+  if (typeof address !== "string") return undefined;
+  const parts = address.trim().split(/\s+/u);
+  const first = parts[0];
+  if (!/^[가-힣]+$/u.test(first)) return undefined;
+  const units = [first];
+  for (const part of parts.slice(1)) {
+    if (!/^[가-힣]+(?:\d+(?:[·ㆍ.]\d+)*)?[가-힣]*[시군구읍면동리가]$/u.test(part)) break;
+    units.push(part);
+  }
+  return units.length > 1 ? units.join(" ") : undefined;
+}
+
 async function searchKakaoPlaces(query, origin, readEnvValue) {
   const documents = [];
   for (let page = 1; page <= 2; page += 1) {
@@ -445,10 +460,12 @@ async function searchKakaoPlaces(query, origin, readEnvValue) {
   return documents
     .map((item) => {
       const distanceMeters = Number(item.distance);
+      const kmaAdministrativeArea = kakaoAdministrativeArea(item.address_name);
       return {
         id: `kakao-${item.id}`,
         name: item.place_name,
         address: item.road_address_name || item.address_name || "주소 정보 없음",
+        ...(kmaAdministrativeArea ? { kmaAdministrativeArea } : {}),
         category: inferPlaceCategory(`${item.category_name} ${item.category_group_name} ${item.place_name}`),
         countryCode: "KR",
         coordinate: {
