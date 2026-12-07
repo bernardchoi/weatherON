@@ -33,9 +33,11 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   const weather = state.destinationCare.originWeather;
   const current = weather.current;
   const ios = Platform.OS === "ios";
+  const android = Platform.OS === "android";
   const present = (value: number | undefined, flag?: boolean) => weather.source !== "fallback" && !weather.locationUnverified && Number.isFinite(value) && flag !== false && (weather.source !== "weatherkit" || flag === true);
-  const temperatureText = (value: number, flag?: boolean) => ios && !present(value, flag) ? "—" : formatTemperature(value, temperatureUnit);
-  const hourly = getHourlyForecast(weather);
+  const temperatureText = (value: number, flag?: boolean) => (ios || android) && !present(value, flag) ? "—" : formatTemperature(value, temperatureUnit);
+  const androidWeatherUnavailable = android && (weather.source === "fallback" || weather.locationUnverified);
+  const hourly = androidWeatherUnavailable ? [] : getHourlyForecast(weather);
   const daylightContext: WeatherDaylightContext = {
     coordinate: placeSearchOrigin?.coordinate,
     timeZone: resolveWeatherTimeZone(weather.countryCode, placeSearchOrigin?.timezone),
@@ -43,15 +45,19 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   const currentIsNight = isNightAtWeatherTime(new Date(currentTimeMs).toISOString(), daylightContext);
   const nativeWeatherIcon = Platform.OS === "ios"
     ? ambientWeatherIcon(current.condition, currentIsNight, theme, "hero") : undefined;
-  const legacyDaily = getDailyForecast(weather.daily, weather.hourly);
-  const daily = Platform.OS === "ios" ? getIosDailyForecast(weather.daily, weather.hourly, legacyDaily) : legacyDaily;
+  const legacyDaily = androidWeatherUnavailable ? [] : getDailyForecast(weather.daily, weather.hourly);
+  const daily = androidWeatherUnavailable ? []
+    : ios || android ? getIosDailyForecast(weather.daily, weather.hourly, legacyDaily) : legacyDaily;
   const displayedDaily = daily.slice(0, 7);
   const temperatureScale = dailyTemperatureScale(displayedDaily);
-  const rainyHour = (ios ? hourly.slice(0, 12) : hourly).find((item) => item.rainProbabilityPct >= 50 || item.precipitationMm > 0);
+  const rainyHour = (ios || android ? hourly.slice(0, 12) : hourly).find((item) => android
+    ? (androidHourlyRainAvailable(item) && item.rainProbabilityPct >= 50) ||
+      (item.available?.precipitation !== false && Number.isFinite(item.precipitationMm) && item.precipitationMm > 0)
+    : item.rainProbabilityPct >= 50 || item.precipitationMm > 0);
   const uvIndex = Platform.OS === "android" ? null : getUvIndexSummary(current.uvIndex);
   const airQualityIndices = getAirQualityIndices(current, Platform.OS);
-  const weeklyPeak = (Platform.OS === "ios" ? displayedDaily : daily).reduce<DailyWeather | null>((peak, item) => {
-    if (Platform.OS === "ios" && !dailyValueAvailable(item, "rainProbability")) return peak;
+  const weeklyPeak = (ios || android ? displayedDaily : daily).reduce<DailyWeather | null>((peak, item) => {
+    if ((ios || android) && !dailyValueAvailable(item, "rainProbability")) return peak;
     if (!peak) return item;
     return item.rainProbabilityPct > peak.rainProbabilityPct ? item : peak;
   }, null);
@@ -65,8 +71,8 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   }, []);
 
   const renderFacts = (inline: boolean) => ([
-    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={ios && !present(current.rainProbabilityPct, current.rainProbabilityAvailable) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} inline={inline} />,
-    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={ios && !present(current.windMs, current.windAvailable) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} inline={inline} />,
+    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={((ios || android) && !present(current.rainProbabilityPct, current.rainProbabilityAvailable)) || (android && (current.rainProbabilityPct < 0 || current.rainProbabilityPct > 100)) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} inline={inline} />,
+    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={((ios || android) && !present(current.windMs, current.windAvailable)) || (android && current.windMs < 0) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} inline={inline} />,
     <WeatherFact key="humidity" icon={screenIcons.humidity} label="습도" value={!present(current.humidityPct, current.humidityAvailable) ? "—" : `${current.humidityPct}%`} color={theme.gold} theme={theme} inline={inline} />,
   ]);
 
@@ -123,10 +129,10 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             {uvIndex ? <UvSummaryBadge item={uvIndex} theme={theme} /> : null}
           </View>
           {ios ? <Text style={{ color: theme.muted }}>{snapshotReliable(weather, currentTimeMs) ? "관측" : "최근 자료 · 최신 확인 필요"} · {forecastTime(Date.parse(weather.observedAt), weather)}</Text> : null}
-          {ios ? (
+          {ios || android ? (
             <AdaptiveFactGrid
               testID="weather-facts"
-              estimatedWidth={Math.max(0, Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding)}
+              estimatedWidth={Math.max(0, Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding - (android ? 2 * layout.weatherPanelPadding : 0))}
               minimum={{ base: 18, text: 76 }}
             >{renderFacts}</AdaptiveFactGrid>
           ) : (
@@ -150,7 +156,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
 
         <ForecastPanel
           title="시간별 예보"
-          meta={rainyHour ? `${ios ? rainyHour.time.slice(5, 10).replace("-", "/") + " " : ""}${formatTimeLabel(rainyHour.time)} 강수 ${rainyHour.rainProbabilityPct}%` : hourly.length ? hourly.slice(0, 12).some(h => h.available?.rainProbability === false || h.available?.precipitation === false) ? "표시 구간 일부 예보 미확인" : "표시 구간 강수 신호 낮음" : "시간별 예보 없음"}
+          meta={rainyHour ? `${ios ? rainyHour.time.slice(5, 10).replace("-", "/") + " " : ""}${formatTimeLabel(rainyHour.time)} ${android && !androidHourlyRainAvailable(rainyHour) ? "강수 예상" : `강수 ${rainyHour.rainProbabilityPct}%`}` : hourly.length ? hourly.slice(0, 12).some(h => (android ? !androidHourlyRainAvailable(h) : h.available?.rainProbability === false) || h.available?.precipitation === false) ? "표시 구간 일부 예보 미확인" : "표시 구간 강수 신호 낮음" : "시간별 예보 없음"}
           theme={theme}
         >
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hourlyList}>
@@ -163,7 +169,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
 
         <ForecastPanel
           title="주간 예보"
-          meta={weeklyPeak ? `${formatDateLabel(weeklyPeak.date)} 강수 ${weeklyPeak.rainProbabilityPct}%` : Platform.OS === "ios" && displayedDaily.length ? "강수 확률 확인 중" : "일별 데이터 확인 중"}
+          meta={weeklyPeak ? `${formatDateLabel(weeklyPeak.date)} 강수 ${weeklyPeak.rainProbabilityPct}%` : (ios || android) && displayedDaily.length ? "강수 확률 확인 중" : "일별 데이터 확인 중"}
           theme={theme}
         >
           <View style={styles.dailyList}>
@@ -194,7 +200,7 @@ const PENDING_VALUE_PLACEHOLDER = "—";
 
 function WeatherFact({ icon, label, value, color, theme, inline }: { icon: number; label: string; value: string; color: string; theme: AppTheme; inline: boolean }) {
   return (
-    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && [ambientVisual.factCard, { flex: 0, flexBasis: "auto" }], inline && styles.factCardInline]}>
+    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.factCard, (Platform.OS === "ios" || Platform.OS === "android") && styles.factCardAdaptive, inline && styles.factCardInline]}>
       <Image source={icon} style={[styles.factIcon, { tintColor: color }]} resizeMode="contain" />
       <Text style={[[styles.factLabel, { color }], Platform.OS === "ios" && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
       <Text style={[styles.factValue, { color: theme.text }, inline && styles.factInlineValue]}>{value}</Text>
@@ -329,6 +335,11 @@ function getTone(theme: AppTheme, tone: ToneColor): string {
   return theme.clear;
 }
 
+function androidHourlyRainAvailable(item: HourlyWeather) {
+  return item.available?.rainProbability !== false && Number.isFinite(item.rainProbabilityPct) &&
+    item.rainProbabilityPct >= 0 && item.rainProbabilityPct <= 100;
+}
+
 function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: HourlyWeather; current: boolean; isNight: boolean; temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme }) {
   const color = getConditionColor(item.condition, theme, isNight);
   const icon = Platform.OS === "ios" ? ambientWeatherIcon(item.condition, isNight, theme) : undefined;
@@ -350,8 +361,8 @@ function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: 
       {Platform.OS === "ios" && current ? <View accessible={false} style={{ position: "absolute", bottom: 3, alignSelf: "center", width: 16, height: 2, borderRadius: 1, backgroundColor: theme.muted }} /> : null}
       <Text style={[[styles.hourlyTime, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
       <Image source={icon?.source ?? getConditionIcon(item.condition, isNight)} style={[styles.hourlyIcon, { tintColor: icon?.tintColor ?? color }]} resizeMode="contain" />
-      <Text style={[styles.hourlyTemp, { color: theme.text }]}>{Platform.OS === "ios" && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit)}</Text>
-      <Text style={[[styles.hourlyRain, { color }], Platform.OS === "ios" && ambientVisual.hourlyRain]}>{Platform.OS === "ios" && (item.available?.rainProbability === false || !Number.isFinite(item.rainProbabilityPct)) ? "—" : `${item.rainProbabilityPct}%`}</Text>
+      <Text style={[styles.hourlyTemp, { color: theme.text }]}>{(Platform.OS === "ios" || Platform.OS === "android") && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit)}</Text>
+      <Text style={[[styles.hourlyRain, { color }], Platform.OS === "ios" && ambientVisual.hourlyRain]}>{(Platform.OS === "ios" && (item.available?.rainProbability === false || !Number.isFinite(item.rainProbabilityPct))) || (Platform.OS === "android" && !androidHourlyRainAvailable(item)) ? "—" : `${item.rainProbabilityPct}%`}</Text>
     </View>
   );
 }
@@ -367,16 +378,16 @@ function DailyRow({ item, temperatureUnit, theme }: { item: DailyWeather; temper
       </View>
       <Text style={[[styles.dailyCondition, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.dailyCondition]}>{getConditionLabel(item.condition)}</Text>
       <Text style={[styles.dailyTemp, { color: theme.text }]}>
-        {formatTemperature(item.minTempC, temperatureUnit)} / {formatTemperature(item.maxTempC, temperatureUnit)}
+        {Platform.OS === "android" && !dailyValueAvailable(item, "minTemp") ? "—" : formatTemperature(item.minTempC, temperatureUnit)} / {Platform.OS === "android" && !dailyValueAvailable(item, "maxTemp") ? "—" : formatTemperature(item.maxTempC, temperatureUnit)}
       </Text>
-      <Text style={[styles.dailyRain, { color }]}>{item.rainProbabilityPct}%</Text>
+      <Text style={[styles.dailyRain, { color }]}>{Platform.OS === "android" && !dailyValueAvailable(item, "rainProbability") ? "—" : `${item.rainProbabilityPct}%`}</Text>
     </View>
   );
 }
 
 function getHourlyForecast(weather: P0ScreenProps["state"]["destinationCare"]["originWeather"]): HourlyWeather[] {
   if (weather.hourly.length > 0) return weather.hourly;
-  if (Platform.OS === "ios") return [];
+  if (Platform.OS === "ios" || Platform.OS === "android") return [];
   return [{
     time: weather.observedAt,
     tempC: weather.current.tempC,
@@ -555,6 +566,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
   },
+  factCardAdaptive: { flex: 0, flexBasis: "auto" },
   factCardInline: { flexDirection: "row", flexWrap: "wrap", minHeight: 44, paddingVertical: 5, gap: 8 },
   factInlineLabel: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   factInlineValue: { flexShrink: 1 },

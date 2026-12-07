@@ -6,6 +6,9 @@ import { ambientUiIcons } from "../ambientAssets";
 import { AmbientControlSurface } from "../components/AmbientControlSurface";
 import { triggerConfirmedSelectionHaptic } from "../utils/confirmedInteractionFeedback";
 import { AppButton } from "../components/AppButton";
+import { OutfitPrecipitationRow } from "../components/OutfitPrecipitationRow";
+import { buildOutfitPreview, getOutfitOverviewGuidance, summarizeHomeOutfit } from "../utils/homeOutfitSummary";
+import { useForecastNow } from "../hooks/useForecastNow";
 import { OutfitMotionImage } from "../components/OutfitMotion";
 import { AppScreen } from "../components/AppScreen";
 import { CompletionStatus } from "../components/CompletionStatus";
@@ -44,11 +47,18 @@ export function OutfitDetailScreen({
 }: P0ScreenProps) {
   const theme = useAppTheme();
   const ambient = Platform.OS === "ios";
+  const android = Platform.OS === "android";
+  const forecastNow = useForecastNow();
+  const outfitWeather = state.outfitContext?.weather ?? state.weather;
+  const fullGuidance = android ? summarizeHomeOutfit(state.outfit.decisionText, forecastNow, outfitWeather.timezone) : "";
+  const preview = android ? buildOutfitPreview(fullGuidance, state.outfitContext?.status) : undefined;
+  const guidance = preview ? getOutfitOverviewGuidance(preview, state.outfitContext) : undefined;
   const { language } = React.use(LocalizationContext);
   const localize = (copy: string) => ambient ? translateText(copy, language) : copy;
   const { fontScale } = useWindowDimensions();
   const layout = useResponsiveLayout();
   const items = Object.entries(state.outfit.items).filter((entry) => Boolean(entry[1]));
+  const androidLargeCopy = android && (layout.width < 350 || fontScale > 1.3);
   const usesWrappedItemGrid = items.length > 3;
   // The approved detail board compares the complete set in one rail. Keep
   // wrapping when width or text scale needs more room for unchanged labels.
@@ -56,10 +66,15 @@ export function OutfitDetailScreen({
   const itemColumns = fitAdaptiveColumns(outfitInnerWidth, fontScale, { base: 30, text: 106 }, 12, 2);
   const comparisonRail = ambient && itemColumns === 2 && fontScale <= 1.15 && items.length <= 2;
   const comparisonImageHeight = layout.width >= 430 ? 116 : 104;
-  const weatherReasons = buildWeatherReasons(state, theme);
+  const weatherReasons = buildWeatherReasons(state, theme, android).filter(reason => !android || !preview?.precipitation || reason.kind !== "umbrella");
   const ownedItemCount = wardrobeItems.filter((item) => item.owned).length;
   const canSaveDirectly = accountLinked && termsRequiredAccepted;
   const needsTerms = accountLinked && !termsRequiredAccepted;
+  const [extraAdviceVisible, setExtraAdviceVisible] = React.useState(false);
+  const extraAdvice = guidance ? [...new Set(fullGuidance.split(" · "))].filter(copy =>
+    copy && copy !== preview?.precipitation && !guidance.advice.includes(copy) &&
+    !(guidance.coverageNotice && copy === "일부 예보는 더 확인해 주세요")
+  ) : [];
   const [saveCompletionVisible, setSaveCompletionVisible] = React.useState(false);
   const wasSavedRef = React.useRef(outfitSaved);
   const saveRequestedRef = React.useRef(false);
@@ -109,7 +124,7 @@ export function OutfitDetailScreen({
     <AppScreen
       title="코디 상세"
       titleStyle={ambient ? { fontSize: 26, lineHeight: 34, fontWeight: "700" } : undefined}
-      stackedHeader={ambient && (layout.width < 360 || fontScale > 1.3)}
+      stackedHeader={(ambient && (layout.width < 360 || fontScale > 1.3)) || androidLargeCopy}
       badge="추천 코디"
       onBack={onGoBack}
       showWordmark={false}
@@ -119,10 +134,17 @@ export function OutfitDetailScreen({
       contentPaddingBottom={ambient ? 20 : 0}
       scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
     >
-      {state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
+      {!android && state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
       {savedOutfitSnapshot ? <SavedOutfitPreview snapshot={savedOutfitSnapshot} /> : null}
-      <Section title={ambient ? state.outfit.decisionText : "오늘 입기 좋은 세트"} caption={ambient ? undefined : state.outfit.decisionText} titleStyle={ambient ? { fontSize: 23, lineHeight: 32, fontWeight: "700" } : undefined} accent="clear">
-        <View style={[styles.outfitRail, ambient && { columnGap: 12, rowGap: 18, alignItems: "flex-start" }, comparisonRail && { flexWrap: "nowrap", columnGap: 10 }]}>
+      <Section title={ambient ? state.outfit.decisionText : "오늘 입기 좋은 세트"} caption={ambient || android ? undefined : state.outfit.decisionText} titleStyle={ambient ? { fontSize: 23, lineHeight: 32, fontWeight: "700" } : undefined} accent="clear">
+        {guidance ? <View testID="android-outfit-detail-guidance" style={{ gap: spacing.xs }}>
+          {guidance.advice.map((copy, index) => (
+            <Text key={copy} style={[index === 0 ? pageStyles.body : pageStyles.compactCaption, { color: theme.text }, index === 0 && { fontWeight: "700" }]}>{copy}</Text>
+          ))}
+          <OutfitPrecipitationRow testID="android-outfit-detail-precipitation" forecast={preview?.precipitation} theme={theme} />
+          {guidance.coverageNotice ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{guidance.coverageNotice}</Text> : null}
+        </View> : null}
+        <View style={[styles.outfitRail, android && { columnGap: 12, rowGap: 12 }, ambient && { columnGap: 12, rowGap: 18, alignItems: "flex-start" }, comparisonRail && { flexWrap: "nowrap", columnGap: 10 }]}>
           {items.map(([slot, item]) => {
             const imageSource = getOutfitImageSource(item?.imageUrl);
             return item ? (
@@ -141,6 +163,7 @@ export function OutfitDetailScreen({
                     borderColor: theme.border,
                   },
                   ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, justifyContent: "flex-start", width: itemColumns === 1 ? "100%" : "47%", flexGrow: 0, flexShrink: 0, flexBasis: itemColumns === 1 ? "100%" : "47%" },
+                  android && { width: itemColumns === 1 ? "100%" : "47%", flexGrow: 0, flexShrink: 0, flexBasis: itemColumns === 1 ? "100%" : "47%" },
                   comparisonRail && { width: undefined, flexBasis: 0, flexGrow: 1 },
                 ]}
               >
@@ -160,7 +183,7 @@ export function OutfitDetailScreen({
                     <Image source={uiIconAssets.shirt} style={[styles.outfitFallbackIcon, { tintColor: theme.clear }]} resizeMode="contain" />
                   )}
                 </View>
-                <Text style={[styles.itemSlot, pageStyles.compactCaption, { color: theme.clear }]} numberOfLines={ambient ? undefined : 1}>{getOutfitSlotLabel(slot)}</Text>
+                <Text style={[styles.itemSlot, pageStyles.compactCaption, { color: theme.clear }]} numberOfLines={ambient || android ? undefined : 1}>{getOutfitSlotLabel(slot)}</Text>
                 {ambient && item.source === "photo" ? <RawText style={[pageStyles.compactCaption, { color: theme.text, textAlign: "center" }]}>{item.name}</RawText> : <Text style={[pageStyles.compactCaption, { color: theme.text, textAlign: ambient ? "center" : undefined }]}>{item.name}</Text>}
                 <View style={ambient ? { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "center", gap: 5, borderRadius: 14, backgroundColor: theme.cardMuted, paddingHorizontal: 10, paddingVertical: 5 } : undefined}>
                   {ambient ? <Image source={item.owned ? ambientUiIcons.check : ambientUiIcons.add} style={{ width: 16, height: 16, tintColor: item.owned ? theme.muted : theme.warm }} /> : null}
@@ -177,16 +200,23 @@ export function OutfitDetailScreen({
           <Text style={[styles.detailTitle, { color: theme.text }, ambient && pageStyles.sectionTitle]}>이 시간엔 이렇게 입어요</Text>
           <Text style={[styles.detailCaption, pageStyles.compactCaption, { color: theme.muted }]}>앞으로 3시간</Text>
         </View>
-        <View style={[styles.timeAdviceRow, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
+        <View style={[styles.timeAdviceRow, androidLargeCopy && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" }, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
           {state.outfit.timeAdvice.slice(0, 3).map((item) => {
-            const weatherHour = state.weather.hourly.find((hour) => hour.time === item.time);
-            const presentation = getTimeAdvicePresentation(weatherHour?.rainProbabilityPct ?? 0, weatherHour?.tempC ?? state.weather.current.tempC, theme);
+            const weatherHour = (android ? outfitWeather : state.weather).hourly.find((hour) => hour.time === item.time);
+            const androidRainKnown = weatherHour?.available?.rainProbability !== false && Number.isFinite(weatherHour?.rainProbabilityPct);
+            const presentation = getTimeAdvicePresentation(android && !androidRainKnown ? 0 : weatherHour?.rainProbabilityPct ?? 0, weatherHour?.tempC ?? state.weather.current.tempC, theme);
+            const androidAdvice = android
+              ? buildOutfitPreview(summarizeHomeOutfit(item.text, forecastNow, outfitWeather.timezone)).advice.slice(0, 2)
+              : [];
+            const timeAdvice = android
+              ? androidAdvice.length ? androidAdvice.join("\n") : "코디 예보 확인 필요"
+              : presentation.copy;
             return (
               <View
                 key={item.time}
                 accessible
-                accessibilityLabel={`${formatAdviceTime(item.time)} ${ambient ? item.text : presentation.copy}`}
-                style={[styles.timeAdviceCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}
+                accessibilityLabel={`${formatAdviceTime(item.time)} ${ambient ? item.text : timeAdvice}`}
+                style={[styles.timeAdviceCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0, minHeight: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}
               >
                 {ambient ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
                   <Image source={presentation.icon === uiIconAssets.rain ? ambientUiIcons.umbrella : presentation.icon === uiIconAssets.shirt ? ambientUiIcons.tabOutfit : ambientUiIcons.check} style={{ width: 28, height: 28, tintColor: presentation.color }} resizeMode="contain" />
@@ -197,20 +227,24 @@ export function OutfitDetailScreen({
                   <Image source={presentation.icon} style={[styles.timeAdviceIcon, ambient && { width: 26, height: 26 }, { tintColor: presentation.color }]} resizeMode="contain" />
                   <Text style={[styles.timeAdviceTime, ambient ? pageStyles.body : pageStyles.compactCaption, { color: theme.gold }]}>{formatAdviceTime(item.time)}</Text>
                 </View>
-                <Text style={[pageStyles.compactCaption, styles.timeAdviceCopy, ambient && { ...pageStyles.body, minHeight: 0 }, { color: theme.text }]}>{presentation.copy}</Text>
+                <Text style={[pageStyles.compactCaption, styles.timeAdviceCopy, ambient && { ...pageStyles.body, minHeight: 0 }, { color: theme.text }]}>{timeAdvice}</Text>
                 </>}
               </View>
             );
           })}
         </View>
 
+        {android && extraAdvice.length ? <View style={{ gap: spacing.xs }}>
+          <AppButton label={extraAdviceVisible ? "추가 코디 조언 접기" : "추가 코디 조언 보기"} onPress={() => setExtraAdviceVisible(value => !value)} tone="secondary" size="sm" />
+          {extraAdviceVisible ? extraAdvice.map(copy => <Text key={copy} style={[pageStyles.compactCaption, { color: theme.muted }]}>{copy}</Text>) : null}
+        </View> : null}
         <View style={[styles.recommendationPanel, { backgroundColor: theme.cardMuted, borderColor: theme.border }, ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 18 }]}>
           {!ambient ? <>
           {ownershipSummary}
           </> : <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>날씨 근거</Text>}
-          <View style={[styles.reasonGrid, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
+          <View style={[styles.reasonGrid, androidLargeCopy && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" }, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
             {weatherReasons.map((reason) => (
-              <View key={reason.label} style={[styles.reasonTile, { backgroundColor: theme.card, borderColor: theme.border }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}>
+              <View key={reason.label} style={[styles.reasonTile, { backgroundColor: theme.card, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}>
                 {ambient ? <>
                   <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
                     <Image source={ambientUiIcons[reason.kind]} style={{ width: 26, height: 26, tintColor: theme.muted }} resizeMode="contain" />
@@ -221,9 +255,9 @@ export function OutfitDetailScreen({
                 </> : <>
                 <View style={styles.reasonLabelRow}>
                   <Image source={ambient ? ambientUiIcons[reason.kind] : reason.icon} style={[styles.reasonIcon, ambient && { width: 26, height: 26 }, { tintColor: reason.color }]} resizeMode="contain" />
-                  <Text numberOfLines={1} style={[styles.reasonLabel, pageStyles.compactCaption, { color: theme.subtle }]}>{reason.label}</Text>
+                  <Text numberOfLines={android ? undefined : 1} style={[styles.reasonLabel, pageStyles.compactCaption, { color: theme.subtle }]}>{reason.label}</Text>
                 </View>
-                <Text style={[styles.reasonValue, { color: theme.text }, ambient && { fontSize: 23, lineHeight: 30, fontWeight: "600" }]} numberOfLines={1}>{reason.value}</Text>
+                <Text style={[styles.reasonValue, { color: theme.text }, ambient && { fontSize: 23, lineHeight: 30, fontWeight: "600" }]} numberOfLines={android ? undefined : 1}>{reason.value}</Text>
                 <Text style={[pageStyles.compactCaption, styles.reasonDetail, { color: theme.muted }]}>{reason.detail}</Text>
                 </>}
               </View>
@@ -258,7 +292,7 @@ export function OutfitDetailScreen({
           disabled={accountAuthStatus === "restoring" || outfitSaved || outfitSavePending}
           size="sm"
         />
-        <View style={[styles.actions, ambient && fontScale > 1.3 && { flexDirection: "column", alignItems: "stretch" }]}>
+        <View style={[styles.actions, ((ambient && fontScale > 1.3) || androidLargeCopy) && { flexDirection: "column", alignItems: "stretch" }]}>
           <AppButton label="내 옷장 보기" onPress={() => onNavigate("C2")} tone="secondary" variant="outlined" size="sm" />
           <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />
         </View>
@@ -461,9 +495,20 @@ const styles = StyleSheet.create({
   },
 });
 
-function buildWeatherReasons(state: P0ScreenProps["state"], theme: ReturnType<typeof useAppTheme>) {
-  const rainProbability = getRainSignalPct(state);
-  const windSpeed = state.weather.current.windMs;
+function buildWeatherReasons(state: P0ScreenProps["state"], theme: ReturnType<typeof useAppTheme>, android = false) {
+  const weather = state.outfitContext?.weather ?? state.weather;
+  const androidWeatherKnown = weather.source !== "fallback" && !weather.locationUnverified;
+  const validChance = (value: number) => Number.isFinite(value) && value >= 0 && value <= 100;
+  const observedRain = [
+    ...(weather.current.rainProbabilityAvailable !== false ? [weather.current.rainProbabilityPct] : []),
+    ...weather.hourly.filter(hour => hour.available?.rainProbability !== false).map(hour => hour.rainProbabilityPct),
+  ].filter(validChance);
+  const rainProbability = android ? Math.max(0, ...observedRain) : getRainSignalPct(state);
+  const androidRainUnknown = android && (!androidWeatherKnown || !observedRain.length ||
+    (rainProbability === 0 && (weather.current.rainProbabilityAvailable === false || !validChance(weather.current.rainProbabilityPct) ||
+      weather.hourly.some(hour => hour.available?.rainProbability === false || !validChance(hour.rainProbabilityPct)))));
+  const windSpeed = (android ? weather : state.weather).current.windMs;
+  const androidWindUnknown = android && (!androidWeatherKnown || weather.current.windAvailable === false || !Number.isFinite(windSpeed) || windSpeed < 0);
   const feelsLikeDelta = Math.round(state.weather.current.feelsLikeC - state.weather.current.tempC);
   return [
     {
@@ -481,16 +526,16 @@ function buildWeatherReasons(state: P0ScreenProps["state"], theme: ReturnType<ty
     {
       kind: "umbrella" as const,
       label: "비 가능성",
-      value: state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.complete) ? "예보 확인 필요" : rainProbability > 0 ? `최대 ${Math.round(rainProbability)}%` : "비 없음",
-      detail: state.outfitContext ? state.outfitContext.status : rainProbability >= 50 ? "우산 챙겨요" : rainProbability > 0 ? "가벼운 비예요" : "비 걱정 없어요",
+      value: androidRainUnknown || (state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.complete)) ? "예보 확인 필요" : rainProbability > 0 ? `최대 ${Math.round(rainProbability)}%` : android ? "0%" : "비 없음",
+      detail: androidRainUnknown ? "강수 확률 확인 중" : state.outfitContext ? state.outfitContext.status : rainProbability >= 50 ? "우산 챙겨요" : rainProbability > 0 ? "가벼운 비예요" : "비 걱정 없어요",
       icon: uiIconAssets.rain,
       color: rainProbability >= 50 ? theme.sky : theme.clear,
     },
     {
       kind: "wind" as const,
       label: "바람",
-      value: `${formatWindSpeed(windSpeed)}m/s`,
-      detail: windSpeed >= 8 ? "바람이 세요" : windSpeed >= 4 ? "산들바람이에요" : "바람이 잔잔해요",
+      value: androidWindUnknown ? "—" : `${formatWindSpeed(windSpeed)}m/s`,
+      detail: androidWindUnknown ? "바람 정보 없음" : windSpeed >= 8 ? "바람이 세요" : windSpeed >= 4 ? "산들바람이에요" : "바람이 잔잔해요",
       icon: uiIconAssets.wind,
       color: windSpeed >= 8 ? theme.gold : theme.sky,
     },

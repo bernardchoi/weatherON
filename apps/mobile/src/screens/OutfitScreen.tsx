@@ -32,6 +32,8 @@ export function OutfitScreen({
   const theme = useAppTheme();
   const openDetail = () => onNavigate("C4");
   const ambient = Platform.OS === "ios";
+  const android = Platform.OS === "android";
+  const compactGuidance = ambient || android;
   const layout = useResponsiveLayout();
   const { language } = React.use(LocalizationContext);
   const conditionLabel = ambient ? translateText(getConditionLabel(state.weather.current.condition), language) : getConditionLabel(state.weather.current.condition);
@@ -58,7 +60,7 @@ export function OutfitScreen({
         scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
       >
         <View style={{ gap: ambient ? 10 : 12 }}>
-          {ambient ? <View style={{ gap: 4 }}>
+          {compactGuidance ? <View style={{ gap: 4 }}>
             {primaryAdvice ? <Text testID="outfit-summary" style={[pageStyles.body, { color: theme.text, fontSize: 18, lineHeight: 25, fontWeight: "700" }]}>{primaryAdvice}</Text> : null}
             {secondaryAdvice ? <Text style={[pageStyles.compactCaption, { color: theme.text }]}>{secondaryAdvice}</Text> : null}
             <OutfitPrecipitationRow testID="outfit-precipitation" forecast={preview.precipitation} theme={theme} />
@@ -67,15 +69,15 @@ export function OutfitScreen({
             {state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
             <Text style={[pageStyles.body, { color: theme.text }]}>{fullSummary}</Text>
           </>}
-          {ambient && state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.currentAvailable) ? <AppButton label="날씨 다시 확인" onPress={onRefreshWeather} tone="secondary" size="sm" /> : null}
-          <OutfitGrid outfit={state.outfit} maxItems={4} mainVisual={ambient} dense singleRow={!ambient && layout.isShort} onItemPress={openDetail} />
+          {compactGuidance && state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.currentAvailable) ? <AppButton label="날씨 다시 확인" onPress={onRefreshWeather} tone="secondary" size="sm" /> : null}
+          <OutfitGrid outfit={state.outfit} maxItems={4} mainVisual={ambient} dense singleRow={!ambient && layout.isShort && (!android || (fontScale <= 1.2 && layout.width >= 360))} onItemPress={openDetail} />
           {!ambient || state.outfitContext?.currentAvailable !== false ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{wardrobeCaption}</Text> : null}
           {state.outfit.timeAdvice.slice(0, 1).map((item) => (
             <FeedbackPressable key={item.time} accessibilityRole="button" accessibilityLabel="시간별 코디 조언 상세 보기" onPress={openDetail} style={[styles.advicePreview, { minHeight: 44, backgroundColor: ambient ? "transparent" : theme.card }]}>
-              <View style={[styles.advicePreviewRow, ambient && fontScale > 1.3 && { flexWrap: "wrap" }]}>
+              <View style={[styles.advicePreviewRow, ambient && fontScale > 1.3 && { flexWrap: "wrap" }, android && (fontScale > 1.3 || layout.width < 350) && { flexDirection: "column", alignItems: "stretch" }]}>
                 {ambient ? <Image source={ambientUiIcons.time} style={{ width: 24, height: 24, tintColor: theme.muted }} /> : null}
                 <Text style={[pageStyles.compactCaption, { color: theme.clear }]}>{formatAdviceTime(item.time)}</Text>
-                <Text style={[pageStyles.compactCaption, { color: theme.text, flex: 1, minWidth: 0 }]} numberOfLines={!ambient || fontScale > 1.3 ? undefined : 2}>{ambient ? buildOutfitPreview(summarizeHomeOutfit(item.text, forecastNow, state.weather.timezone)).advice.map(clause => translateText(clause, language)).join("\n") : item.text}</Text>
+                <Text style={[pageStyles.compactCaption, { color: theme.text, flex: 1, minWidth: 0 }]} numberOfLines={!ambient || fontScale > 1.3 ? undefined : 2}>{compactGuidance ? buildOutfitPreview(summarizeHomeOutfit(item.text, forecastNow, state.weather.timezone)).advice.map(clause => translateText(clause, language)).join("\n") : item.text}</Text>
               </View>
             </FeedbackPressable>
           ))}

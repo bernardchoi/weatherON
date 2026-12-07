@@ -74,8 +74,11 @@ export function DestinationCareScreen({
   const layout = useResponsiveLayout();
   const { width, fontScale } = useWindowDimensions();
   const ios = Platform.OS === "ios";
+  const android = Platform.OS === "android";
   const careInnerWidth = Math.max(0, Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding);
-  const compactControls = ios ? careInnerWidth < 182 + 150 * Math.max(1, fontScale) : width < 390 || fontScale > 1.15;
+  const careCardWidth = Math.max(0, careInnerWidth - 2 * layout.destinationPanelPadding);
+  const androidCompact = android && androidCareUsesStackedLayout(careCardWidth, fontScale);
+  const compactControls = ios ? careInnerWidth < 182 + 150 * Math.max(1, fontScale) : android ? androidCompact : width < 390 || fontScale > 1.15;
   const care = state.destinationCare;
   const destinationWeather = state.destinationWeatherById[selectedDestinationPlace.id] ?? care.destinationWeather;
   const preferenceProfile = useMemo(
@@ -282,7 +285,7 @@ export function DestinationCareScreen({
           <View style={styles.headerCopy}>
             <View style={styles.headerTitleRow}>
               <Image source={screenIcons.pin} style={[styles.headerIcon, { tintColor: theme.text }]} resizeMode="contain" />
-              <RawText style={[styles.title, pageStyles.title, { color: theme.text }]} numberOfLines={1}>{headerTitle}</RawText>
+              <RawText style={[styles.title, pageStyles.title, { color: theme.text }, android && styles.androidFlexibleTitle]} numberOfLines={android ? undefined : 1}>{headerTitle}</RawText>
             </View>
           </View>
         </AmbientReveal>
@@ -328,12 +331,12 @@ export function DestinationCareScreen({
               </Text>
             </FeedbackPressable>
           </View>
-          <View style={[styles.journey, { borderColor: theme.border }, fontScale > 1.15 && { flexDirection: "column", alignItems: "stretch" }]}>
-            <View style={[styles.journeyStop, Platform.OS === "ios" && styles.journeyStopCentered]}>
+          <View style={[styles.journey, { borderColor: theme.border }, (android ? androidCompact : fontScale > 1.15) && styles.journeyStacked]}>
+            <View style={[styles.journeyStop, (ios || androidCompact) && styles.journeyStopCentered, androidCompact && styles.androidNaturalHeight]}>
               <Text style={[styles.journeyLabel, { color: theme.subtle }]}>{timeBasis === "departure" ? "출발" : care.departureAdvice?.travelStatus === "ready" ? "추천 출발" : "출발 예상"}</Text>
               <Text style={[styles.journeyTime, { color: theme.gold }]}>{departureReady ? departureTime : "—"}</Text>
             </View>
-            <View style={[styles.journeyLeg, Platform.OS === "ios" && styles.journeyLegCompact]}>
+            <View style={[styles.journeyLeg, ios && styles.journeyLegCompact, androidCompact && styles.androidNaturalHeight]}>
               <Text style={[styles.journeyLabel, { color: theme.muted }]}>{movementTimeLabel}</Text>
               <View style={styles.journeyTrack}>
                 <View style={[styles.journeyDot, { backgroundColor: theme.gold }]} />
@@ -341,7 +344,7 @@ export function DestinationCareScreen({
                 <Text style={{ color: theme.sky }}>›</Text>
               </View>
             </View>
-            <View style={[styles.journeyStop, Platform.OS === "ios" && styles.journeyStopCentered]}>
+            <View style={[styles.journeyStop, (ios || androidCompact) && styles.journeyStopCentered, androidCompact && styles.androidNaturalHeight]}>
               <Text style={[styles.journeyLabel, { color: theme.subtle }]}>{timeBasis === "arrival" ? "목표 도착" : departureReady && care.departureAdvice?.arrivalAt ? `${forecastTime(Date.parse(care.departureAdvice.arrivalAt), destinationWeather).split(" ")[0]} 도착 예상` : "도착 예상"}</Text>
               <Text style={[styles.journeyTime, { color: theme.text }]}>{timeBasis === "arrival" ? selectedTargetTime : departureReady && care.departureAdvice?.arrivalAt ? formatRouteClock(care.departureAdvice.arrivalAt, selectedDestinationPlace.timezone) : "—"}</Text>
             </View>
@@ -374,7 +377,7 @@ export function DestinationCareScreen({
             </AdaptiveFactGrid>
           ) : (
             <View style={[styles.routeSummaryStrip, { backgroundColor: theme.cardMuted, borderColor: "transparent" }, compactControls && styles.routeSummaryStripCompact]}>
-              {renderSummaryChips(false)}
+              {renderSummaryChips(androidCompact)}
             </View>
           )}
           {Platform.OS === "ios" && selectedDestinationPlace.countryCode !== "KR" ? (
@@ -406,8 +409,8 @@ export function DestinationCareScreen({
 
           <DropdownMotion visible={detailPanelOpen}>
             <>
-              <View style={styles.conditionHeader}>
-                <View style={styles.conditionCopy}>
+              <View style={[styles.conditionHeader, androidCompact && styles.androidConditionStacked]}>
+                <View style={[styles.conditionCopy, androidCompact && styles.androidNaturalHeight]}>
                   <Text style={[styles.sectionTitle, { color: theme.muted }]}>알림 기준</Text>
                   <Text style={[styles.conditionSummary, { color: theme.text }]}>강수 {selectedDestinationAlertCondition.rainThresholdPct}% 이상 · 출발 {selectedDestinationAlertCondition.leadTimeMinutes}분 전</Text>
                 </View>
@@ -435,14 +438,14 @@ export function DestinationCareScreen({
               accessibilityLabel={`${destinationName} ${directionsLabel}, ${transportMode === "auto" ? "외부 지도에서 이동수단 선택" : `${transportLabel}으로 전달`}`}
               accessibilityRole="button"
               onPress={() => void openDirections()}
-              style={[[styles.quickAction, Platform.OS === "ios" ? null : styles.directionsQuickAction, { backgroundColor: theme.cardMuted }], Platform.OS === "ios" && [ambientVisual.quickAction, { borderBottomColor: theme.border }]]}
+              style={[[styles.quickAction, !ios && !android && styles.directionsQuickAction, androidCompact && styles.androidNaturalHeight, { backgroundColor: theme.cardMuted }], Platform.OS === "ios" && [ambientVisual.quickAction, { borderBottomColor: theme.border }]]}
             >
               <View style={[[styles.quickActionIconFrame, { backgroundColor: `${theme.clear}18` }], Platform.OS === "ios" && ambientVisual.quickActionIconFrame]}>
                 <Image source={screenIcons.depart} style={[[styles.quickActionIcon, { tintColor: theme.clear }], Platform.OS === "ios" && ambientVisual.quickActionIcon]} resizeMode="contain" />
               </View>
               <View style={styles.quickActionCopy}>
-                <Text style={[[styles.quickActionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.quickActionTitle]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{directionsLabel}</Text>
-                <Text style={[[styles.quickActionMeta, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{transportMode === "auto" ? "수단 선택" : transportLabel}</Text>
+                <Text style={[[styles.quickActionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.quickActionTitle]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{directionsLabel}</Text>
+                <Text style={[[styles.quickActionMeta, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{transportMode === "auto" ? "수단 선택" : transportLabel}</Text>
               </View>
               <Text style={[styles.quickActionChevron, { color: theme.clear }]}>›</Text>
             </FeedbackPressable>
@@ -450,14 +453,14 @@ export function DestinationCareScreen({
             {Platform.OS === "ios" || Platform.OS === "android" ? (
               <View
                 accessibilityLabel={`자동 카운트다운, ${liveActivityMeta}`}
-                style={[[styles.quickAction, { backgroundColor: theme.cardMuted }], Platform.OS === "ios" && [ambientVisual.quickAction, { borderBottomColor: theme.border }]]}
+                style={[[styles.quickAction, androidCompact && styles.androidNaturalHeight, { backgroundColor: theme.cardMuted }], Platform.OS === "ios" && [ambientVisual.quickAction, { borderBottomColor: theme.border }]]}
               >
                 <View style={[[styles.quickActionIconFrame, { backgroundColor: `${theme.gold}18` }], Platform.OS === "ios" && ambientVisual.quickActionIconFrame]}>
                   <Image source={screenIcons.clock} style={[[styles.quickActionIcon, { tintColor: theme.gold }], Platform.OS === "ios" && ambientVisual.quickActionIcon]} resizeMode="contain" />
                 </View>
                 <View style={styles.quickActionCopy}>
-                  <Text style={[[styles.quickActionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.quickActionTitle]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>자동 카운트다운</Text>
-                  <Text style={[[styles.quickActionMeta, { color: liveActivityNeedsPermission ? theme.warm : theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{liveActivityMeta}</Text>
+                  <Text style={[[styles.quickActionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.quickActionTitle]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>자동 카운트다운</Text>
+                  <Text style={[[styles.quickActionMeta, { color: liveActivityNeedsPermission ? theme.warm : theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{liveActivityMeta}</Text>
                 </View>
               </View>
             ) : null}
@@ -474,7 +477,7 @@ export function DestinationCareScreen({
           <View style={styles.outfitHeader}>
             <View style={styles.outfitCopy}>
               <Text style={[styles.sectionTitle, pageStyles.sectionTitle, { color: theme.text }]}>목적지 코디</Text>
-              <Text style={[[styles.outfitTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.outfitTitle]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{destinationOutfit.decisionText}</Text>
+              <Text style={[[styles.outfitTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.outfitTitle]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{destinationOutfit.decisionText}</Text>
               {Platform.OS !== "ios" ? <Text style={[styles.outfitReason, { color: theme.muted }]}>{destinationOutfitReason}</Text> : null}
             </View>
             <View style={[styles.outfitMatchPill, { backgroundColor: theme.cardStrong }]}>
@@ -518,7 +521,7 @@ export function DestinationCareScreen({
         accessibilityLabel="출발 또는 도착 시각 선택 시트"
       >
         <Text style={[styles.sheetTitle, { color: theme.text }]}>시간 기준과 시각</Text>
-        <View style={styles.timeBasisSelector}>
+        <View style={[styles.timeBasisSelector, androidCompact && styles.androidTimeBasisStacked]}>
           {(["arrival", "departure"] as const).map((basis) => {
             const selected = timeBasis === basis;
             const label = basis === "arrival" ? "도착 시간" : "출발 시간";
@@ -530,7 +533,7 @@ export function DestinationCareScreen({
                 accessibilityState={{ selected }}
                 hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"}
                 onPress={() => { timeBasisFeedback.request(basis); onSetDestinationTimeBasis(basis); }}
-                style={[styles.timeBasisOption, { backgroundColor: selected ? `${theme.gold}18` : theme.cardMuted, borderColor: selected ? theme.gold : theme.border }]}
+                style={[styles.timeBasisOption, android && styles.androidTimeBasisOption, androidCompact && styles.androidNaturalHeight, { backgroundColor: selected ? `${theme.gold}18` : theme.cardMuted, borderColor: selected ? theme.gold : theme.border }]}
               >
                 <Text style={[styles.timeBasisOptionText, { color: selected ? theme.gold : theme.text }]}>{label}</Text>
               </FeedbackPressable>
@@ -611,6 +614,11 @@ const repeatDayOptions: Array<{ day: P0ScreenProps["selectedDestinationScheduleP
   { day: "sun", label: "일요일", shortLabel: "일" },
 ];
 
+function androidCareUsesStackedLayout(cardWidth: number, fontScale: number) {
+  // Keep ample room for translated route labels, time values and tactile targets.
+  return cardWidth < 310 + 156 * (Math.max(1, fontScale) - 1);
+}
+
 function SummaryChip({
   icon,
   label,
@@ -641,6 +649,7 @@ function SummaryChip({
       style={[[
         styles.summaryChip,
         { minHeight: inline ? 48 : minHeight },
+        Platform.OS === "android" && inline && [styles.summaryChipInline, styles.androidNaturalHeight],
         glassSurface ? [styles.summaryChipGlass, glassSurface] : null,
       ], Platform.OS === "ios" && [ambientVisual.summaryChip, { borderBottomColor: theme.border, flexBasis: "auto" }, inline ? styles.summaryChipInline : styles.summaryChipTile]]}
     >
@@ -649,8 +658,8 @@ function SummaryChip({
         <Image source={icon} style={[[styles.summaryIcon, { tintColor: color }], Platform.OS === "ios" && ambientVisual.summaryIcon]} resizeMode="contain" />
       </View>
       <View style={inline ? styles.summaryChipCopy : styles.summaryChipLabels}>
-        <Text numberOfLines={Platform.OS === "ios" ? undefined : 1} style={[[styles.summaryLabel, pageStyles.compactCaption, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.summaryLabel]}>{label}</Text>
-        <Text numberOfLines={Platform.OS === "ios" ? undefined : 1} style={[[styles.summaryValue, pageStyles.body, { color: theme.text }], Platform.OS === "ios" && ambientVisual.summaryValue]}>{value}</Text>
+        <Text numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1} style={[[styles.summaryLabel, pageStyles.compactCaption, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.summaryLabel]}>{label}</Text>
+        <Text numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1} style={[[styles.summaryValue, pageStyles.body, { color: theme.text }], Platform.OS === "ios" && ambientVisual.summaryValue]}>{value}</Text>
       </View>
       <Text accessibilityElementsHidden importantForAccessibility="no" style={[{ color: theme.subtle }, Platform.OS === "ios" && !inline && styles.summaryChipTileChevron]}>›</Text>
     </FeedbackPressable>
@@ -670,6 +679,7 @@ function ArrivalInputControl({
   onSelectTime: (value: string) => void;
   theme: AppTheme;
 }) {
+  const android = Platform.OS === "android";
   const { hour, minute } = getTimeParts(value);
   const setHour = (nextHour: string) => onSelectTime(`${nextHour}:${minute}`);
   const setMinute = (nextMinute: string) => onSelectTime(`${hour}:${nextMinute}`);
@@ -686,7 +696,7 @@ function ArrivalInputControl({
             theme={theme}
             onSelect={setHour}
           />
-          <Text style={[styles.arrivalTimeColon, { color: theme.subtle }]}>:</Text>
+          <Text style={[styles.arrivalTimeColon, { color: theme.subtle }, android && styles.androidArrivalTimeColon]}>:</Text>
           <TimeWheel
             accessibilityLabel={`${label} 분 입력`}
             options={minuteOptions}
@@ -697,7 +707,7 @@ function ArrivalInputControl({
           />
         </View>
       </View>
-      <Text numberOfLines={1} style={[styles.arrivalControlCaption, pageStyles.compactCaption, { color: theme.gold }]}>{caption}</Text>
+      <Text numberOfLines={android ? undefined : 1} style={[styles.arrivalControlCaption, pageStyles.compactCaption, { color: theme.gold }]}>{caption}</Text>
     </View>
   );
 }
@@ -722,9 +732,13 @@ function TimeWheel({
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const selectedIndex = Math.max(0, options.indexOf(selectedValue));
+  const { fontScale } = useWindowDimensions();
+  const android = Platform.OS === "android";
+  const rowHeight = android ? Math.max(TIME_WHEEL_ROW_HEIGHT, Math.ceil(20 * fontScale) + 16) : TIME_WHEEL_ROW_HEIGHT;
+  const wheelPadding = (TIME_WHEEL_VIEWPORT - rowHeight) / 2;
 
   // 선택된 값이 뷰포트 중앙에 오도록 스크롤 위치를 맞춘다.
-  const centerOffset = Math.max(0, selectedIndex * TIME_WHEEL_ROW_HEIGHT - (TIME_WHEEL_VIEWPORT - TIME_WHEEL_ROW_HEIGHT) / 2);
+  const centerOffset = android ? selectedIndex * rowHeight : Math.max(0, selectedIndex * rowHeight - wheelPadding);
   const centerOffsetRef = useRef(centerOffset);
   centerOffsetRef.current = centerOffset;
 
@@ -745,8 +759,8 @@ function TimeWheel({
     <ScrollView
       ref={scrollRef}
       accessibilityLabel={accessibilityLabel}
-      style={[styles.timeWheel, { borderColor: theme.border }]}
-      contentContainerStyle={styles.timeWheelContent}
+      style={[styles.timeWheel, { borderColor: theme.border }, android && styles.androidTimeWheel]}
+      contentContainerStyle={[styles.timeWheelContent, android && { paddingVertical: Math.max(0, wheelPadding) }]}
       contentOffset={{ x: 0, y: centerOffset }}
       onLayout={handleLayout}
       onContentSizeChange={handleLayout}
@@ -763,7 +777,7 @@ function TimeWheel({
             accessibilityState={{ selected }}
             hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"}
             onPress={() => onSelect(option)}
-            style={[styles.timeWheelOption, { backgroundColor: selected ? `${theme.gold}18` : "transparent" }]}
+            style={[styles.timeWheelOption, android && { minHeight: rowHeight }, { backgroundColor: selected ? `${theme.gold}18` : "transparent" }]}
           >
             <Text style={[styles.timeWheelOptionText, { color: selected ? theme.gold : theme.subtle }]}>{option}</Text>
           </FeedbackPressable>
@@ -860,7 +874,7 @@ function RepeatSchedulePanel({
           </View>
           <View style={styles.settingsCopy}>
             <Text style={[[styles.settingsLabel, { color: repeatEnabled ? theme.clear : theme.subtle }], Platform.OS === "ios" && ambientVisual.settingsLabel]}>반복 요일</Text>
-            <Text style={[[styles.settingsValue, { color: theme.text }], Platform.OS === "ios" && ambientVisual.settingsValue]} numberOfLines={1}>{repeatSummary}</Text>
+            <Text style={[[styles.settingsValue, { color: theme.text }], Platform.OS === "ios" && ambientVisual.settingsValue]} numberOfLines={Platform.OS === "android" ? undefined : 1}>{repeatSummary}</Text>
           </View>
         </View>
         <FeedbackPressable
@@ -968,6 +982,14 @@ function getCareCtaLabel(permissionReady: boolean, destinationCareEnabled: boole
 }
 
 const styles = StyleSheet.create({
+  androidFlexibleTitle: { flexShrink: 1, minWidth: 0 },
+  journeyStacked: { flexDirection: "column", alignItems: "stretch" },
+  androidConditionStacked: { flexDirection: "column", alignItems: "stretch" },
+  androidNaturalHeight: { flexGrow: 0, flexShrink: 0, flexBasis: "auto" },
+  androidTimeBasisStacked: { flexDirection: "column" },
+  androidTimeBasisOption: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  androidArrivalTimeColon: { width: "auto", minWidth: 8 },
+  androidTimeWheel: { flexShrink: 1, minWidth: 0 },
   shell: {
     flex: 1,
   },
