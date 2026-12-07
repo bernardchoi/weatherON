@@ -814,7 +814,7 @@ export function useWeatherOnAppState() {
         savedDestinations,
         notificationNow: Date.now(),
       });
-      return Platform.OS === "ios" ? { ...base, ...buildTodayOutfit(base.weather, userPreferenceProfile, recommendationWardrobe, nowMinuteTick) } : base;
+      return Platform.OS === "ios" || Platform.OS === "android" ? { ...base, ...buildTodayOutfit(base.weather, userPreferenceProfile, recommendationWardrobe, nowMinuteTick) } : base;
     },
     [
       destinationCareEnabled,
@@ -891,7 +891,7 @@ export function useWeatherOnAppState() {
       savedDestinations,
       notificationNow: Date.now(),
     });
-    return Platform.OS === "ios"
+    return Platform.OS === "ios" || Platform.OS === "android"
       ? { ...base, ...buildTodayOutfit(base.weather, userPreferenceProfile, recommendationWardrobe, nowMinuteTick) }
       : base;
   }, [

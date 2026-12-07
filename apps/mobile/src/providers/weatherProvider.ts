@@ -98,7 +98,8 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
 
   return {
     async getSnapshots(mode = "ready", options = {}) {
-      const ios = (createOptions.platform ?? Platform.OS) === "ios";
+      const platform = createOptions.platform ?? Platform.OS;
+      const ios = platform === "ios";
       for (const snapshot of options.cachedSnapshots ?? []) remember(snapshot);
       const stale = mode === "stale";
       const fallback = mode === "fallback";
@@ -119,8 +120,9 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
       let kmaAlertFeed: KmaAlertFeed | undefined = !fallback && currentLocation.countryCode === "KR"
         ? { locationId: currentLocation.locationId, status: checkKma && canFetch ? "checking" : "unavailable" }
         : undefined;
-      const japanAlertEnabled = ios && (options.currentLocation ?? currentLocation).countryCode === "JP";
-      const japanLocationId = (options.currentLocation ?? currentLocation).locationId;
+      // WeatherKit REST alerts are independent of the platform’s forecast provider.
+      const japanAlertEnabled = !fallback && (ios || platform === "android") && currentLocation.countryCode === "JP";
+      const japanLocationId = currentLocation.locationId;
       let japanWeatherAlerts = japanAlertEnabled
         ? japanWeatherAlertStatus(japanLocationId, mode === "ready" ? "checking" : "unavailable") : undefined;
       function result(): WeatherProviderResult {

@@ -16,6 +16,7 @@ export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastIt
     .map(([timeKey, bucket]) => buildHourly(timeKey, bucket, options.conditionProfile));
   const first = hourly[0];
   const firstBucket = grouped[Object.keys(grouped).sort()[0]];
+  const firstAvailable = first.available!;
   const firstHumidityPct = toNumber(firstBucket?.REH, 0);
 
   return {
@@ -23,9 +24,17 @@ export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastIt
     locationId: options.locationId,
     locationName: options.locationName,
     countryCode: options.countryCode,
+    // KMA publishes Korean wall-clock forecast timestamps. Use a named zone
+    // rather than the serialization offset for runtimes without Intl offset-zone support.
+    timezone: options.countryCode === "KR" ? "Asia/Seoul" : options.timezone,
     observedAt: options.observedAt ?? toIsoLike(first.time, options.timezone),
     current: {
-      atmosphere: { conditionAvailable: firstBucket?.PTY !== undefined || firstBucket?.SKY !== undefined },
+      atmosphere: { conditionAvailable: firstAvailable.condition === true },
+      tempAvailable: firstAvailable.temp,
+      feelsLikeAvailable: firstAvailable.temp && hasNumber(firstBucket?.REH) && firstAvailable.wind,
+      humidityAvailable: hasNumber(firstBucket?.REH),
+      rainProbabilityAvailable: firstAvailable.rainProbability,
+      windAvailable: firstAvailable.wind,
       tempC: first.tempC,
       feelsLikeC: calculateFeelsLikeC(first.tempC, firstHumidityPct, first.windMs),
       condition: conditionFromKma(firstBucket?.PTY, firstBucket?.SKY, options.conditionProfile),
@@ -54,6 +63,13 @@ function groupByForecastTime(items: KmaForecastItem[]): Record<string, KmaBucket
 function buildHourly(timeKey: string, bucket: KmaBucket, conditionProfile: WeatherNormalizeOptions["conditionProfile"]): HourlyWeather {
   return {
     time: formatKmaTime(timeKey),
+    available: {
+      temp: hasNumber(bucket.TMP ?? bucket.TMN ?? bucket.TMX),
+      rainProbability: hasNumber(bucket.POP),
+      precipitation: hasKmaPrecipitation(bucket.PCP),
+      wind: hasNumber(bucket.WSD),
+      condition: hasNumber(bucket.PTY) || hasNumber(bucket.SKY),
+    },
     tempC: toNumber(bucket.TMP ?? bucket.TMN ?? bucket.TMX, 0),
     rainProbabilityPct: toNumber(bucket.POP, 0),
     precipitationMm: parseKmaPrecipitation(bucket.PCP),
@@ -99,14 +115,19 @@ function formatKmaTime(timeKey: string): string {
 }
 
 function toIsoLike(time: string, timezone = "+09:00"): string {
-  return time.includes("+") || time.endsWith("Z") ? time : `${time}${timezone}`;
+  return /(?:Z|[+-]\d{2}:?\d{2})$/u.test(time) ? time : `${time}${timezone === "Asia/Seoul" ? "+09:00" : timezone}`;
+}
+
+function hasKmaPrecipitation(value: string | number | undefined): boolean {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0;
+  return typeof value === "string" && /^(?:강수\s*없음|없음|-|\d+(?:\.\d+)?\s*(?:mm)?(?:\s*(?:미만|이상|~\s*\d+(?:\.\d+)?\s*(?:mm)?))?)$/u.test(value.trim());
 }
 
 function parseKmaPrecipitation(value: string | number | undefined): number {
   if (value === undefined) return 0;
   if (typeof value === "number") return value;
   const trimmed = value.trim();
-  if (trimmed === "강수없음" || trimmed === "없음" || trimmed === "-") return 0;
+  if (/^(?:강수\s*없음|없음|-)$/u.test(trimmed)) return 0;
   if (trimmed.includes("1mm 미만")) return 0.5;
   const match = trimmed.match(/[\d.]+/);
   return match ? Number(match[0]) : 0;

@@ -60,8 +60,8 @@ const { createWeatherProvider } = load("apps/mobile/src/providers/weatherProvide
   "../config/weatherEnv": { getWeatherRuntimeConfig: () => ({ clientMode: "proxy" }) },
   "./weatherClient": {},
   "./weatherLocations": { defaultSeoulWeatherLocation: kr, seongsuWeatherLocation: kr, defaultGangneungWeatherLocation: kr, gangneungWeatherLocation: kr },
-  "@weatheron/shared": { isValidIanaTimeZone: () => true, normalizeOpenMeteoWeather: (_, params) => ({ ...params, source: "openmeteo", observedAt: iso(now), current: {} }), normalizeWeatherKitWeather: (_, params) => ({
-    ...params, source: "weatherkit", observedAt: iso(now), current: {},
+  "@weatheron/shared": { isValidIanaTimeZone: () => true, normalizeOpenMeteoWeather: (_, params) => ({ ...params, source: "openmeteo", observedAt: iso(now), current: {}, hourly: [] }), normalizeWeatherKitWeather: (_, params) => ({
+    ...params, source: "weatherkit", observedAt: iso(now), current: {}, hourly: [],
   }) },
 });
 let release, calls = 0;
@@ -88,9 +88,37 @@ const rejected = await createWeatherProvider({ ...client, fetchWeatherKitJapanAl
   .getSnapshots("ready", { currentLocation: osaka, destinationLocation: tokyo });
 assert.equal(rejected.current.source, "weatherkit");
 assert.equal(rejected.japanWeatherAlerts.status, "unavailable");
-await createWeatherProvider(client, { platform: "android" }).getSnapshots("ready", { currentLocation: tokyo, destinationLocation: osaka });
+let androidCalls = 0;
+let androidWeatherKitForecasts = 0;
+const androidClient = {
+  fetchOpenMeteoForecast: async () => ({}),
+  fetchWeatherKitForecast: async () => { androidWeatherKitForecasts++; return {}; },
+  fetchWeatherKitJapanAlerts: async ({ latitude, language }) => {
+    androidCalls++;
+    assert.equal(latitude, tokyo.coordinate.latitude);
+    assert.equal(language, "ja");
+    return response([example]);
+  },
+};
+const androidProvider = createWeatherProvider(androidClient, { platform: "android" });
+const androidJapan = await androidProvider.getSnapshots("ready", { currentLocation: tokyo, destinationLocation: osaka, language: "ja" });
+assert.equal(androidJapan.current.source, "openmeteo", "Japan alert does not change Android's forecast source");
+assert.equal(androidJapan.japanWeatherAlerts.status, "active");
+assert.equal(androidJapan.japanWeatherAlerts.locationId, tokyo.locationId);
+assert.equal(androidCalls, 1, "query the Japan current location only, not the destination");
+assert.equal(androidWeatherKitForecasts, 0);
+const androidFailed = await createWeatherProvider({ ...androidClient, fetchWeatherKitJapanAlerts: async () => { throw new Error("service unavailable"); } }, { platform: "android" })
+  .getSnapshots("ready", { currentLocation: tokyo, destinationLocation: osaka });
+assert.equal(androidFailed.current.source, "openmeteo");
+assert.equal(androidFailed.japanWeatherAlerts.status, "unavailable");
+for (const args of [
+  ["ready", { currentLocation: kr, destinationLocation: osaka }],
+  ["fallback", { currentLocation: tokyo, destinationLocation: osaka }],
+]) assert.equal((await androidProvider.getSnapshots(...args)).japanWeatherAlerts, undefined);
+assert.equal((await createWeatherProvider(androidClient, { platform: "web" }).getSnapshots("ready", { currentLocation: tokyo })).japanWeatherAlerts, undefined);
 await createWeatherProvider(client, { platform: "ios" }).getSnapshots("ready", { currentLocation: kr, destinationLocation: osaka });
-assert.equal(calls, 1, "no Japan request for Android or Korean current location");
+assert.equal(calls, 1, "Korean current location does not request Japan alerts");
+assert.equal(androidCalls, 1, "Korean, fallback and web paths do not request Japan alerts");
 
 // Render the release component with a small synchronous JSX recorder. The raw
 // strings must remain unmodified and links must be the actual provider URLs.

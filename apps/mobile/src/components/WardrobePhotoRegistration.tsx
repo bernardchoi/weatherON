@@ -52,15 +52,20 @@ export function WardrobePhotoRegistration({
   existingItem,
   onSave,
   onCancel,
+  onChoosePreset,
 }: {
   existingItem?: WardrobeItem;
   onSave: (item: WardrobeItem) => Promise<void>;
   onCancel: () => void;
+  onChoosePreset: () => void;
 }) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const [preparedPhoto, setPreparedPhoto] = React.useState<PreparedWardrobePhoto | null>(null);
   const preparedPhotoRef = React.useRef<PreparedWardrobePhoto | null>(null);
+  const screenActive = React.useRef(false);
+  const analysisInFlight = React.useRef(false);
+  const [manualMode, setManualMode] = React.useState(false);
   const [previewUri, setPreviewUri] = React.useState(existingItem?.imageUrl ?? "");
   const [draft, setDraft] = React.useState<Draft>(() => existingItem ? toDraft(existingItem) : fallbackDraft);
   const draftEdited = React.useRef(false);
@@ -76,17 +81,26 @@ export function WardrobePhotoRegistration({
     setPreparedPhoto(photo);
   }, []);
 
-  React.useEffect(() => () => {
-    const current = preparedPhotoRef.current;
-    if (current) removePreparedWardrobePhoto(current.previewUri);
+  React.useEffect(() => {
+    screenActive.current = true;
+    return () => {
+      screenActive.current = false;
+      const current = preparedPhotoRef.current;
+      preparedPhotoRef.current = null;
+      if (current) removePreparedWardrobePhoto(current.previewUri);
+    };
   }, []);
 
   const runAnalysis = React.useCallback(async (photo: PreparedWardrobePhoto) => {
+    if (!screenActive.current || preparedPhotoRef.current !== photo || analysisInFlight.current) return;
+    analysisInFlight.current = true;
+    setManualMode(false);
     setAnalysis(null);
     setStatus("analyzing");
     setMessage("사진 속 옷을 살펴보고 있어요");
     try {
       const result = await analyzeWardrobePhoto(photo);
+      if (!screenActive.current || preparedPhotoRef.current !== photo) return;
       setAnalysis(result);
       // Never accept a waterproofing claim inferred from an image.
       if (!draftEdited.current) setDraft(toDraft(result, false));
@@ -94,6 +108,7 @@ export function WardrobePhotoRegistration({
       setDetailsOpen(result.quality !== "good" || result.confidence < 0.72);
       setMessage(getAnalysisMessage(result));
     } catch (error) {
+      if (!screenActive.current || preparedPhotoRef.current !== photo) return;
       setAnalysis(null);
       setDetailsOpen(true);
       setStatus("error");
@@ -106,6 +121,8 @@ export function WardrobePhotoRegistration({
       }
       const detail = error instanceof Error ? error.message : "AI 분석에 실패함";
       setMessage(Platform.OS === "ios" ? `${detail} 사진 확인을 다시 시도해 주세요. 선택한 옷 정보는 유지돼요.` : `${detail} · 직접 입력해서 저장 가능`);
+    } finally {
+      analysisInFlight.current = false;
     }
   }, [existingItem, replacePreparedPhoto]);
 
@@ -114,6 +131,10 @@ export function WardrobePhotoRegistration({
     setMessage(source === "camera" ? "카메라 여는 중" : "사진 보관함 여는 중");
     try {
       const photo = await pickAndPrepareWardrobePhoto(source);
+      if (!screenActive.current) {
+        if (photo) removePreparedWardrobePhoto(photo.previewUri);
+        return;
+      }
       if (!photo) {
         setStatus(previewUri ? "ready" : "idle");
         setMessage(previewUri ? "기존 사진을 유지함" : "사진 선택을 취소함");
@@ -123,14 +144,42 @@ export function WardrobePhotoRegistration({
       setDraft(current => ({ ...current, outerwearRainProtection: undefined }));
       replacePreparedPhoto(photo);
       setPreviewUri(photo.previewUri);
-      await runAnalysis(photo);
+      setAnalysis(null);
+      setManualMode(false);
+      setStatus("ready");
+      setMessage("아직 사진을 보내지 않았어요");
     } catch (error) {
+      if (!screenActive.current) return;
       setStatus(previewUri ? "ready" : "error");
       setMessage(error instanceof Error ? error.message : "사진을 불러오지 못함");
     }
   };
 
+  const useManualEntry = () => {
+    if (Platform.OS === "ios") {
+      replacePreparedPhoto(null);
+      setAnalysis(null);
+      if (!existingItem) {
+        onChoosePreset();
+        return;
+      }
+      setPreviewUri(existingItem.imageUrl);
+      setStatus("ready");
+      setMessage("새 사진은 저장하지 않아요. 기존 사진을 유지하고 옷 정보만 바꿀 수 있어요.");
+    } else {
+      setManualMode(true);
+      setStatus("ready");
+      setMessage(status === "error"
+        ? "사진을 다시 보내지 않고 옷 정보를 직접 입력할 수 있어요."
+        : "사진을 분석 서버로 보내지 않고 저장하고, 옷 정보는 직접 입력해요.");
+    }
+    setDetailsOpen(true);
+  };
+
+  const hasApproval = analysis?.decision === "accept" && analysis.policyVersion === WARDROBE_PHOTO_POLICY_VERSION;
+  const canKeepPhoto = !preparedPhoto || hasApproval || (Platform.OS === "android" && manualMode);
   const save = async () => {
+    if (!canKeepPhoto) return;
     if (!previewUri || !isDraftReady(draft)) {
       setDetailsOpen(true);
       setStatus("error");
@@ -175,10 +224,7 @@ export function WardrobePhotoRegistration({
 
   const busy = status === "picking" || status === "analyzing" || status === "saving";
   const canUseNativePhoto = Platform.OS !== "web";
-  const requiresApproval = Platform.OS === "ios" && Boolean(preparedPhoto);
-  const hasApproval = analysis?.decision === "accept" && analysis.policyVersion === WARDROBE_PHOTO_POLICY_VERSION;
-  const needsPhotoCheck = requiresApproval && !hasApproval;
-  const canSave = !busy && Boolean(previewUri) && (needsPhotoCheck || isDraftReady(draft));
+  const canSave = !busy && Boolean(previewUri) && canKeepPhoto && isDraftReady(draft);
   const cancel = () => {
     replacePreparedPhoto(null);
     onCancel();
@@ -194,11 +240,11 @@ export function WardrobePhotoRegistration({
       compactHeader
       contentPaddingTop={layout.weatherTopPadding}
       contentGap={layout.destinationContentGap}
-      footer={previewUri ? (
-        <AppButton label={status === "analyzing" ? "사진 확인 중" : status === "saving" ? "저장 중" : needsPhotoCheck ? "사진 확인 다시 시도" : existingItem ? "변경 내용 저장" : "내 옷장에 추가"} onPress={() => needsPhotoCheck && preparedPhoto ? void runAnalysis(preparedPhoto) : void save()} tone="warning" disabled={!canSave} />
+      footer={previewUri && canKeepPhoto ? (
+        <AppButton label={status === "saving" ? "저장 중" : existingItem ? "변경 내용 저장" : "내 옷장에 추가"} onPress={() => void save()} tone="warning" disabled={!canSave} />
       ) : undefined}
     >
-      <Section title="옷 사진" caption="옷을 확인할 때만 사진을 보내요. WeatherON 서버에는 보관하지 않아요." accent="clear">
+      <Section title="옷 사진" accent="clear">
         {previewUri ? (
           <View style={[[styles.photoFrame, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.photoFrame]}>
             <Image source={getOutfitImageSource(previewUri)} style={styles.photo} resizeMode="contain" />
@@ -214,6 +260,22 @@ export function WardrobePhotoRegistration({
           <AppButton label="사진 촬영" onPress={() => void selectPhoto("camera")} tone="warning" size="sm" disabled={busy || !canUseNativePhoto} />
           <AppButton label="앨범에서 선택" onPress={() => void selectPhoto("library")} tone="secondary" size="sm" disabled={busy || !canUseNativePhoto} />
         </View>
+        {preparedPhoto && !hasApproval ? (
+          <View style={[styles.statusCard, { backgroundColor: theme.cardStrong, borderColor: theme.border }]}>
+            <Text style={[styles.message, { color: theme.text }]}>옷 종류와 날씨 태그를 제안하려고 축소한 사진을 Cloudflare Workers AI에 보내요.</Text>
+            <AppButton label="사진 보내고 분석" onPress={() => void runAnalysis(preparedPhoto)} tone="warning" disabled={busy} />
+            {!manualMode ? (
+              <AppButton
+                label={Platform.OS === "ios"
+                  ? existingItem ? "새 사진 없이 옷 정보 수정" : "사진 없이 아이템 고르기"
+                  : "보내지 않고 직접 입력"}
+                onPress={useManualEntry}
+                tone="secondary"
+                disabled={busy}
+              />
+            ) : null}
+          </View>
+        ) : null}
         {!canUseNativePhoto ? <Text style={[[styles.message, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.message]}>사진 등록은 iOS·Android 앱에서 확인 가능</Text> : null}
         <View style={[[styles.statusCard, { backgroundColor: theme.cardStrong, borderColor: analysis?.quality === "retake" ? theme.warm : theme.border }], Platform.OS === "ios" && ambientVisual.statusCard]}>
           <Text style={[[styles.statusTitle, { color: status === "error" || analysis?.quality === "retake" ? theme.warm : theme.success }], Platform.OS === "ios" && ambientVisual.statusTitle]}>
@@ -224,7 +286,7 @@ export function WardrobePhotoRegistration({
         </View>
       </Section>
 
-      {previewUri ? (
+      {previewUri && canKeepPhoto ? (
         <Section title="옷 정보" caption="다르게 보이는 정보는 직접 바꿔 주세요" accent="gold">
           <View style={[[styles.summaryCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.summaryCard]}>
             <View style={styles.summaryCopy}>

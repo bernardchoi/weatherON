@@ -205,7 +205,7 @@ export function HomeScreen({
   const routeNow = Date.now();
   const homeTiming = placeSearchOrigin ? getDestinationTiming(selectedDestinationTravelEstimate, homeSchedulePreference, homeDestinationPlace.timezone, routeNow, placeSearchOrigin.countryCode, homeDestinationPlace.countryCode, placeSearchOrigin.locationId) : undefined;
   const validHomeTiming = Boolean(homeTiming);
-  const canComparePlaces = Platform.OS === "ios" && destinationReady && locationReady;
+  const canComparePlaces = (Platform.OS === "ios" || Platform.OS === "android") && destinationReady && locationReady;
   const directMatch = canComparePlaces && homeDestinationMatchesOrigin(placeSearchOrigin, homeDestinationPlace);
   const lookupPremise = canComparePlaces && !directMatch && weatherLocationMode === "auto"
     && needsHomePremiseLookup(placeSearchOrigin, homeDestinationPlace);
@@ -454,7 +454,7 @@ export function HomeScreen({
               onPress={() => onNavigate("H3")}
             />
           ) : null}
-          {Platform.OS === "ios" && placeSearchOrigin?.countryCode === "JP" && state.japanWeatherAlerts
+          {(Platform.OS === "ios" || androidHome) && placeSearchOrigin?.countryCode === "JP" && state.japanWeatherAlerts
             && state.japanWeatherAlerts.locationId === placeSearchOrigin.locationId ? (
             <JapanWeatherAlertCard key={placeSearchOrigin.locationId} result={state.japanWeatherAlerts} now={forecastNow} theme={theme} />
           ) : null}
@@ -509,11 +509,11 @@ export function HomeScreen({
                 {compactRoutePendingHere ? <HomeUpdateStatus active={homeMotionActive && !lowPowerMode} testID="home-route-update" pending={true} label={departureDisplay} color={theme.muted} /> : <View style={styles.ambientDepartureRow}>
                   {Platform.OS !== "ios" ? <Image source={ambientUiIcons.time} style={{ width: 24, height: 24, tintColor: theme.muted }} /> : null}
                   <View style={Platform.OS === "ios" ? styles.ambientDepartureInline : { flex: 1, minWidth: 0 }}>
-                    {Platform.OS !== "ios" ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureSummaryLabel}</Text> : null}
+                    {Platform.OS !== "ios" && !compactSameDestination ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureSummaryLabel}</Text> : null}
                     <Text numberOfLines={Platform.OS === "ios" && homeTimingText !== departureSummary.value && fontScale <= 1.3 ? 1 : undefined} adjustsFontSizeToFit={Platform.OS === "ios" && homeTimingText !== departureSummary.value && fontScale <= 1.3} minimumFontScale={0.8} style={[styles.ambientDepartureValue, { color: theme.text }]}>{compactRouteRetriesHere ? departureDisplay : Platform.OS === "ios" ? homeTimingText : departureDisplay}{compactRouteRetriesHere ? " ›" : ""}</Text>
                   </View>
                 </View>}
-                {Platform.OS !== "ios" ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureExplanation}</Text> : null}
+                {Platform.OS !== "ios" && departureExplanation ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureExplanation}</Text> : null}
               </FeedbackPressable>
             </HomeValueTransition>
           ) : null}
@@ -537,7 +537,11 @@ export function HomeScreen({
               : `${getDisplayLocationName(outingWeather.locationName)} ${basisLabel}. ${rainForecast.summary}. 강수 예보 보기`} onPress={() => onOpenRainForecast?.(rainContext)} style={{ minHeight: 44, flexDirection: fontScale > 1.3 ? "column" : "row", alignItems: fontScale > 1.3 ? "flex-start" : "center", gap: 6 }}>
               <Text style={{ color: theme.text, fontSize: 16, lineHeight: 24 }}>{preparation.evidence ? `${preparation.evidence} · ` : ""}{!preparation.rainEvidence && rainForecast.maxProbability !== undefined && rainForecast.reliable && rainForecast.covered ? `강수 최대 ${rainForecast.maxProbability}%` : "강수 예보"}{preparationBasisInline ? <Text style={{ color: theme.muted, fontSize: 12 }}>{` · ${translateText("현재 기준", language)}`}</Text> : null} ›</Text>
             </FeedbackPressable>
-          </AmbientChange> : destinationReady ? <HomeValueTransition value={`${selectedDestination?.place.id}:${state.destinationCare.destinationWeather.current.rainProbabilityPct}:${homeDecision.rainCompactTitle}:${homeDecision.packTitle}`}>
+          </AmbientChange> : androidHome && useOriginForSamePlace ? (
+            <FeedbackPressable accessibilityRole="button" onPress={() => onNavigate("H6")} style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ color: theme.text, fontSize: 15 }}>{translateText("날씨 상세", language)}{" ›"}</Text>
+            </FeedbackPressable>
+          ) : destinationReady ? <HomeValueTransition value={`${selectedDestination?.place.id}:${state.destinationCare.destinationWeather.current.rainProbabilityPct}:${homeDecision.rainCompactTitle}:${homeDecision.packTitle}`}>
           <View style={[styles.visualDecisionGrid, isHomeTightLayout(layout) && styles.visualDecisionGridCompact]}>
             <VisualDecisionCard
               label={"목적지 강수"}

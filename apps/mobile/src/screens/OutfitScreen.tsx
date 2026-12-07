@@ -36,7 +36,10 @@ export function OutfitScreen({
   const compactGuidance = ambient || android;
   const layout = useResponsiveLayout();
   const { language } = React.use(LocalizationContext);
-  const conditionLabel = ambient ? translateText(getConditionLabel(state.weather.current.condition), language) : getConditionLabel(state.weather.current.condition);
+  const outfitWeather = state.outfitContext?.weather ?? state.weather;
+  const forecastBased = state.outfitContext?.currentBasis === "forecast";
+  const condition = getConditionLabel(outfitWeather.current.condition);
+  const conditionLabel = ambient || forecastBased ? translateText(condition, language) : condition;
   const { fontScale } = useWindowDimensions();
   const forecastNow = useForecastNow();
   const fullSummary = summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone);
@@ -53,10 +56,15 @@ export function OutfitScreen({
       : "기본 옷장으로 먼저 골랐어요 · 내 옷을 더하면 추천이 더 나다워져요";
   const weatherLine = !state.outfitContext ? getWeatherLine(state.weather.current.feelsLikeC, state.weather.current.condition, ambient ? language : undefined)
     : !state.outfitContext.currentAvailable ? `온도 확인 필요 · ${conditionLabel}`
+    : forecastBased ? [
+      translateText(state.outfitContext.reliable ? "예보" : "최근 예보", language),
+      translateText(`${Math.round(state.outfitContext.temperature!.value)}도`, language),
+      conditionLabel,
+    ].join(" · ")
     : state.outfitContext.reliable ? `현재 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`
     : `최근 관측 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`;
   return (
-      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 4 : 8}
+      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={!forecastBased && state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 4 : 8}
         scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
       >
         <View style={{ gap: ambient ? 10 : 12 }}>

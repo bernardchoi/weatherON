@@ -25,6 +25,11 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
         conditionAvailable: Number.isFinite(current.weather_code),
         precipitationMm: [current.precipitation, current.rain, current.showers, current.snowfall].some(Number.isFinite) ? precipitationMm : undefined,
       },
+      tempAvailable: Number.isFinite(current.temperature_2m),
+      feelsLikeAvailable: Number.isFinite(current.apparent_temperature),
+      humidityAvailable: Number.isFinite(current.relative_humidity_2m) || Number.isFinite(getCurrentHourlyHumidity(payload)),
+      rainProbabilityAvailable: hourly[0]?.available?.rainProbability === true,
+      windAvailable: Number.isFinite(current.wind_speed_10m),
       tempC: current.temperature_2m ?? hourly[0]?.tempC ?? 0,
       feelsLikeC: current.apparent_temperature ?? current.temperature_2m ?? hourly[0]?.tempC ?? 0,
       condition: conditionFromOpenMeteo(current.weather_code, options.conditionProfile),
@@ -78,6 +83,13 @@ function buildHourly(payload: OpenMeteoResponse, conditionProfile: WeatherNormal
   const times = hourly?.time ?? [];
   return times.map((time, index) => ({
     time,
+    available: {
+      temp: Number.isFinite(hourly?.temperature_2m?.[index]),
+      rainProbability: Number.isFinite(hourly?.precipitation_probability?.[index]),
+      precipitation: Number.isFinite(hourly?.precipitation?.[index]),
+      wind: Number.isFinite(hourly?.wind_speed_10m?.[index]),
+      condition: Number.isFinite(hourly?.weather_code?.[index]),
+    },
     tempC: hourly?.temperature_2m?.[index] ?? payload.current?.temperature_2m ?? 0,
     rainProbabilityPct: hourly?.precipitation_probability?.[index] ?? 0,
     precipitationMm: hourly?.precipitation?.[index] ?? 0,

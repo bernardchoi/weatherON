@@ -142,3 +142,10 @@ assert.equal(hides(scheduledTrip,{...live,key:travel.getLeavingNowRouteKey(lotOr
 assert.equal(hides(scheduledTrip,{...live,state:{...live.state,status:'offline'}}),true,'offline route is a reference only');
 assert.equal(hides(scheduledTrip,{...live,state:{...live.state,result:{...nowTrip,expiresAt:new Date(now).toISOString()}}}),true,'expired now-route is a reference only');
 console.log('PASS Home update-state: actual estimate projection, request-key/ownership races, TTL/offline/failure basis, actual busy component fast/slow timers, stable slot, Reduce Motion, wrapping and privacy. Native/device layout remains unverified.');
+
+assert.match(home, /const canComparePlaces = \(Platform\.OS === "ios" \|\| Platform\.OS === "android"\) && destinationReady && locationReady/);
+assert.match(home, /Platform\.OS !== "ios" && !compactSameDestination/);
+assert.match(home, /androidHome && useOriginForSamePlace \? \(\s*<FeedbackPressable[^\n]+onNavigate\("H6"\)/);
+assert.match(home, /\(Platform\.OS === "ios" \|\| androidHome\) && placeSearchOrigin\?\.countryCode === "JP" && state\.japanWeatherAlerts[\s\S]*?locationId === placeSearchOrigin\.locationId/);
+const care = fs.readFileSync("apps/mobile/src/screens/DestinationCareScreen.tsx", "utf8");
+assert.match(care, /\(ios \|\| android\) && selectedDestinationPlace\.countryCode !== "KR"[\s\S]*?시간은 목적지 현지 시각 기준이에요/);

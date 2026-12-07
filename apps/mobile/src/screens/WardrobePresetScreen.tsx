@@ -78,6 +78,7 @@ export function WardrobePresetScreen({
       <WardrobePhotoRegistration
         existingItem={selectedPhotoItem}
         onSave={onSavePhotoWardrobeItem}
+        onChoosePreset={() => setPhotoMode(false)}
         onCancel={() => {
           if (selectedPhotoItem) onNavigate("C2");
           else setPhotoMode(false);

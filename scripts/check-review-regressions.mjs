@@ -163,7 +163,7 @@ let failPhotoSave = true;
 const removedFiles = [];
 const commit = deferred();
 const registrationSave = callback(registrationCode, {
-  previewUri: "prepared.jpg", draft: {}, isDraftReady: () => true, Platform: { OS: "android" },
+  previewUri: "prepared.jpg", draft: {}, canKeepPhoto: true, isDraftReady: () => true, Platform: { OS: "android" },
   preparedPhoto: {}, existingItem: oldItem, setStatus: () => {}, setMessage: () => {}, setDetailsOpen: () => {},
   persistWardrobePhoto: async () => ({ imageUrl: newItem.imageUrl }),
   onSave: async () => { if (failPhotoSave) throw new Error("save failed"); await commit.promise; },

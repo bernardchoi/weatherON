@@ -380,7 +380,7 @@ export function DestinationCareScreen({
               {renderSummaryChips(androidCompact)}
             </View>
           )}
-          {Platform.OS === "ios" && selectedDestinationPlace.countryCode !== "KR" ? (
+          {(ios || android) && selectedDestinationPlace.countryCode !== "KR" ? (
             <Text style={[styles.decisionBody, pageStyles.caption, { color: theme.muted }]}>시간은 목적지 현지 시각 기준이에요.</Text>
           ) : null}
           <RepeatSchedulePanel
