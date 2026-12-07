@@ -509,7 +509,11 @@ export function normalizeKmaOfficialSpecialAlerts(payload: unknown, location: We
     if (resultCode === "03" || resultCode === "3") return selectOfficialSpecialAlerts([]);
   }
   const records = extractKmaAlertRecords(payload);
-  const bulletin = normalizeKmaBulletin(records, location, readStringField, now);
+  const detailRows = payload && typeof payload === "object" && "kmaAlertDetails" in payload
+    && Array.isArray(payload.kmaAlertDetails)
+    ? payload.kmaAlertDetails.filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row))
+    : [];
+  const bulletin = normalizeKmaBulletin(records, location, readStringField, now, detailRows);
   if (bulletin) {
     return selectOfficialSpecialAlerts(bulletin.alerts, bulletin.unavailable ? "feed_unavailable" : undefined);
   }

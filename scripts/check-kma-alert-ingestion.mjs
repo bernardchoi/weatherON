@@ -30,7 +30,8 @@ const record = { ...issued, t6: "o 호우경보 : 경기도(고양, 파주)\n o 
 const alert = (name, ...records) => normalize(payload(...records), location(name), now);
 const goyang = alert("고양시 삼송동", record);
 assert.equal(goyang.title, "호우경보");
-assert.equal(goyang.effectiveAt, "2026-11-22T22:30:00.000Z");
+assert.equal(goyang.issuedAt, undefined, "nationwide publication is not a local issuance time");
+assert.equal(goyang.effectiveAt, undefined, "nationwide snapshot time is not a local effective time");
 assert.equal(alert("파주시 운정동", record).active, true);
 assert.equal(alert("서울 성수동", record).title, "폭염주의보");
 for (const name of ["김포시", "인천", "부산", "경기도 양주시", "내 위치 주변"]) assert.equal(alert(name, record).active, false);
@@ -68,7 +69,9 @@ assert.equal(alert("고양시", { wrn: "H", lvl: "W", regKo: "고양" }).title, 
 // https://www.weatheri.co.kr/special/special01_f.php?go=072810
 // https://www.weatheri.co.kr/special/special01_f.php?go=072816
 const julyLocation = location("전라남도 광양시");
-const july = (...records) => (at) => normalize(payload(...records), julyLocation, Date.parse(at));
+const july = (...records) => (at, details = []) => normalize(
+  { ...payload(...records), kmaAlertDetails: details }, julyLocation, Date.parse(at),
+);
 const beforeDowngrade = {
   tmFc: "202607281000", tmEf: "202607281100", tmSeq: 1,
   t6: "o 폭염중대경보 : 전라남도(광양)\n o 폭염경보 : 전라남도(담양)",
@@ -86,7 +89,14 @@ assert.equal(chronological("2026-07-28T10:59:59+09:00").active, false);
 assert.equal(chronological("2026-07-28T11:00:00+09:00").level, "critical");
 assert.equal(chronological("2026-07-28T15:59:59+09:00").title, "폭염중대경보");
 assert.equal(chronological("2026-07-28T16:00:00+09:00").title, "폭염경보");
-assert.equal(chronological("2026-07-28T17:59:59+09:00").level, "warning");
+const julyReleaseDetail = [{
+  stnId: "108", tmFc: release.tmFc, tmSeq: release.tmSeq,
+  t2: "(1) 폭염경보 해제 : 전라남도(광양)",
+  t3: "(1) 폭염경보 해제 : 2026년 07월 28일 18시 00분",
+}];
+assert.equal(chronological("2026-07-28T17:59:59+09:00", julyReleaseDetail).level, "warning");
+assert.equal(chronological("2026-07-28T17:59:59+09:00").rawStatus, "feed_unavailable",
+  "a changing future national snapshot without local timing cannot confirm the old state");
 assert.equal(chronological("2026-07-28T18:00:00+09:00").active, false);
 assert.equal(alert("고양시", { ...record, t6: "o 폭염 중대 경보： 경기(고양)<br>o 호우경보 : 경기도(고양)" }).title, "폭염중대경보");
 assert.equal(alert("고양시", { ...record, t6: "o 호우 중대경보 : 고양" }).active, false);
@@ -477,6 +487,60 @@ assert.equal(normalize(payload({ wrn: "R", lvl: "W", regKo: "광주동부" }),
   location("전남광주통합특별시 나주시"), now).active, false);
 assert.equal(zoneAlert("광주동부", "전남광주통합특별시 서구 시청", "전남광주통합특별시 순천시").active, false);
 
+// Dec 5 archived notices and detailed status (reconstructed inputs, not a live
+// API capture). Verify both GPS-name and searched/saved administrative paths;
+// include adjacent/different provinces and unresolved altitude.
+const decemberZoneCases = [
+  ["전남광주통합시(광양)", "전라남도 광양시 중동", "in"],
+  ["전남광주통합시(광양)", "전남광주통합특별시 광양시 중동", "in"],
+  ["전남광주통합시(광양)", "전남광주통합시 광양시 중동", "in"],
+  ["전남광주통합시(광양)", "전남광주통합특별시 순천시", "out"],
+  ["전남광주통합시(광양)", "광주광역시 광산구", "out"],
+  ["전남광주통합시(광양)", "경기도 광주시", "out"],
+  ["전남광주통합시(광주서부)", "전남광주통합특별시 광산구", "in"],
+  ["전남광주통합시(광주서부)", "전남광주통합특별시 광양시", "out"],
+  ["전남광주통합시(구례산간)", "전라남도 구례군 토지면", "unknown"],
+  ["전남광주통합시(구례산간)", "전남광주통합특별시 구례군 구례읍", "out"],
+  ["경상남도(하동남부)", "경상남도 하동군 옥종면", "in"],
+  ["경상남도(하동남부)", "경상남도 하동군 화개면", "out"],
+  ["하동군남부", "경상남도 하동군 옥종면", "in"],
+  ["하동군남부", "경상남도 하동군 옥정면", "unknown"],
+  ["하동군남부", "경상남도 하동군", "unknown"],
+  ["하동군남부", "경기도 양주시 옥정동", "out"],
+  ["경상남도(하동군남부)", "경상남도 하동군 금남면", "in"],
+  ["경상남도(하동군남부)", "세종특별자치시 금남면", "out"],
+  ["경상남도(함양중부, 거창북부)", "경상남도 함양군 안의면", "in"],
+  ["경상남도(함양중부, 거창북부)", "경상남도 함양군 서상면", "out"],
+  ["경상남도(함양중부, 거창북부)", "경상남도 거창군 위천면", "in"],
+  ["거창군북부", "경상남도 거창군 주상면", "in"],
+  ["거창군북부", "경상남도 거창군 가조면", "out"],
+  ["경상남도(거창군북부)", "경상남도 거창군", "unknown"],
+  ["울릉도독도", "경상북도 울릉군 울릉읍", "in"],
+  ["울릉도독도", "경상북도 포항시 남구", "out"],
+  ["전남광주통합시(흑산도홍도)", "전라남도 신안군 흑산면 홍도리", "in"],
+  ["전남광주통합시(흑산도홍도)", "전라남도 신안군 지도읍", "out"],
+];
+for (const [area, address, expected] of decemberZoneCases) {
+  const searched = createWeatherLocationFromPlace({
+    id: "december-warning", coordinate: location("").coordinate, countryCode: "KR",
+    name: "장소 이름", address: address + " 100",
+  });
+  assert.equal(searched.kmaAdministrativeArea, address);
+  for (const [path, input] of [["gps", location(address)], ["search", searched]]) {
+    const label = path + " / " + area + " / " + address;
+    assert.equal(bulletin.matchKmaBulletinArea(area, input), expected, label);
+    const composite = normalize(payload(reading(area)), input, now);
+    const structured = normalize(payload({ wrn: "R", lvl: "W", regKo: area }), input, now);
+    for (const alert of [composite, structured]) {
+      assert.equal(alert.active, expected === "in", label);
+      assert.equal(alert.rawStatus === "feed_unavailable", expected === "unknown", label);
+    }
+  }
+}
+assert.equal(zoneAlert("하동군(하동군남부 제외)", "경상남도 하동군 화개면").active, true);
+assert.equal(zoneAlert("하동군(하동군남부 제외)", "경상남도 하동군 옥종면").active, false);
+assert.equal(zoneAlert("전라남도(거창군북부)", "경상남도 거창군 주상면").active, false);
+
 // Mock the existing Kakao request with its two distinct address fields.
 const originalFetch = globalThis.fetch;
 let kakaoCalls = 0;
@@ -548,4 +612,4 @@ for (const [address, area, expectedPath, expected, name] of [
   assert.equal(located.location.kmaAdministrativeArea, expectedPath, name);
   assert.equal(normalize(payload(reading(area)), located.location, now).active, expected, name);
 }
-console.log(`PASS: KMA bulletin, concurrent hazards, critical heat lifecycle, availability and Home/inbox copy, ${national.length} nationwide table rows and ${cases.length + boundaries.length} targeted scopes, ${memberChecks} subdivision membership comparisons, and GPS/search address paths.`);
+console.log(`PASS: KMA bulletin, concurrent hazards, critical heat lifecycle, availability and Home/inbox copy, ${national.length} nationwide table rows and ${cases.length + boundaries.length} targeted scopes, ${memberChecks} subdivision membership comparisons, and ${decemberZoneCases.length * 2} December zone/path cases replayed with both response shapes.`);

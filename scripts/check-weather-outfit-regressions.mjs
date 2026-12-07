@@ -8,6 +8,9 @@ import { readFileSync } from "node:fs";
 import { buildSync } from "esbuild";
 import ts from "typescript";
 
+// These proxy tests replace the clock and fetch; run after static dependencies.
+await import("./check-kma-alert-timing.mjs");
+
 const sharedModule = { exports: {} };
 new Function("module", "exports", buildSync({ entryPoints: ["packages/shared/src/index.ts"], bundle: true, platform: "node", format: "cjs", write: false }).outputFiles[0].text)(sharedModule, sharedModule.exports);
 const shared = sharedModule.exports;

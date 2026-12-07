@@ -221,6 +221,7 @@ export function createProxyWeatherClient(options: ProxyWeatherClientOptions): We
     },
     async fetchKmaSpecialAlert() {
       const url = new URL("/weather/kma-special-alert", normalizeBaseUrl(options.weatherApiBaseUrl));
+      url.searchParams.set("detail", "1");
       return fetchJson<unknown>(url, timeoutMs, options.fetchImpl, headers);
     },
     async fetchOpenMeteoForecast(params) {

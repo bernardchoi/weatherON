@@ -101,7 +101,7 @@ export const subdivisions: Readonly<Record<string, Readonly<Record<string, strin
   },
   하동: {
     하동북부: "화개면 청암면 악양면",
-    하동남부: "하동읍 적량면 횡천면 고전면 금남면 진교면 양보면 북천면 옥정면 금성면",
+    하동남부: "하동읍 적량면 횡천면 고전면 금남면 진교면 양보면 북천면 옥종면 금성면",
   },
   산청: {
     산청북부: "산청읍 차황면 오부면 생초면 금서면",

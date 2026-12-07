@@ -5,6 +5,8 @@ import { getKmaForecastBaseDateTime } from "./kmaTime.mjs";
 const DEFAULT_KMA_FORECAST_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst";
 const DEFAULT_KMA_LIFESTYLE_INDEX_URL = "https://apis.data.go.kr/1360000/LivingWthrIdxServiceV5/getUVIdxV5";
 const DEFAULT_KMA_SPECIAL_ALERT_URL = "https://apis.data.go.kr/1360000/WthrWrnInfoService/getPwnStatus";
+const DEFAULT_KMA_ALERT_DETAIL_URL = "https://apis.data.go.kr/1360000/WthrWrnInfoService/getWthrWrnMsg";
+const KMA_ALERT_DETAIL_MAX_ROWS = 1000;
 const DEFAULT_AIRKOREA_SIDO_URL = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty";
 const DEFAULT_OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const DEFAULT_WEATHERKIT_WEATHER_URL = "https://weatherkit.apple.com/api/v1/weather";
@@ -117,17 +119,56 @@ async function fetchKmaForecast(params, readEnvValue) {
 async function fetchKmaSpecialAlert(params, readEnvValue) {
   const serviceKey = readEnvValue("KMA_SERVICE_KEY");
   if (!serviceKey) throw new Error("KMA_SERVICE_KEY is not configured");
-  const url = new URL(readEnvValue("KMA_SPECIAL_ALERT_URL") ?? DEFAULT_KMA_SPECIAL_ALERT_URL);
+  const statusUrl = readEnvValue("KMA_SPECIAL_ALERT_URL") ?? DEFAULT_KMA_SPECIAL_ALERT_URL;
+  const url = new URL(statusUrl);
   url.searchParams.set("serviceKey", normalizeKmaServiceKey(serviceKey));
   url.searchParams.set("pageNo", params.get("pageNo") ?? "1");
   url.searchParams.set("numOfRows", params.get("numOfRows") ?? "1000");
   url.searchParams.set("dataType", params.get("dataType") ?? "JSON");
-  return fetchCachedJson(
-    forecastCache,
-    getUrlCacheKey("kma-special-alert", url, ["serviceKey"]),
-    readNumberEnv(readEnvValue, "WEATHER_CACHE_TTL_MS", DEFAULT_WEATHER_CACHE_TTL_MS),
-    () => fetchJson(url, readEnvValue),
-  );
+  const ttl = readNumberEnv(readEnvValue, "WEATHER_CACHE_TTL_MS", DEFAULT_WEATHER_CACHE_TTL_MS);
+  const status = fetchCachedJson(forecastCache, getUrlCacheKey("kma-special-alert", url, ["serviceKey"]), ttl,
+    () => fetchJson(url, readEnvValue));
+  // The national status endpoint has no per-action area or effective time.
+  // Only opt in for updated alert clients; never change the legacy snapshot
+  // contract or fetch a second provider for a custom status endpoint by default.
+  if (params.get("detail") !== "1") return status;
+  const detailUrl = readEnvValue("KMA_SPECIAL_ALERT_DETAIL_URL") ??
+    (statusUrl === DEFAULT_KMA_SPECIAL_ALERT_URL ? DEFAULT_KMA_ALERT_DETAIL_URL : undefined);
+  if (!detailUrl) return status;
+  const [payload, details] = await Promise.all([
+    status,
+    fetchKmaAlertDetails(detailUrl, serviceKey, ttl, readEnvValue).catch(() => undefined),
+  ]);
+  return details && payload && typeof payload === "object" && !Array.isArray(payload)
+    ? { ...payload, kmaAlertDetails: details }
+    : payload;
+}
+
+async function fetchKmaAlertDetails(endpoint, serviceKey, ttl, readEnvValue) {
+  const url = new URL(endpoint);
+  const kst = Date.now() + 9 * 3_600_000;
+  const koreanDay = time => new Date(time).toISOString().slice(0, 10).replaceAll("-", "");
+  url.searchParams.set("serviceKey", normalizeKmaServiceKey(serviceKey));
+  url.searchParams.set("pageNo", "1");
+  url.searchParams.set("numOfRows", String(KMA_ALERT_DETAIL_MAX_ROWS));
+  url.searchParams.set("dataType", "JSON");
+  url.searchParams.set("stnId", "108"); // National office; local snapshots have different scope.
+  url.searchParams.set("fromTmFc", koreanDay(kst - 86_400_000));
+  url.searchParams.set("toTmFc", koreanDay(kst));
+  return fetchCachedJson(forecastCache, getUrlCacheKey("kma-alert-detail-national", url, ["serviceKey"]), ttl, async () => {
+    const response = (await fetchJson(url, readEnvValue).catch(() => undefined))?.response;
+    const code = String(response?.header?.resultCode ?? "");
+    const count = Number(response?.body?.totalCount);
+    const raw = response?.body?.items?.item;
+    const rows = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
+    if (["03", "3"].includes(code) || (["00", "0"].includes(code) && count === 0)) return [];
+    // Use no details rather than an arbitrary page when the national response is
+    // incomplete or the service/key is unavailable. Do not cache malformed data.
+    if (!["00", "0"].includes(code) || !Number.isInteger(count) || count !== rows.length
+      || count > KMA_ALERT_DETAIL_MAX_ROWS || !rows.every(row => row && typeof row === "object")) return undefined;
+    return rows.filter(row => String(row.stnId) === "108").map(({ stnId, tmFc, tmSeq, t2, t3 }) =>
+      ({ stnId, tmFc, tmSeq, t2, t3 }));
+  }, Array.isArray);
 }
 
 async function fetchOpenMeteoForecast(params, readEnvValue) {

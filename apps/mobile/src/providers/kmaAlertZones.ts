@@ -4,6 +4,8 @@ export const administrativeSuffix = /(?:특별자치도|특별자치시|통합�
 const provinceAliases: Readonly<Record<string, string>> = {
   충북: "충청북", 충남: "충청남", 전라북: "전북",
   전남: "전라남", 경북: "경상북", 경남: "경상남",
+  // Short form in KMA bulletins; administrative addresses use the longer name.
+  전남광주통합시: "전남광주",
 };
 export const provinces = new Set(["경기", "강원", "충청북", "충청남", "전북", "전라남", "경상북", "경상남", "제주"]);
 const metros = ["서울", "부산", "울산", "대구", "대전", "광주", "인천", "세종", "전남광주"];
@@ -16,6 +18,7 @@ for (const [upper, list] of Object.entries(municipalities)) {
 
 export function canonicalRegion(value: string): string {
   const trimmed = value.trim();
+  if (Object.hasOwn(provinceAliases, trimmed)) return provinceAliases[trimmed];
   if (upperAreas.has(trimmed) || (trimmed !== "제주시" && townsByCity.has(trimmed))) return trimmed;
   const stripped = trimmed.replace(administrativeSuffix, "");
   const name = trimmed === stripped + "도" && !provinces.has(stripped) && !Object.hasOwn(provinceAliases, stripped)
@@ -222,6 +225,13 @@ function labelKey(raw: string): string {
   const converted = compact.replace(/([시군])(?=평지$|산지$|산간$)/u, "");
   if (rules.has(converted)) return converted;
   switch (compact) {
+    // Detailed status uses these exact expanded names. Do not strip an
+    // arbitrary city/county suffix from every directional warning label.
+    case "하동군남부": return "하동남부";
+    case "거창군북부": return "거창북부";
+    // The official grouped island names are sometimes printed without a dot.
+    case "울릉도독도": return "울릉도.독도";
+    case "흑산도홍도": return "흑산도.홍도";
     case "강화군": return "강화";
     case "옹진군": return "옹진";
     case "신안군": return "신안";
@@ -300,6 +310,6 @@ export function matchKmaExcludedZone(outer: string, excluded: string, address: s
   const label = /^(?:동남권|동북권|서남권|서북권|동부|중부|서부)$/u.test(named) ? outer + named : named;
   // A named rule must actually partition the entire outer's municipality.
   // For example, "경기(파주남부 제외)" is not a documented complement.
-  if (!exclusions[outer]?.[key] && !rules.get(label)?.some(rule => rule.city === outer)) return "out";
+  if (!exclusions[outer]?.[key] && !rules.get(labelKey(label))?.some(rule => rule.city === outer)) return "out";
   return invert(matchKmaNamedZone(label, address, outer) ?? "unknown");
 }
