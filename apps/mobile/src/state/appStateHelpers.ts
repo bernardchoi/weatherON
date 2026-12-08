@@ -159,7 +159,8 @@ export function createWeatherLocationFromPlace(place: PlaceSearchResult): Weathe
   if (place.countryCode === "KR") return {
     ...createKmaWeatherLocationFromCoordinate(place.coordinate, place.name, place.id),
     countryIsoCode: place.countryIsoCode,
-    kmaAdministrativeArea: readKmaAdministrativeArea(place.address),
+    kmaAdministrativeArea: (place.kmaAdministrativeArea && readKmaAdministrativeArea(place.kmaAdministrativeArea))
+      || readKmaAdministrativeArea(place.address),
   };
   return {
     locationId: place.id,

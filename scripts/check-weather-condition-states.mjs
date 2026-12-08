@@ -54,7 +54,9 @@ assert.equal(openMeteo.normalizeOpenMeteoWeather({ current: { weather_code: 96, 
 
 const androidLocation = { locationId: "legacy-android", locationName: "Legacy Android", countryCode: "GLOBAL", timezone: "America/Los_Angeles", coordinate: { latitude: 37, longitude: -122 } };
 const japanAlerts = load("apps/mobile/src/providers/japanWeatherAlerts.ts");
-const zones = load("apps/mobile/src/providers/kmaAlertZones.ts");
+const zones = load("apps/mobile/src/providers/kmaAlertZones.ts", {
+  "./kmaAlertZoneDirectory": load("apps/mobile/src/providers/kmaAlertZoneDirectory.ts"),
+});
 const bulletin = load("apps/mobile/src/providers/kmaAlertBulletin.ts", { "./kmaAlertZones": zones });
 const weatherProvider = load("apps/mobile/src/providers/weatherProvider.ts", {
   "./japanWeatherAlerts": japanAlerts, "./kmaAlertBulletin": bulletin,
@@ -79,7 +81,7 @@ const androidPersistence = load("apps/mobile/src/state/persistedAppState.ts", {
   "@weatheron/shared": { presetWardrobe: [] },
   "../localization/react-native": { Platform: { OS: "android" } },
   "../providers/appStorage": {}, "../utils/wardrobePhotoUri": {}, "../utils/savedOutfit": {}, "../providers/weatherProvider": {},
-  "../providers/weatherLocations": {}, "../utils/destination-visual-resolver": {}, "./appStateHelpers": {}, "./appStateTypes": {},
+  "../providers/weatherLocations": {}, "../utils/destination-visual-resolver": {}, "../utils/googleMapsContent": {}, "./appStateHelpers": {}, "./appStateTypes": {},
 });
 const stagedSnapshot = {
   locationId: "staged", locationName: "Staged", countryCode: "GLOBAL", observedAt: "2026-10-17T01:00:00Z", source: "openmeteo", stale: false,

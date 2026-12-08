@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { handleProxyRoute } from "../apps/server/src/proxyCore.mjs";
 
 function load(path, imports = {}, source = readFileSync(path, "utf8")) {
   const exports = {};
@@ -14,7 +15,8 @@ function load(path, imports = {}, source = readFileSync(path, "utf8")) {
   return exports;
 }
 const japanAlerts = load("apps/mobile/src/providers/japanWeatherAlerts.ts");
-const zones = load("apps/mobile/src/providers/kmaAlertZones.ts");
+const directory = load("apps/mobile/src/providers/kmaAlertZoneDirectory.ts");
+const zones = load("apps/mobile/src/providers/kmaAlertZones.ts", { "./kmaAlertZoneDirectory": directory });
 const bulletin = load("apps/mobile/src/providers/kmaAlertBulletin.ts", { "./kmaAlertZones": zones });
 const { normalizeKmaOfficialSpecialAlert: normalize, normalizeKmaOfficialSpecialAlerts: normalizeAll } = load("apps/mobile/src/providers/weatherProvider.ts", {
   "@weatheron/shared": {}, "./japanWeatherAlerts": japanAlerts, "./kmaAlertBulletin": bulletin, "../localization/react-native": {}, "../config/weatherEnv": {},
@@ -28,7 +30,8 @@ const record = { ...issued, t6: "o 호우경보 : 경기도(고양, 파주)\n o 
 const alert = (name, ...records) => normalize(payload(...records), location(name), now);
 const goyang = alert("고양시 삼송동", record);
 assert.equal(goyang.title, "호우경보");
-assert.equal(goyang.effectiveAt, "2026-11-22T22:30:00.000Z");
+assert.equal(goyang.issuedAt, undefined, "nationwide publication is not a local issuance time");
+assert.equal(goyang.effectiveAt, undefined, "nationwide snapshot time is not a local effective time");
 assert.equal(alert("파주시 운정동", record).active, true);
 assert.equal(alert("서울 성수동", record).title, "폭염주의보");
 for (const name of ["김포시", "인천", "부산", "경기도 양주시", "내 위치 주변"]) assert.equal(alert(name, record).active, false);
@@ -66,7 +69,9 @@ assert.equal(alert("고양시", { wrn: "H", lvl: "W", regKo: "고양" }).title, 
 // https://www.weatheri.co.kr/special/special01_f.php?go=072810
 // https://www.weatheri.co.kr/special/special01_f.php?go=072816
 const julyLocation = location("전라남도 광양시");
-const july = (...records) => (at) => normalize(payload(...records), julyLocation, Date.parse(at));
+const july = (...records) => (at, details = []) => normalize(
+  { ...payload(...records), kmaAlertDetails: details }, julyLocation, Date.parse(at),
+);
 const beforeDowngrade = {
   tmFc: "202607281000", tmEf: "202607281100", tmSeq: 1,
   t6: "o 폭염중대경보 : 전라남도(광양)\n o 폭염경보 : 전라남도(담양)",
@@ -84,7 +89,14 @@ assert.equal(chronological("2026-07-28T10:59:59+09:00").active, false);
 assert.equal(chronological("2026-07-28T11:00:00+09:00").level, "critical");
 assert.equal(chronological("2026-07-28T15:59:59+09:00").title, "폭염중대경보");
 assert.equal(chronological("2026-07-28T16:00:00+09:00").title, "폭염경보");
-assert.equal(chronological("2026-07-28T17:59:59+09:00").level, "warning");
+const julyReleaseDetail = [{
+  stnId: "108", tmFc: release.tmFc, tmSeq: release.tmSeq,
+  t2: "(1) 폭염경보 해제 : 전라남도(광양)",
+  t3: "(1) 폭염경보 해제 : 2026년 07월 28일 18시 00분",
+}];
+assert.equal(chronological("2026-07-28T17:59:59+09:00", julyReleaseDetail).level, "warning");
+assert.equal(chronological("2026-07-28T17:59:59+09:00").rawStatus, "feed_unavailable",
+  "a changing future national snapshot without local timing cannot confirm the old state");
 assert.equal(chronological("2026-07-28T18:00:00+09:00").active, false);
 assert.equal(alert("고양시", { ...record, t6: "o 폭염 중대 경보： 경기(고양)<br>o 호우경보 : 경기도(고양)" }).title, "폭염중대경보");
 assert.equal(alert("고양시", { ...record, t6: "o 호우 중대경보 : 고양" }).active, false);
@@ -348,6 +360,106 @@ assert.equal(zones.readKmaAdministrativeArea("서울특별시 마포구 공덕�
 assert.equal(zones.readKmaAdministrativeArea("부산광역시 연제구 카페 해운대구"), "부산광역시 연제구");
 assert.equal(zones.readKmaAdministrativeArea("카페 서울특별시 마포구"), undefined);
 
+// One representative per land-table row (including aggregate and duplicate
+// display rows); the JSON expectations are independent of the runtime registry.
+const national = JSON.parse(readFileSync("scripts/fixtures/kma-land-warning-zones.json", "utf8"));
+for (const [area, address, expected] of national) {
+  assert.equal(bulletin.matchKmaBulletinArea(area, location(address)), expected, area + " / " + address);
+  assert.equal(zoneAlert(area, address).active, expected === "in", "bulletin / " + area + " / " + address);
+  const structured = normalize(payload({ wrn: "R", lvl: "W", regKo: area }), location(address), now);
+  assert.equal(structured.active, expected === "in", "structured / " + area + " / " + address);
+  if (expected === "unknown") {
+    assert.equal(zoneAlert(area, address).rawStatus, "feed_unavailable", area);
+    assert.equal(structured.rawStatus, "feed_unavailable", area);
+  }
+}
+
+let memberChecks = 0;
+for (const [city, groups] of Object.entries(directory.subdivisions)) {
+  if (city === "대구") continue; // City core has a dedicated authoritative fixture.
+  for (const [zone, members] of Object.entries(groups)) {
+    const row = national.find(([label]) => label === zone);
+    assert.ok(row, zone);
+    const parent = row[1].split(" ").slice(0, -1).join(" ");
+    for (const member of members.split(" ")) {
+      if (member === "@동") continue; // Concrete dong examples are exercised below.
+      for (const other of Object.keys(groups)) {
+        assert.equal(bulletin.matchKmaBulletinArea(other, location(parent + " " + member)),
+          other === zone ? "in" : "out", other + " / " + member);
+        memberChecks++;
+      }
+    }
+  }
+}
+
+const boundaries = [
+  ["인천(강화, 인천영종)", "인천광역시 영종구 운서동", "in"],
+  ["인천(강화, 인천영종)", "인천광역시 중구 운서1동", "in"],
+  ["인천(강화, 인천영종)", "인천광역시 연수구 송도동", "out"],
+  ["인천(강화, 인천영종)", "인천광역시 중구", "unknown"],
+  ["인천남부", "인천광역시 중구 신포동", "in"],
+  ["인천남부", "인천광역시 영종구 운서동", "out"],
+  ["인천북부", "인천광역시 검단구 당하동", "in"],
+  ["인천북부", "인천광역시 서해구 청라동", "in"],
+  ["인천광역시(옹진군,인천영종)", "인천광역시 옹진군 대청면", "out"],
+  ["인천북부", "인천광역시 남동구", "out"],
+  ["인천남부", "인천광역시 남동구", "in"],
+  ["인천남부", "인천광역시 계양구", "out"],
+  ["강화", "인천광역시 강화군 서도면 우도", "out"],
+  ["서해5도", "인천광역시 강화군 서도면 우도", "in"],
+  ["서해5도", "제주특별자치도 제주시 우도면", "out"],
+  ["옹진", "인천광역시 옹진군 대청면", "out"],
+  ["인천", "인천광역시 옹진군 영흥면", "out"],
+  ["경기(파주남부)", "경기도 파주시 와동동", "in"],
+  ["경기(파주남부)", "경기도 양주시 옥정동", "out"],
+  ["용인동북부", "경기도 용인시 처인구 역북동", "in"],
+  ["용인동북부", "경기도 용인시 기흥구 중동", "out"],
+  ["용인남부", "경기도 용인시 처인구", "unknown"],
+  ["충청북도(청주서부)", "충청북도 청주시 상당구 용암동", "in"],
+  ["충청북도(청주서부)", "충청북도 청주시 상당구 문의면", "out"],
+  ["세종남부", "세종특별자치시 새롬동", "in"],
+  ["세종남부", "세종특별자치시 조치원읍", "out"],
+  ["세종남부", "세종특별자치시", "unknown"],
+  ["강원(고성군산지)", "강원특별자치도 고성군 간성읍", "in"],
+  ["강원(고성군산지)", "경상남도 고성군", "out"],
+  ["경상남도(고성)", "강원특별자치도 고성군", "out"],
+  ["경상북도(울릉도·독도)", "경상북도 울릉군 울릉읍", "in"],
+  ["경북북부앞바다", "경상북도 울릉군 울릉읍", "out"],
+  ["울산(울산서부)", "울산광역시 울주군 범서읍", "in"],
+  ["대구(달성남부)", "대구광역시 달성군 구지면", "in"],
+  ["대구중부", "대구광역시 군위군", "out"],
+  ["전북(군산옥도면(어청도 제외), 군산어청도)", "전북특별자치도 군산시 옥도면 선유도리", "in"],
+  ["전북(군산옥도면(어청도 제외))", "전북특별자치도 군산시 옥도면 어청도리", "out"],
+  ["군산옥도면(어청도 제외)", "전북특별자치도 군산시 옥도면", "unknown"],
+  ["전북(부안(부안군 위도면 제외))", "전북특별자치도 부안군 위도면", "out"],
+  ["전라남도(신안(흑산면 제외))", "전남광주통합특별시 신안군 흑산면", "out"],
+  ["전라남도(영광낙월면)", "전남광주통합특별시 영광군 낙월면", "in"],
+  ["전라남도(광양)", "전남광주통합특별시 광양시", "in"],
+  ["경기도(광주)", "경기도 광주시", "in"],
+  ["경기도(광주)", "전남광주통합특별시 광산구", "out"],
+  ["광주", "경기도 광주시", "out"],
+  ["제주도(제주도북부중산간)", "제주특별자치도 제주시 조천읍", "unknown"],
+  ["제주도(제주시중산간)", "제주특별자치도 제주시 우도면", "out"],
+  ["제주도산지", "서울특별시 중구", "out"],
+  ["제주도(서귀포시남부 제외)", "제주특별자치도 서귀포시 안덕면", "unknown"],
+  ["제주도(서귀포시남부 제외)", "제주특별자치도 서귀포시 성산읍", "in"],
+  ["제주시동부", "제주특별자치도 제주시 애월읍", "out"],
+  ["구례산간", "전남광주통합특별시 구례군 구례읍", "out"],
+  ["구례산간", "전남광주통합특별시 구례군 토지면", "unknown"],
+  ["강원(강릉산지)", "강원특별자치도 강릉시 연곡면", "in"],
+  ["서울동남권", "서울특별시 마포구 강남구 전시장", "out"],
+];
+for (const [area, address, expected] of boundaries) {
+  assert.equal(bulletin.matchKmaBulletinArea(area, location(address)), expected, area + " / " + address);
+}
+const unresolvedAndConfirmed = normalizeAll(payload({
+  ...record, t6: "o 호우경보 : 제주도산지\n o 폭염주의보 : 제주도",
+}), location("제주특별자치도 제주시 한림읍"), now);
+assert.deepEqual(unresolvedAndConfirmed.officialSpecialAlerts.map(a => a.type), ["heatwave"]);
+assert.equal(normalize(payload({ wrn: "R", lvl: "W" }), location("서울"), now).rawStatus, "feed_unavailable");
+assert.equal(normalize(payload({ wrn: "R", lvl: "W", regKo: "인천영종" }),
+  { ...location("인천광역시 영종구"), kmaAdministrativeArea: "인천광역시 연수구 송도동" }, now).active, false);
+
 const locationProvider = load("apps/mobile/src/providers/weatherLocations.ts", {
   "@weatheron/shared": { convertWgs84ToKmaGrid: () => ({ nx: 60, ny: 127 }) },
 });
@@ -375,7 +487,98 @@ assert.equal(normalize(payload({ wrn: "R", lvl: "W", regKo: "광주동부" }),
   location("전남광주통합특별시 나주시"), now).active, false);
 assert.equal(zoneAlert("광주동부", "전남광주통합특별시 서구 시청", "전남광주통합특별시 순천시").active, false);
 
+// Dec 5 archived notices and detailed status (reconstructed inputs, not a live
+// API capture). Verify both GPS-name and searched/saved administrative paths;
+// include adjacent/different provinces and unresolved altitude.
+const decemberZoneCases = [
+  ["전남광주통합시(광양)", "전라남도 광양시 중동", "in"],
+  ["전남광주통합시(광양)", "전남광주통합특별시 광양시 중동", "in"],
+  ["전남광주통합시(광양)", "전남광주통합시 광양시 중동", "in"],
+  ["전남광주통합시(광양)", "전남광주통합특별시 순천시", "out"],
+  ["전남광주통합시(광양)", "광주광역시 광산구", "out"],
+  ["전남광주통합시(광양)", "경기도 광주시", "out"],
+  ["전남광주통합시(광주서부)", "전남광주통합특별시 광산구", "in"],
+  ["전남광주통합시(광주서부)", "전남광주통합특별시 광양시", "out"],
+  ["전남광주통합시(구례산간)", "전라남도 구례군 토지면", "unknown"],
+  ["전남광주통합시(구례산간)", "전남광주통합특별시 구례군 구례읍", "out"],
+  ["경상남도(하동남부)", "경상남도 하동군 옥종면", "in"],
+  ["경상남도(하동남부)", "경상남도 하동군 화개면", "out"],
+  ["하동군남부", "경상남도 하동군 옥종면", "in"],
+  ["하동군남부", "경상남도 하동군 옥정면", "unknown"],
+  ["하동군남부", "경상남도 하동군", "unknown"],
+  ["하동군남부", "경기도 양주시 옥정동", "out"],
+  ["경상남도(하동군남부)", "경상남도 하동군 금남면", "in"],
+  ["경상남도(하동군남부)", "세종특별자치시 금남면", "out"],
+  ["경상남도(함양중부, 거창북부)", "경상남도 함양군 안의면", "in"],
+  ["경상남도(함양중부, 거창북부)", "경상남도 함양군 서상면", "out"],
+  ["경상남도(함양중부, 거창북부)", "경상남도 거창군 위천면", "in"],
+  ["거창군북부", "경상남도 거창군 주상면", "in"],
+  ["거창군북부", "경상남도 거창군 가조면", "out"],
+  ["경상남도(거창군북부)", "경상남도 거창군", "unknown"],
+  ["울릉도독도", "경상북도 울릉군 울릉읍", "in"],
+  ["울릉도독도", "경상북도 포항시 남구", "out"],
+  ["전남광주통합시(흑산도홍도)", "전라남도 신안군 흑산면 홍도리", "in"],
+  ["전남광주통합시(흑산도홍도)", "전라남도 신안군 지도읍", "out"],
+];
+for (const [area, address, expected] of decemberZoneCases) {
+  const searched = createWeatherLocationFromPlace({
+    id: "december-warning", coordinate: location("").coordinate, countryCode: "KR",
+    name: "장소 이름", address: address + " 100",
+  });
+  assert.equal(searched.kmaAdministrativeArea, address);
+  for (const [path, input] of [["gps", location(address)], ["search", searched]]) {
+    const label = path + " / " + area + " / " + address;
+    assert.equal(bulletin.matchKmaBulletinArea(area, input), expected, label);
+    const composite = normalize(payload(reading(area)), input, now);
+    const structured = normalize(payload({ wrn: "R", lvl: "W", regKo: area }), input, now);
+    for (const alert of [composite, structured]) {
+      assert.equal(alert.active, expected === "in", label);
+      assert.equal(alert.rawStatus === "feed_unavailable", expected === "unknown", label);
+    }
+  }
+}
+assert.equal(zoneAlert("하동군(하동군남부 제외)", "경상남도 하동군 화개면").active, true);
+assert.equal(zoneAlert("하동군(하동군남부 제외)", "경상남도 하동군 옥종면").active, false);
+assert.equal(zoneAlert("전라남도(거창군북부)", "경상남도 거창군 주상면").active, false);
+
+// Mock the existing Kakao request with its two distinct address fields.
+const originalFetch = globalThis.fetch;
+let kakaoCalls = 0;
+try {
+  globalThis.fetch = async url => {
+    assert.equal(new URL(url).hostname, "kakao.test");
+    kakaoCalls++;
+    return Response.json({ meta: { is_end: true }, documents: [{
+      id: "test-t1", place_name: "인천국제공항 제1여객터미널",
+      road_address_name: "인천광역시 중구 공항로 272",
+      address_name: "인천광역시 중구 운서동 2840",
+      x: "126.451", y: "37.448",
+    }] });
+  };
+  const env = { KAKAO_REST_API_KEY: "test-key", KAKAO_LOCAL_KEYWORD_URL: "https://kakao.test/keyword" };
+  const query = new URL("https://weather.test/places/search?countryCode=KR");
+  query.searchParams.set("q", "인천국제공항 제1여객터미널 테스트");
+  const result = await handleProxyRoute(query, key => env[key], () => undefined);
+  assert.equal(result.status, 200);
+  assert.equal(kakaoCalls, 1);
+  const airport = result.payload.find(place => place.provider === "kakao");
+  assert.ok(airport);
+  assert.equal(airport.address, "인천광역시 중구 공항로 272");
+  assert.equal(airport.kmaAdministrativeArea, "인천광역시 중구 운서동");
+  const incheonPlace = createWeatherLocationFromPlace(airport);
+  assert.equal(incheonPlace.kmaAdministrativeArea, "인천광역시 중구 운서동");
+  // This region text is documented in KMA's 2026-10-18 12:00 bulletin.
+  assert.equal(zoneAlert("인천(강화, 인천영종)", airport.name, incheonPlace.kmaAdministrativeArea).active, true);
+  assert.equal(zoneAlert("인천(강화, 인천영종)", airport.name,
+    createWeatherLocationFromPlace({ ...airport, kmaAdministrativeArea: undefined }).kmaAdministrativeArea,
+  ).rawStatus, "feed_unavailable", "road-only response cannot disambiguate old Jung-gu");
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
 let geocodes = 0;
+let geocoderAddress = { region: "서울특별시", city: "서울", district: "강동구",
+  name: "아무 건물", street: "천호대로", isoCountryCode: "KR" };
 const { requestDeviceWeatherLocation } = load("apps/mobile/src/providers/deviceLocation.ts", {
   "expo-location": {
     hasServicesEnabledAsync: async () => true,
@@ -384,8 +587,7 @@ const { requestDeviceWeatherLocation } = load("apps/mobile/src/providers/deviceL
     Accuracy: { Balanced: 3 },
     reverseGeocodeAsync: async () => {
       geocodes++;
-      return [{ region: "서울특별시", city: "서울", district: "강동구",
-        name: "아무 건물", street: "천호대로", isoCountryCode: "KR" }];
+      return [geocoderAddress];
     },
   },
   "./placeSearchClient": {}, "./weatherLocations": locationProvider, "./kmaAlertZones": zones,
@@ -395,4 +597,19 @@ assert.equal(device.status, "granted");
 assert.equal(geocodes, 1);
 assert.equal(device.location.kmaAdministrativeArea, "서울 강동구");
 assert.equal(normalize(payload(reading("서울(서울동남권)")), device.location, now).active, true);
-console.log(`PASS: KMA bulletin, concurrent hazards, critical heat lifecycle, availability and Home/inbox copy, ${cases.length} named/excluded scopes and existing GPS/search address paths.`);
+for (const [address, area, expectedPath, expected, name] of [
+  [{ region: "인천광역시", city: "인천", district: "영종구", formattedAddress: "대한민국 인천광역시 영종구 운서1동 공항로 272" },
+    "인천(강화, 인천영종)", "인천광역시 영종구 운서1동", true, "new Incheon GPS address"],
+  [{ region: "인천광역시", city: "인천", district: "중구", formattedAddress: "대한민국 인천광역시 중구 운서동 공항로 272" },
+    "인천(강화, 인천영종)", "인천광역시 중구 운서동", true, "old Incheon GPS address"],
+  [{ region: "제주특별자치도", city: "제주시", district: "우도면" },
+    "제주도(제주시동부)", "제주특별자치도 제주시 우도면", true, "Jeju province and city remain distinct"],
+  [{ region: "충청북도", city: "청주시", subregion: "상당구", district: "문의면" },
+    "충청북도(청주서부)", "충청북도 청주시 상당구 문의면", false, "same-city excluded area"],
+]) {
+  geocoderAddress = { ...address, isoCountryCode: "KR" };
+  const located = await requestDeviceWeatherLocation();
+  assert.equal(located.location.kmaAdministrativeArea, expectedPath, name);
+  assert.equal(normalize(payload(reading(area)), located.location, now).active, expected, name);
+}
+console.log(`PASS: KMA bulletin, concurrent hazards, critical heat lifecycle, availability and Home/inbox copy, ${national.length} nationwide table rows and ${cases.length + boundaries.length} targeted scopes, ${memberChecks} subdivision membership comparisons, and ${decemberZoneCases.length * 2} December zone/path cases replayed with both response shapes.`);

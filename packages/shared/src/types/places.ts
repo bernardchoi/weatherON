@@ -7,6 +7,8 @@ export type PlaceSearchResult = {
   id: string;
   name: string;
   address: string;
+  /** Korean administrative prefix from the place provider, without street or parcel details. */
+  kmaAdministrativeArea?: string;
   category: DestinationCare["category"];
   countryCode: "KR" | "JP" | "GLOBAL";
   /** Provider country; countryCode is the legacy weather/routing region. */
