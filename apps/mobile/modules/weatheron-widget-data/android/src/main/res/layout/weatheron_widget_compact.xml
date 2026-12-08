@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native widget surface; colors mirror the Android Ambient palette. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/weatheron_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/weatheron_widget_background"
+  android:gravity="center_vertical"
+  android:orientation="vertical"
+  android:padding="10dp">
+  <TextView
+    android:id="@+id/weatheron_widget_location"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="@color/weatheron_widget_subtle"
+    android:textSize="12sp" android:textStyle="bold" android:text="@string/weatheron_widget_placeholder_location" />
+  <TextView
+    android:id="@+id/weatheron_widget_temperature"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="@color/weatheron_widget_text"
+    android:textSize="25sp" android:textStyle="bold" android:text="@string/weatheron_widget_missing" android:includeFontPadding="false" />
+  <TextView
+    android:id="@+id/weatheron_widget_condition"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:textColor="@color/weatheron_widget_text"
+    android:textSize="12sp" android:textStyle="bold" android:text="@string/weatheron_widget_checking" />
+</LinearLayout>

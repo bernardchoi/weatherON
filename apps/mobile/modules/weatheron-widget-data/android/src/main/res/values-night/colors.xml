@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="weatheron_widget_background">#071E33</color>
-  <color name="weatheron_widget_text">#F5F9FC</color>
-  <color name="weatheron_widget_subtle">#A9BBC9</color>
-  <color name="weatheron_widget_accent">#70C7FF</color>
+  <color name="weatheron_widget_background">#142D46</color>
+  <color name="weatheron_widget_text">#F6F8FF</color>
+  <color name="weatheron_widget_subtle">#B9CDEF</color>
+  <color name="weatheron_widget_accent">#FFB52E</color>
+  <color name="weatheron_widget_border">#324B67</color>
 </resources>
