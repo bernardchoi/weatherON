@@ -346,6 +346,7 @@ const context = {
   appStateHydrated: true, AppState: { currentState: 'active' }, placeSearchOrigin: { coordinate: { latitude: 37.5, longitude: 127 }, locationId: 'origin', countryCode: 'KR' },
   routeRequests: [{ place, schedule }], nowMinuteTick: scheduleNow,
   savedDestinationsRef: { get current() { return destinations; } }, previewDestinationTravelEstimate: verified,
+  scheduledRoutePointKeys: { current: new WeakMap() },
   routeAttemptsRef: attempts, selectedDestinationPlace: place, getRouteArrivalTimeIso: helpers.getRouteArrivalTimeIso, getDestinationTiming: helpers.getDestinationTiming,
   createDestinationTravelEstimate: helpers.createDestinationTravelEstimate,
   destinationLeavingNow: {}, leavingNowRoutes: {},
