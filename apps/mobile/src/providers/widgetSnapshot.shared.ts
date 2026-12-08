@@ -35,6 +35,11 @@ export type WeatheronWidgetLocationSnapshot = {
   condition: WeatherSnapshot["current"]["condition"];
   conditionLabel: string;
   rainProbabilityPct: number;
+  // Optional metadata for older widget readers; numeric fields keep their existing schema.
+  temperatureAvailable?: boolean;
+  feelsLikeAvailable?: boolean;
+  rainProbabilityAvailable?: boolean;
+  conditionAvailable?: boolean;
   humidityPct?: number;
   windMs: number;
   umbrellaNeeded: boolean;
@@ -113,6 +118,7 @@ export function createWeatheronWidgetLocationSnapshot(
   options: WidgetLocationOptions = {},
 ): WeatheronWidgetLocationSnapshot {
   const kind = options.kind ?? "current";
+  const weatherAvailable = weather.source !== "fallback" && !weather.locationUnverified;
   return {
     id: options.id ?? weather.locationId,
     kind,
@@ -125,6 +131,10 @@ export function createWeatheronWidgetLocationSnapshot(
     condition: weather.current.condition,
     conditionLabel: translateText(getConditionLabel(weather.current.condition)),
     rainProbabilityPct: Math.round(weather.current.rainProbabilityPct),
+    temperatureAvailable: weatherAvailable && weather.current.tempAvailable !== false && Number.isFinite(weather.current.tempC),
+    feelsLikeAvailable: weatherAvailable && weather.current.feelsLikeAvailable !== false && Number.isFinite(weather.current.feelsLikeC),
+    rainProbabilityAvailable: weatherAvailable && weather.current.rainProbabilityAvailable !== false && Number.isFinite(weather.current.rainProbabilityPct),
+    conditionAvailable: weatherAvailable && weather.current.atmosphere?.conditionAvailable !== false,
     humidityPct: weather.current.humidityAvailable === false || typeof weather.current.humidityPct !== "number"
       ? undefined
       : Math.round(weather.current.humidityPct),
