@@ -1,4 +1,3 @@
-import { AdaptiveFactGrid } from "../components/AdaptiveFactGrid";
 import { WeatherAttributionFooter, GoogleMapsAttribution } from "../components/ProviderAttribution";
 import { AmbientReveal } from "../components/AmbientReveal";
 import { AmbientDisclosure } from "../components/AmbientDisclosure";
@@ -120,7 +119,9 @@ export function DestinationCareScreen({
     active: false,
   });
   const alertTime = subtractMinutes(departureTime, selectedDestinationAlertCondition.leadTimeMinutes);
-  const alertTimingCopy = departureReady ? `${alertTime} 알림 · ${departureTime} 출발` : "출발 시간을 정하면 계산함";
+  const alertTimingCopy = departureReady
+    ? (ios ? `${alertTime} 알림` : `${alertTime} 알림 · ${departureTime} 출발`)
+    : (ios ? undefined : "출발 시간을 정하면 계산함");
   const destinationRain = destinationWeather.current.rainProbabilityPct;
   const ctaLabel = getCareCtaLabel(permissionReady, destinationCareEnabled);
   const transportLabel = getTransportModeLabel(transportMode);
@@ -157,6 +158,8 @@ export function DestinationCareScreen({
     [{ text: translateText("확인") }],
   );
   const departureDecision = targetTimeReady ? "경로 확인 전" : `${timeBasis === "departure" ? "출발" : "도착"} 시간 변경 필요`;
+  // iOS already shows the route state in the journey and the specific infeasibility warning below it.
+  const showDepartureDecision = !departureReady && (!ios || (!targetTimeReady && selectedDestinationTravelEstimate.arrivalFeasible !== false));
   const liveActivityMeta = departureActivityMatchesCurrentPlan
     ? departureActivityStatus.automaticEndScheduled === false
       ? "종료 연결 재시도 중"
@@ -227,9 +230,11 @@ export function DestinationCareScreen({
     return () => clearTimeout(timer);
   }, [departureActivityMatchesCurrentPlan, departureActivityStatus.departureAt]);
 
+  const summaryStackedText = careInnerWidth < 300 || fontScale > 1.3;
   const renderSummaryChips = (inline: boolean) => ([
     <SummaryChip key="origin"
       inline={inline}
+      stackedText={summaryStackedText}
       icon={screenIcons.pin}
       label="출발지"
       value={placeSearchOrigin?.locationName ?? "선택 필요"}
@@ -241,6 +246,7 @@ export function DestinationCareScreen({
     />,
     <SummaryChip key="time"
       inline={inline}
+      stackedText={summaryStackedText}
       icon={screenIcons.clock}
       label={timeBasis === "departure" ? "출발 시간" : "도착 목표"}
       value={selectedTargetTime}
@@ -252,6 +258,7 @@ export function DestinationCareScreen({
     />,
     <SummaryChip key="mode"
       inline={inline}
+      stackedText={summaryStackedText}
       icon={screenIcons.depart}
       label="이동수단"
       value={transportLabel}
@@ -323,7 +330,7 @@ export function DestinationCareScreen({
           <View style={[styles.decisionHeader, compactControls && styles.decisionHeaderCompact]}>
             <View style={styles.decisionCopy}>
               <Text style={[styles.decisionEyebrow, pageStyles.caption, { color: theme.gold }]}>이동 일정</Text>
-              {!departureReady ? <Text style={[styles.decisionBody, { color: theme.warm }]}>{departureDecision}</Text> : null}
+              {showDepartureDecision ? <Text style={[styles.decisionBody, { color: theme.warm }]}>{departureDecision}</Text> : null}
             </View>
             <FeedbackPressable accessibilityRole="switch" accessibilityLabel={ctaLabel} accessibilityState={{ checked: destinationCareEnabled }} onPress={onToggleDestinationCare} style={[styles.careStatePill, { backgroundColor: destinationCareEnabled ? semanticColor(theme, "successTint") : theme.cardStrong, borderColor: destinationCareEnabled ? theme.clear : theme.border }]}>
               <Text style={[styles.careStateText, pageStyles.caption, { color: destinationCareEnabled ? theme.clear : theme.subtle }]}>
@@ -372,9 +379,14 @@ export function DestinationCareScreen({
           {care.departureAdvice?.nowArrivalDescription ? <Text style={[styles.routeNotice, { color: theme.muted }]}>{care.departureAdvice.nowArrivalDescription}</Text> : null}
           {selectedDestinationTravelEstimate.arrivalFeasible === false ? <Text style={[styles.routeNotice, { color: theme.warm }]}>출발 예상시각 지남 · 시간 변경 필요</Text> : null}
           {ios ? (
-            <AdaptiveFactGrid testID="destination-summary-controls" estimatedWidth={careInnerWidth} minimum={{ base: 20, text: 82 }}>
-              {renderSummaryChips}
-            </AdaptiveFactGrid>
+            <View testID="destination-summary-controls" style={styles.iosSummaryList}>
+              {renderSummaryChips(false).map((row, index) => (
+                <React.Fragment key={row.key}>
+                  {index > 0 ? <View accessible={false} style={[styles.iosSummarySeparator, { backgroundColor: theme.border }]} /> : null}
+                  {row}
+                </React.Fragment>
+              ))}
+            </View>
           ) : (
             <View style={[styles.routeSummaryStrip, { backgroundColor: theme.cardMuted, borderColor: "transparent" }, compactControls && styles.routeSummaryStripCompact]}>
               {renderSummaryChips(androidCompact)}
@@ -402,13 +414,14 @@ export function DestinationCareScreen({
           >
             <View style={styles.conditionCopy}>
               <Text style={[styles.sectionTitle, pageStyles.sectionTitle, { color: theme.text }]}>알림 일정</Text>
-              <Text style={[styles.conditionSummary, { color: theme.text }]}>{alertTimingCopy}</Text>
+              {alertTimingCopy ? <Text style={[styles.conditionSummary, { color: theme.text }]}>{alertTimingCopy}</Text> : null}
             </View>
             <Text style={[styles.settingsChevron, { color: theme.gold }]}>{detailPanelOpen ? "닫기" : "열기"}</Text>
           </FeedbackPressable>
 
           <DropdownMotion visible={detailPanelOpen}>
             <>
+              {ios && !departureReady ? <Text style={[styles.routeNotice, { color: theme.muted }]}>출발 시간을 정하면 계산함</Text> : null}
               <View style={[styles.conditionHeader, androidCompact && styles.androidConditionStacked]}>
                 <View style={[styles.conditionCopy, androidCompact && styles.androidNaturalHeight]}>
                   <Text style={[styles.sectionTitle, { color: theme.muted }]}>알림 기준</Text>
@@ -445,7 +458,7 @@ export function DestinationCareScreen({
               </View>
               <View style={styles.quickActionCopy}>
                 <Text style={[[styles.quickActionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.quickActionTitle]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{directionsLabel}</Text>
-                <Text style={[[styles.quickActionMeta, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{transportMode === "auto" ? "수단 선택" : transportLabel}</Text>
+                {(!ios || transportMode === "auto") ? <Text style={[[styles.quickActionMeta, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={ios || android ? undefined : 1}>{transportMode === "auto" ? "수단 선택" : transportLabel}</Text> : null}
               </View>
               <Text style={[styles.quickActionChevron, { color: theme.clear }]}>›</Text>
             </FeedbackPressable>
@@ -629,6 +642,7 @@ function SummaryChip({
   onPress,
   minHeight,
   inline,
+  stackedText,
 }: {
   icon: number;
   label: string;
@@ -639,8 +653,21 @@ function SummaryChip({
   onPress: () => void;
   minHeight: number;
   inline: boolean;
+  stackedText: boolean;
 }) {
-  const glassSurface = Platform.OS === "ios" ? undefined : iosGlassSurface(theme, "chip", { nativeBackdrop: true });
+  if (Platform.OS === "ios") {
+    return (
+      <FeedbackPressable accessibilityLabel={accessibilityLabel} accessibilityRole="button" onPress={onPress} style={styles.iosSummaryRow}>
+        <Image accessible={false} source={icon} style={[styles.iosSummaryIcon, { tintColor: color }]} resizeMode="contain" />
+        <View style={[styles.iosSummaryText, stackedText && styles.iosSummaryTextStacked]}>
+          <Text style={[styles.iosSummaryLabel, !stackedText && styles.iosSummaryLabelInline, { color: theme.subtle }]}>{label}</Text>
+          <Text style={[styles.iosSummaryValue, !stackedText && styles.iosSummaryValueInline, { color: theme.text }]}>{value}</Text>
+        </View>
+        <Text accessibilityElementsHidden importantForAccessibility="no" style={[styles.iosSummaryChevron, { color: theme.subtle }]}>›</Text>
+      </FeedbackPressable>
+    );
+  }
+  const glassSurface = iosGlassSurface(theme, "chip", { nativeBackdrop: true });
   return (
     <FeedbackPressable
       accessibilityLabel={accessibilityLabel}
@@ -651,17 +678,17 @@ function SummaryChip({
         { minHeight: inline ? 48 : minHeight },
         Platform.OS === "android" && inline && [styles.summaryChipInline, styles.androidNaturalHeight],
         glassSurface ? [styles.summaryChipGlass, glassSurface] : null,
-      ], Platform.OS === "ios" && [ambientVisual.summaryChip, { borderBottomColor: theme.border, flexBasis: "auto" }, inline ? styles.summaryChipInline : styles.summaryChipTile]]}
+      ]]}
     >
       {glassSurface ? <IosGlassBackdrop theme={theme} role="chip" style={styles.summaryChipBackdrop} /> : null}
-      <View style={[[styles.summaryIconFrame, { backgroundColor: `${color}18` }], Platform.OS === "ios" && ambientVisual.summaryIconFrame]}>
-        <Image source={icon} style={[[styles.summaryIcon, { tintColor: color }], Platform.OS === "ios" && ambientVisual.summaryIcon]} resizeMode="contain" />
+      <View style={[styles.summaryIconFrame, { backgroundColor: `${color}18` }]}>
+        <Image source={icon} style={[styles.summaryIcon, { tintColor: color }]} resizeMode="contain" />
       </View>
       <View style={inline ? styles.summaryChipCopy : styles.summaryChipLabels}>
-        <Text numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1} style={[[styles.summaryLabel, pageStyles.compactCaption, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.summaryLabel]}>{label}</Text>
-        <Text numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1} style={[[styles.summaryValue, pageStyles.body, { color: theme.text }], Platform.OS === "ios" && ambientVisual.summaryValue]}>{value}</Text>
+        <Text numberOfLines={Platform.OS === "android" ? undefined : 1} style={[styles.summaryLabel, pageStyles.compactCaption, { color: theme.subtle }]}>{label}</Text>
+        <Text numberOfLines={Platform.OS === "android" ? undefined : 1} style={[styles.summaryValue, pageStyles.body, { color: theme.text }]}>{value}</Text>
       </View>
-      <Text accessibilityElementsHidden importantForAccessibility="no" style={[{ color: theme.subtle }, Platform.OS === "ios" && !inline && styles.summaryChipTileChevron]}>›</Text>
+      <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: theme.subtle }}>›</Text>
     </FeedbackPressable>
   );
 }
@@ -1271,9 +1298,18 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 0,
   },
-  summaryChipTile: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", paddingHorizontal: 4 },
-  summaryChipTileChevron: { position: "absolute", top: 8, right: 6 },
   summaryChipInline: { flexDirection: "row", alignItems: "center", gap: 8 },
+  iosSummaryList: { flexDirection: "column" },
+  iosSummarySeparator: { height: StyleSheet.hairlineWidth, marginLeft: 30 },
+  iosSummaryRow: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  iosSummaryIcon: { width: 22, height: 22 },
+  iosSummaryText: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "baseline", columnGap: 8 },
+  iosSummaryTextStacked: { flexDirection: "column", alignItems: "stretch", rowGap: 2 },
+  iosSummaryLabel: { fontSize: 14, lineHeight: 19 },
+  iosSummaryLabelInline: { flexBasis: 76, minWidth: 0 },
+  iosSummaryValue: { fontSize: 15, lineHeight: 21, fontWeight: "600" },
+  iosSummaryValueInline: { flex: 1, minWidth: 0 },
+  iosSummaryChevron: { fontSize: 17, lineHeight: 21 },
   summaryChipCopy: { flex: 1, minWidth: 0, gap: 3 },
   summaryChipLabels: { gap: 3 },
   summaryChipGlass: {
@@ -1773,41 +1809,6 @@ const ambientVisual = StyleSheet.create({
   "placeImageFrame": {
     "height": 88,
     "borderRadius": 18
-  },
-  "summaryChip": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0,
-    "borderRadius": 0,
-    "shadowOpacity": 0,
-    "paddingHorizontal": 0,
-    "borderBottomWidth": 0.5,
-    "paddingVertical": 8,
-    "flex": 0,
-    "width": "100%",
-    "minHeight": 56,
-    "flexDirection": "row",
-    "alignItems": "center",
-    "flexWrap": "wrap",
-    "gap": 4
-  },
-  "summaryLabel": {
-    "fontSize": 16,
-    "lineHeight": 23,
-    "fontWeight": "500",
-    "flexGrow": 1
-  },
-  "summaryValue": {
-    "fontSize": 16,
-    "lineHeight": 23,
-    "fontWeight": "500"
-  },
-  "summaryIconFrame": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0
-  },
-  "summaryIcon": {
-    "width": 26,
-    "height": 26
   },
   "quickActionRow": {
     "flexDirection": "column",
