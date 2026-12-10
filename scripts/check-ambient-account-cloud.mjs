@@ -36,7 +36,7 @@ const server = http.createServer((request, response) => {
   } catch { response.writeHead(404).end(); }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : puppeteer.executablePath()),
   headless: true, args: ['--no-sandbox'] });
 
 async function capture(stage, route, mode, variant = standard, extra = {}) {
@@ -49,6 +49,7 @@ async function capture(stage, route, mode, variant = standard, extra = {}) {
     await page.goto(`http://127.0.0.1:${server.address().port}/?${params}`, { waitUntil: 'networkidle0' });
     await page.evaluate(() => document.fonts.ready);
     const name = `${stage}-${route}-${mode}-${variant.width}-${variant.scale}-${variant.lang}${extra.account ? '-' + extra.account : ''}${extra.needs ? '-' + extra.needs : ''}${extra.reduce ? '-reduced' : ''}`;
+    assert.deepEqual(errors, [], name + " render: " + errors.join(", "));
     const geometry = await page.evaluate(() => {
       const scroll = [...document.querySelectorAll('div')].find(e => getComputedStyle(e).overflowY === 'auto');
       return { viewport: scroll.clientHeight, content: scroll.scrollHeight, horizontalOverflow: scroll.scrollWidth > scroll.clientWidth + 1,
@@ -80,7 +81,7 @@ async function capture(stage, route, mode, variant = standard, extra = {}) {
     if (variant.scale > 1) await page.screenshot({ path: path.join(output, name + '-bottom.png') });
     if (stage === 'after' && variant === standard && mode === 'light' && !extra.needs && !extra.reduce) {
       if (route === 'M1') {
-        for (const label of [extra.account === 'connected' ? '관리' : extra.account === 'terms' ? '약관 동의' : '계정 연결', '앱 권한 관리', '스마트 알림 설정', '표시 설정', '정책 및 법적 고지']) {
+        for (const label of [extra.account === 'connected' ? '계정 관리' : extra.account === 'terms' ? '약관 동의' : '계정 연결', '앱 권한 관리', '스마트 알림 설정', '표시 설정', '정책 및 법적 고지']) {
           const button = await page.$(`[aria-label="${label}"]`); await button.click();
         }
         assert.deepEqual(await page.evaluate(() => window.actions), [extra.account === 'connected' ? 'A4' : 'gate', 'M4', 'M2', 'M3', 'R1']);

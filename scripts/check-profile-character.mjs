@@ -9,7 +9,12 @@ for(const id of model.profileCharacterIds) assert.equal(model.normalizeProfileCh
 for(const value of [null,undefined,'rain',{},[],{version:2,id:'rain'},{version:1,id:'unknown'},{version:1,id:'__proto__'}]) assert.equal(model.normalizeProfileCharacter(value),'default');
 assert.throws(()=>model.profileCharacterRecord('invalid'));
 const map=new Map([['other-setting','{"keep":true}']]);globalThis.localStorage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
-const web=load('apps/mobile/src/providers/appStorage.web.ts');
+const web=load('apps/mobile/src/providers/appStorage.web.ts', {
+  '../state/appStateTypes': load('apps/mobile/src/state/appStateTypes.ts'),
+  '../state/persistedAppState': {
+    normalizePersistedAppState() { throw Error('Profile reads must not normalize global state'); },
+  },
+});
 assert.equal(await web.readAppValue(model.profileCharacterStorageKey,true),null);
 assert.equal(map.size,1,'initial read must not write defaults');
 await web.writeAppValue(model.profileCharacterStorageKey,model.profileCharacterRecord('wind'),true);

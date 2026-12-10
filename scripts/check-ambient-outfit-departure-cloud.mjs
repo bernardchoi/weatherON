@@ -8,7 +8,7 @@ const variants=[standard,{width:440,height:956,scale:1,lang:'ko'},{width:320,hei
 const server=http.createServer((request,response)=>{const url=new URL(request.url,'http://localhost'),asset=url.pathname.startsWith('/repo/'),file=asset?path.resolve(root,url.pathname.slice(6)):path.resolve(output,url.pathname==='/'?'index.html':url.pathname.slice(1));
 const allowed=asset?file.startsWith(root+'/assets/')||file.startsWith(root+'/apps/mobile/assets/fonts/'):['index.html','bundle.js'].includes(path.relative(output,file));
 if(!allowed){response.writeHead(403).end();return;}try{response.setHeader('Content-Type',({'.js':'text/javascript','.html':'text/html','.png':'image/png','.otf':'font/otf'})[path.extname(file)]||'application/octet-stream');response.end(fs.readFileSync(file));}catch{response.writeHead(404).end();}});
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : puppeteer.executablePath()),headless:true,args:['--no-sandbox']});
 function build(before){const env={...process.env};if(before)env.WEATHERON_CLOUD_BASELINE='1';else delete env.WEATHERON_CLOUD_BASELINE;execFileSync(process.execPath,[root+'/scripts/build-ambient-outfit-departure-cloud.mjs',output],{cwd:root,env,stdio:'pipe'});}
 async function click(page,label){const button=await page.$(`[aria-label="${label}"]`);assert.ok(button,label);await button.click();}
 async function capture(stage,route,mode,variant=standard,extra={}){
@@ -23,13 +23,32 @@ loadedImages:[...document.images].every(e=>e.complete&&e.naturalWidth>0),koreanI
 text:document.body.innerText,images:[...document.images].filter(e=>e.src.includes('/outfits/')).map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height}))};});
 await page.screenshot({path:output+'/'+name+'.png'});assert.deepEqual(errors,[],name+' runtime');assert.equal(g.loadedImages,true,name+' images');
 if(stage==='after'){assert.equal(g.horizontalOverflow,false,name+' horizontal');assert.deepEqual(g.clippedControls,[],name+' control overflow');assert.equal(g.shortControls,0,name+' targets');assert.deepEqual(g.textOutsideControls,[],name+' text outside button');assert.equal(g.koreanInForeignText,false,name+' localization: '+g.text);assert.equal(g.haptics,0,name+' idle haptic');assert.ok(g.images.every(image=>image.width>0&&image.height>0),name+' collapsed outfit image');}
-let lastVisible=true;if(route!=='filters'){lastVisible=await page.evaluate(()=>{const s=[...document.querySelectorAll('div')].find(e=>getComputedStyle(e).overflowY==='auto');s.scrollTop=s.scrollHeight;const b=[...s.querySelectorAll('[role=button]')].at(-1),r=b.getBoundingClientRect();return r.top>=59&&r.bottom<=innerHeight-88+1;});if(stage==='after')assert.equal(lastVisible,true,name+' last action');if(g.content>g.viewport)await page.screenshot({path:output+'/'+name+'-bottom.png'});}
+let lastVisible=true;
+if (route !== 'filters') {
+  lastVisible=await page.evaluate(()=>{
+    const scroll=[...document.querySelectorAll('div')].find(e=>getComputedStyle(e).overflowY==='auto');
+    const last=[...scroll.querySelectorAll('[role=button]')].at(-1);
+    const viewport=scroll.getBoundingClientRect();
+    // At large text sizes a destination card can exceed the entire viewport.
+    last.scrollIntoView({block:'start'});
+    const top=last.getBoundingClientRect().top;
+    last.scrollIntoView({block:'end'});
+    const bottom=last.getBoundingClientRect().bottom;
+    return top>=viewport.top-1 && top<viewport.bottom && bottom<=viewport.bottom+1 && bottom>viewport.top;
+  });
+  if(stage==='after')assert.equal(lastVisible,true,name+' last action');
+  if(g.content>g.viewport)await page.screenshot({path:output+'/'+name+'-bottom.png'});
+}
 if(stage==='after'&&route==='filters'){assert.equal(await page.$$eval('[role=button]',buttons=>buttons.length),3,name+' three independent filters');assert.equal(await page.$$eval('[aria-selected="true"]',markers=>markers.length),extra.active?2:0,name+' independent active selections');}
 if(stage==='after'&&route==='G1'){const count=Number(extra.count??3);const cards=await page.$$('[aria-label$="목적지 상세 보기"]');if(variant.lang==='ko')assert.equal(cards.length,count,name+' all destinations');}
 if(stage==='after'&&variant===standard&&mode==='light'&&!Object.keys(extra).length){
  if(route==='C1'){const label=await page.evaluate(()=>[...document.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).find(s=>s.endsWith(' 상세 보기')&&!s.includes('조언')));await click(page,label);for(const label of ['코디 자세히 보기','우산 추천','코디 스타일 기준 수정'])await click(page,label);const wardrobe=await page.evaluate(()=>[...document.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).find(s=>s.startsWith('내 옷장 ')));await click(page,wardrobe);assert.deepEqual(await page.evaluate(()=>window.actions),['C4','C4','H4','O4','C2']);}
  else if(route==='C4'){await click(page,'코디 저장');await page.waitForFunction(()=>window.haptics===1);assert.deepEqual(await page.evaluate(()=>window.actions),[['save-outfit','C4']]);const saved=await page.$('[aria-label="저장 완료"]');assert.ok(saved);await saved.click();assert.equal(await page.evaluate(()=>window.haptics),1);await click(page,'내 옷장 보기');await click(page,'아이템 추가');await click(page,'뒤로');assert.deepEqual(await page.evaluate(()=>window.actions),[['save-outfit','C4'],'C2','C3','C1']);}
- else if(route==='G1'){let labels=await page.evaluate(()=>[...document.querySelectorAll('[aria-label$="목적지 상세 보기"]')].map(e=>e.getAttribute('aria-label')));await page.evaluate(()=>window.fixture.now+=1000);await click(page,labels[1]);await page.waitForFunction(()=>window.haptics===1);assert.equal(await page.evaluate(()=>document.querySelectorAll('[aria-selected="true"]').length),1);await click(page,labels[1]);assert.equal(await page.evaluate(()=>window.haptics),1);await click(page,'목록 하단 목적지 추가');assert.ok((await page.evaluate(()=>window.actions)).includes('P1'));}
+ else if(route==='G1'){let labels=await page.evaluate(()=>[...document.querySelectorAll('[aria-label$="목적지 상세 보기"]')].map(e=>e.getAttribute('aria-label')));await page.evaluate(()=>window.fixture.now+=1000);await click(page,labels[1]);await page.waitForFunction(()=>window.haptics===1);assert.equal(await page.evaluate(()=>document.querySelectorAll('[aria-selected="true"]').length),1);await click(page,labels[1]);assert.equal(await page.evaluate(()=>window.haptics),1);assert.equal(await page.$('[aria-label="목록 하단 목적지 추가"]'),null);assert.match(g.text,/3\/3/);}
+}
+if(stage==='after' && route==='G1' && mode==='light' && extra.count===2){
+ await click(page,'목록 하단 목적지 추가');
+ assert.ok((await page.evaluate(()=>window.actions)).includes('P1'));
 }
 records.push({stage,route,mode,...variant,...extra,...g,lastVisible});
 }finally{await page.close();}}

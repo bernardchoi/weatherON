@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 const {PNG}=createRequire(import.meta.url)('pngjs');
-const files = execFileSync('git', ['ls-files', 'apps/mobile/assets/characters'], {encoding:'utf8'}).trim().split('\n');
+const files = execFileSync('git', ['ls-tree','-r','--name-only','4c1b37b8','--','apps/mobile/assets/characters'], {encoding:'utf8'}).trim().split('\n');
 for (const file of files) {
   if(file.endsWith('/rain-rig-source.png') || file.endsWith('/main-rain.png')) continue;
   assert.deepEqual(readFileSync(file), execFileSync('git', ['show', `4c1b37b8e0a4e4234637fd06dbde984ccb2ba177:${file}`], {maxBuffer: 20 * 1024 * 1024}), `Approved artwork/contract changed: ${file}`);

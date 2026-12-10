@@ -35,7 +35,7 @@ const target=new Date(Date.now()+3600000).toISOString();
 const bindings={...outing.exports,Platform:{OS:'ios'},getTravelMinutesForTransport:()=>30,getRouteArrivalTimeIso:()=>target,getDestinationTiming:()=>({arrivalAt:target}),buildDestinationWarning:()=>'',getDestinationSchedule:()=>({}),recommendOutfit:()=>({items:{}}),getDestinationWeatherPresentation:()=>({}),getAreaLabel:()=>'',formatTemperature:String,formatTemperatureDelta:String,getRepeatLabel:()=>'',getOutfitVariantLabel:()=>''};
 const cards=new Function(...Object.keys(bindings),ts.transpile(model.getText(listAst))+';return buildDestinationCards;')(...Object.values(bindings));
 const w={...weather,source:'openmeteo',observedAt:new Date().toISOString(),current:{...weather.current,tempC:23},hourly:[{time:target,tempC:23,windMs:2,rainProbabilityPct:51,precipitationMm:0,condition:'cloud'},{time:new Date(Date.parse(target)+3600000).toISOString(),tempC:23,windMs:2,rainProbabilityPct:82,precipitationMm:0,condition:'rain'}]};
-const d={place:base,schedulePreference:{timeBasis:'arrival',targetArrivalTime:'10:00',repeatEnabled:false,repeatDays:[]},alertCondition:{rainThresholdPct:50,windThresholdMs:8}};
+const d={place:base,travelEstimate:{provider:"fallback"},schedulePreference:{timeBasis:'arrival',targetArrivalTime:'10:00',repeatEnabled:false,repeatDays:[]},alertCondition:{rainThresholdPct:50,windThresholdMs:8}};
 for (const [probability, expectedEvidence] of [
   [49, /기온 23°C/],
   [50, /강수확률 50%/],

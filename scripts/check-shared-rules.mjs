@@ -1228,8 +1228,9 @@ assert.equal(demoResults.proxyProviderCachedCurrent.current.current.pm10, 42);
 assert.equal(demoResults.proxyProviderCachedCurrent.current.current.pm25, 18);
 assert.equal(demoResults.httpProvider.officialSpecialAlert.active, true);
 assert.equal(demoResults.httpProvider.officialSpecialAlert.title, "호우경보");
-assert.equal(demoResults.httpProviderGenericCurrentLocation.officialSpecialAlert.active, true);
-assert.equal(demoResults.httpProviderGenericCurrentLocation.officialSpecialAlert.title, "호우경보");
+// Coordinates and a generic display name cannot establish the official alert district.
+assert.equal(demoResults.httpProviderGenericCurrentLocation.officialSpecialAlert.active, false);
+assert.equal(demoResults.httpProviderGenericCurrentLocation.officialSpecialAlert.rawStatus, "feed_unavailable");
 assert.equal(demoResults.multiDestination.notifications.filter((item) => item.type === "destination").length, 2);
 assert.ok(demoResults.departureBasis.notifications.some((item) => item.type === "destination" && item.active && item.scheduledAt === "2026-06-25T23:30:00.000Z"));
 assert.equal(departureSummary.value, "09:45");

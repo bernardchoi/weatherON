@@ -91,8 +91,8 @@ const styleCriteriaIcon=fs.readFileSync('apps/mobile/src/components/StyleCriteri
 assert.match(styleCriteriaIcon,/viewBox="0 0 64 64"/);assert.match(styleCriteriaIcon,/Circle/);assert.match(styleCriteriaIcon,/Rect/);
 const wardrobeScreen=fs.readFileSync('apps/mobile/src/screens/WardrobeScreen.tsx','utf8');
 assert.match(wardrobeScreen,/source=\{ambientUiIcons\.wardrobeEmpty\}[\s\S]*width: 96, height: 96/);
-const accountConnect=fs.readFileSync('apps/mobile/src/screens/AccountConnectScreen.tsx','utf8');
-assert.match(accountConnect,/source=\{ambientUiIcons\.tabMy\}[\s\S]*width: 88, height: 88/);
+const picker=fs.readFileSync('apps/mobile/src/components/ProfileCharacterPicker.tsx','utf8');
+assert.match(picker,/id === "default" \? <Image source=\{ambientUiIcons\.tabMy\} resizeMode="contain" style=\{\{ width: imageSize, height: imageSize/);
 for(const mode of ['light','dark'])for(const preview of ['filled-ui','filled-ui-small'])assert.ok(fs.existsSync(`${root}/previews/${preview}-${mode}.png`));
 for(const mode of ['light','dark'])for(const preview of ['filled-weather-states','filled-weather-states-small'])assert.ok(fs.existsSync(`${root}/previews/${preview}-${mode}.png`));
 console.log('PASS v3: 72 approved weather/tab derivatives + 12 distinct precipitation/unknown derivatives + 23 layered UI derivatives; iOS mappings, untouched Android runtime tabs, category distinction, and accessibility wiring.');

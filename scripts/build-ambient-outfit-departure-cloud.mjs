@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {previewSource} from './ambient-preview-source.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -7,6 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'), req=
 const esbuild=req('esbuild');
 const out=path.resolve(process.argv[2]||'/tmp/weatheron-ambient-account-cloud');
 fs.mkdirSync(out,{recursive:true});
+const sourceRoot=previewSource(root,out);
 const shim=`import React from '${root}/node_modules/react/index.js';
 import * as Web from '${root}/node_modules/react-native-web/dist/index.js';
 export * from '${root}/node_modules/react-native-web/dist/index.js';
@@ -14,6 +15,7 @@ export const Platform={OS:'ios',Version:26,select:o=>o.ios??o.default};
 export const Pressable=React.forwardRef((p,r)=>{const a=p.accessibilityState||{};return <Web.Pressable {...p} ref={r} aria-selected={a.selected} aria-checked={a.checked} aria-disabled={a.disabled}/>});
 export const Linking={openSettings:async()=>window.actions.push('settings')};
 export const UIManager={getViewManagerConfig:()=>null};
+export const useSafeAreaInsets=()=>({top:0,bottom:0,left:0,right:0});
 export const requireNativeComponent=()=>Web.View;
 export const AccessibilityInfo={isReduceMotionEnabled:async()=>window.fixture.motion!==false,addEventListener:()=>({remove(){}})};
 export function useWindowDimensions(){return {...Web.useWindowDimensions(),fontScale:window.fixture.scale};}
@@ -25,17 +27,17 @@ fs.writeFileSync(out+'/expo.tsx',`import {View} from './shim'; export const Blur
 fs.writeFileSync(out+'/entry.tsx',`import React from '${root}/node_modules/react/index.js';
 import {createRoot} from '${root}/node_modules/react-dom/client.js';
 import {View} from './shim';
-import {OutfitScreen} from '${root}/apps/mobile/src/screens/OutfitScreen';
-import {OutfitDetailScreen} from '${root}/apps/mobile/src/screens/OutfitDetailScreen';
-import {DestinationListScreen} from '${root}/apps/mobile/src/screens/DestinationListScreen';
-import {WardrobeFilterControls} from '${root}/apps/mobile/src/components/WardrobeFilterControls';
+import {OutfitScreen} from '${sourceRoot}/apps/mobile/src/screens/OutfitScreen';
+import {OutfitDetailScreen} from '${sourceRoot}/apps/mobile/src/screens/OutfitDetailScreen';
+import {DestinationListScreen} from '${sourceRoot}/apps/mobile/src/screens/DestinationListScreen';
+import {WardrobeFilterControls} from '${sourceRoot}/apps/mobile/src/components/WardrobeFilterControls';
 import {presetWardrobe,gangneungClearSnapshot,defaultPreferenceProfile} from '@weatheron/shared';
-import {buildTodayOutfit} from '${root}/apps/mobile/src/utils/todayOutfit';
-import {AppThemeProvider} from '${root}/apps/mobile/src/theme/AppThemeContext';
-import {appThemes} from '${root}/apps/mobile/src/theme/tokens';
-import {ambientReadingTheme} from '${root}/apps/mobile/src/theme/ambientSurface';
-import {AmbientReadingContext,AmbientReadingSurface} from '${root}/apps/mobile/src/components/AmbientReadingSurface';
-import {LocalizationContext} from '${root}/apps/mobile/src/localization/LocalizationProvider';
+import {buildTodayOutfit} from '${sourceRoot}/apps/mobile/src/utils/todayOutfit';
+import {AppThemeProvider} from '${sourceRoot}/apps/mobile/src/theme/AppThemeContext';
+import {appThemes} from '${sourceRoot}/apps/mobile/src/theme/tokens';
+import {ambientReadingTheme} from '${sourceRoot}/apps/mobile/src/theme/ambientSurface';
+import {AmbientReadingContext,AmbientReadingSurface} from '${sourceRoot}/apps/mobile/src/components/AmbientReadingSurface';
+import {LocalizationContext} from '${sourceRoot}/apps/mobile/src/localization/LocalizationProvider';
 const q=new URLSearchParams(location.search),now=Date.parse('2026-10-11T12:30:00+09:00');
 window.fixture={scale:Number(q.get('scale')||1),motion:true,now};window.actions=[];window.haptics=0;Date.now=()=>window.fixture.now;
 const scenario=q.get('scenario')||'standard',count=Number(q.get('count')||3),foreign=q.get('lang')&&q.get('lang')!=='ko';
@@ -55,7 +57,7 @@ function update(v){props={...props,...v};render()}
 function Filters(){const[c,setC]=React.useState(q.get('active')==='1'?'top':'all'),[s,setS]=React.useState(q.get('active')==='1'?'fall':'all'),[p,setP]=React.useState('all');return <View style={{padding:20}}><WardrobeFilterControls categoryFilter={c} seasonFilter={s} purposeFilter={p} onCategoryChange={setC} onSeasonChange={setS} onPurposeChange={setP}/></View>}
 function render(){const theme=ambientReadingTheme({...appThemes[q.get('mode')||'light'],reducedTransparency:q.get('reduce')==='1'});
 reactRoot.render(<LocalizationContext value={{language:q.get('lang')||'ko',region:'KR',timeZone:'Asia/Seoul',uses24hourClock:true}}><AppThemeProvider theme={theme}><AmbientReadingContext.Provider value={true}><View style={{flex:1,paddingTop:59,paddingBottom:88,backgroundColor:theme.background}}><AmbientReadingSurface theme={theme} routeId={q.get('route')}/>{q.get('route')==='G1'?<DestinationListScreen {...props}/>:q.get('route')==='C4'?<OutfitDetailScreen {...props}/>:q.get('route')==='filters'?<Filters/>:<OutfitScreen {...props}/>}</View></AmbientReadingContext.Provider></AppThemeProvider></LocalizationContext>)}render();`);
-await esbuild.build({entryPoints:[out+'/entry.tsx'],bundle:true,format:'iife',outfile:out+'/bundle.js',jsx:'automatic',nodePaths:[root+'/node_modules'],logLimit:3,define:{'process.env.NODE_ENV':'"development"'},plugins:[{name:'cloud-adapters',setup(b){b.onLoad({filter:/apps\/mobile\/src\/(screens\/(OutfitScreen|OutfitDetailScreen|DestinationListScreen)|components\/(AppButton|OutfitGrid|AmbientReadingSurface|AppScreen|Section))\.tsx$/},a=>process.env.WEATHERON_CLOUD_BASELINE?{contents:execFileSync('git',['show','02f68c1b5d7240b3e2b62728610c893715334edb:'+path.relative(root,a.path)],{cwd:root,encoding:'utf8'}),loader:'tsx'}:undefined);b.onResolve({filter:/^react-native$/},()=>({path:out+'/shim.tsx'}));b.onResolve({filter:/^expo-(haptics|localization|file-system|blur)$/},()=>({path:out+'/expo.tsx'}));b.onLoad({filter:/\.(png|jpg|jpeg|otf|ttf)$/},a=>({contents:`module.exports={uri:${JSON.stringify('/repo/'+path.relative(root,a.path))}}`,loader:'js'}));}}]});
+await esbuild.build({entryPoints:[out+'/entry.tsx'],bundle:true,format:'iife',resolveExtensions:['.web.tsx','.web.ts','.web.js','.tsx','.ts','.jsx','.js','.json'],outfile:out+'/bundle.js',jsx:'automatic',nodePaths:[root+'/node_modules'],logLimit:3,define:{'process.env.NODE_ENV':'"development"'},plugins:[{name:'cloud-adapters',setup(b){b.onResolve({filter:/^@weatheron\/shared$/},()=>({path:sourceRoot+'/packages/shared/src/index.ts'}));b.onResolve({filter:/^(react-native|react-native-safe-area-context)$/},()=>({path:out+'/shim.tsx'}));b.onResolve({filter:/^expo-(haptics|localization|file-system|blur)$/},()=>({path:out+'/expo.tsx'}));b.onLoad({filter:/\.(png|jpg|jpeg|otf|ttf)$/},a=>({contents:`module.exports={uri:${JSON.stringify('/repo/'+path.relative(root,a.path))}}`,loader:'js'}));}}]});
 let fonts='';for(const [weight,name] of [[300,'Light'],[400,'Regular'],[500,'SemiBold'],[600,'SemiBold'],[700,'Bold'],[800,'ExtraBold'],[900,'Black']])fonts+=`@font-face{font-family:Pretendard;font-weight:${weight};src:url('/repo/apps/mobile/assets/fonts/Pretendard-${name}.otf')}`;
 fs.writeFileSync(out+'/index.html',`<!doctype html><meta charset="utf-8"><style>${fonts}html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script src="/bundle.js"></script>`);
 console.log('Built actual C1/C4/G1 and existing filter source with React Native Web; iOS Platform fixture, native Glass tonal fallback, simulated fontScale. No device/runtime claims.');

@@ -19,9 +19,9 @@ export function AmbientDisclosure({ visible, children }: { visible: boolean; chi
     }
     const duration = visible ? ambientMotion.disclosureOpen : ambientMotion.disclosureClose;
     const animation = Animated.parallel([
-      // Layout needs the JS driver, bounded to this small content track.
+      // Both values share one animated style. A native opacity driver would also promote height.
       Animated.timing(height, { toValue: visible ? contentHeight : 0, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
-      Animated.timing(opacity, { toValue: visible ? 1 : 0, duration, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: visible ? 1 : 0, duration, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
     ]);
     animation.start();
     return () => animation.stop();

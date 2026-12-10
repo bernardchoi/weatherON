@@ -37,6 +37,14 @@ const revealed=reveal.render();assert.equal(revealed.props.ref,'native-ref');ass
 const Disclosure=load('apps/mobile/src/components/AmbientDisclosure.tsx').AmbientDisclosure;
 for(const policy of [false,true,null]){reduced=policy;animations=[];const t=runner(Disclosure);let p={visible:false,children:'schedule controls'};let tree=t.render(p);tree.children[0].props.onLayout({nativeEvent:{layout:{height:120}}});tree=t.render(p);assert.equal(tree.props.pointerEvents,'none');assert.equal(tree.props.accessibilityElementsHidden,true);
 p={...p,visible:true};tree=t.render(p);if(policy===false){for(const a of animations)a.finish();assert.equal(animations.at(-2).config.toValue,120);}else assert.equal(tree.props.style.height.value,120);
+if (policy === false) {
+  const tracks = [tree.props.style.height, tree.props.style.opacity];
+  for (const value of tracks) {
+    const animation = animations.findLast(candidate => candidate.value === value);
+    assert.equal(animation.config.useNativeDriver, false,
+      'Height and opacity share one Animated.View and must stay on the layout-compatible JS driver');
+  }
+}
 // Text growth is measured, not clipped to the old 260pt cap or scaled.
 tree.children[0].props.onLayout({nativeEvent:{layout:{height:480}}});tree=t.render(p);if(policy===false){for(const a of animations)a.finish();assert.equal(animations.at(-2).config.toValue,480);}else assert.equal(tree.props.style.height.value,480);assert.equal(tree.props.style.maxHeight,undefined);assert.equal(tree.props.style.transform,undefined);
 t.render({...p,visible:false});const closing=animations.slice(-2);tree=t.render(p);for(const a of closing)a.finish();tree=t.render(p);assert.notEqual(tree,null,'Interrupted close never unmounts reopened content');assert.equal(tree.props.pointerEvents,'auto');t.dispose();}

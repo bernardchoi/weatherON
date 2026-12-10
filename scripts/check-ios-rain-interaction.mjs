@@ -13,6 +13,7 @@ const times=[0,3600000], bars=times.map((at,i)=>({at,precipitationMm:i+1,rainPro
 const cache=new Map();
 function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file);const m={exports:{}};new Function('module','exports','require',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(m,m.exports,id=>{
  if(id==='react')return React;
+ if(id.endsWith('/ambientMotion'))return load(path.resolve(path.dirname(file),id+'.ts'));
  if(id.endsWith('/localization/react-native'))return rn;
  if(id.endsWith('/useReducedMotion'))return {useReducedMotion:()=>false};
  if(id.endsWith('/interactionFeedback'))return {triggerImportantActionHaptic(){}};

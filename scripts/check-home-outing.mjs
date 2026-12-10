@@ -61,7 +61,7 @@ const fn=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='Hom
 const code=ts.transpileModule(fn.getText(ast)+'\nresult=HomeDecisionHero(input);',{compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
 for(const fontScale of [1,1.6,2])for(const mode of ['light','dark'])for(const language of ['ko','en','ja'])for(const reading of [0,-3,24,undefined,NaN])for(const available of [true,false]){
  const catalog=language==='ko'?{}:JSON.parse(fs.readFileSync(`apps/mobile/src/localization/locales/${language}.json`));
- const ctx={result:null,useRef:()=>({current:null}),LocalizationContext:{},translateText:v=>catalog[v]??v,React:{use:()=>({language}),createElement:(type,props,...children)=>({type,props,children})},Platform:{OS:'ios'},styles:new Proxy({},{get:()=>({})}),View:'View',Text:'Text',RawText:'RawText',Image:'Image',FeedbackPressable:'FeedbackPressable',HomeValueTransition:'HomeValueTransition',useWindowDimensions:()=>({fontScale}),useResponsiveLayout:()=>({width:440,screenHorizontalPadding:28,isShort:false}),ambientWeatherIcon:()=>({source:'icon'}),formatTemperature:v=>`${v}°`,getConditionLabel:v=>v,getHeroTemperatureRange:()=>'',input:{current:{condition:'clear',tempC:22,feelsLikeC:reading,rainProbabilityPct:0},feelsLikeAvailable:available,isNight:false,currentLocationName:'public-origin',companionMessage:'온화하게 느껴지는 공기예요',todayMinMax:null,temperatureUnit:'celsius',theme:{name:mode},onOpenForecast(){}}};
+ const ctx={result:null,useRef:()=>({current:null}),LocalizationContext:{},translateText:v=>catalog[v]??v,React:{use:()=>({language}),createElement:(type,props,...children)=>({type,props,children})},Platform:{OS:'ios'},styles:new Proxy({},{get:()=>({})}),View:'View',Text:'Text',RawText:'RawText',Image:'Image',FeedbackPressable:'FeedbackPressable',HomeValueTransition:'HomeValueTransition',useWindowDimensions:()=>({fontScale}),useResponsiveLayout:()=>({width:440,screenHorizontalPadding:28,isShort:false}),ambientWeatherIcon:()=>({source:'icon'}),formatTemperature:v=>`${v}°`,getConditionLabel:v=>v,getHeroTemperatureRange:()=>'',input:{density:{compact:false},mascotSize:0,current:{condition:'clear',tempC:22,feelsLikeC:reading,rainProbabilityPct:0},feelsLikeAvailable:available,isNight:false,currentLocationName:'public-origin',companionMessage:'온화하게 느껴지는 공기예요',todayMinMax:null,temperatureUnit:'celsius',theme:{name:mode},onOpenForecast(){}}};
  vm.runInNewContext(code,ctx);const nodes=[];function visit(n){if(!n||typeof n!=='object')return;nodes.push(n);for(const c of n.children??[])Array.isArray(c)?c.forEach(visit):visit(c)}visit(ctx.result);
  const feels=nodes.find(n=>n.props?.testID==='home-feels-like');assert.ok(feels);assert.equal(feels.children[0],available&&Number.isFinite(reading)?`체감 ${reading}°`:'체감 정보 없음');assert.equal(feels.props.numberOfLines,undefined);assert.equal(feels.props.adjustsFontSizeToFit,undefined);
  const button=nodes.find(n=>n.type==='FeedbackPressable');assert.doesNotMatch(button.props.accessibilityLabel,/NaN|undefined/);
@@ -126,6 +126,7 @@ console.log('PASS: actual WeatherKit missing-field normalization and navigation 
       if (id.endsWith('/FeedbackPressable')) return { FeedbackPressable: 'FeedbackPressable' };
       if (id.endsWith('/OutfitMotion')) return {OutfitMotionImage:'Image',useOutfitNavigation:()=> (_id,_route,navigate)=>navigate()};
       if (id.endsWith('/AmbientReveal')) return { AmbientReveal: 'Reveal' };
+      if (id.endsWith('/ProviderAttribution')) return { AppleWeatherFooter: 'AppleWeatherFooter' };
       if (id.endsWith('/AppScreen')) return { AppScreen: 'AppScreen' };
       if (id.endsWith('/useForecastNow')) return { useForecastNow: () => now };
       if (id.endsWith('/assets')) return { uiIconAssets: { drop: 'drop', myAlerts: 'alerts' } };
@@ -377,7 +378,7 @@ for(const os of ['ios','android'])for(const version of [25,27])for(const availab
  if(rendered.type==='View'){assert.match(rendered.props.style[1].backgroundColor,/^#[A-F0-9]{6}$/);assert.equal(rendered.props.style[1].backgroundColor,mode==='light'?'#EEF7F9':'#173642');}
 }
 assert.doesNotMatch(home,/시간별 강수 ·/);
-assert.ok(home.includes('layout.width < 390 || fontScale > 1.3'));
+assert.ok(home.includes('layout.width < (density.compact ? 370 : 390) || fontScale > 1.3'));
 assert.ok(home.includes('testID="home-weather-details"'));
 assert.ok(home.includes('marginTop: 20, marginBottom: 8'));
 const nativeHomeGlass=fs.readFileSync('apps/mobile/ios/WeatherON/LiquidGlassNavigationView.swift','utf8').split('final class HomePlanGlassSurfaceView')[1];

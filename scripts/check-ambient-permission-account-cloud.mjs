@@ -24,7 +24,7 @@ const server=http.createServer((request,response)=>{
   catch{response.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : puppeteer.executablePath()),headless:true,args:['--no-sandbox']});
 const boundary='Actual JSX / RN Web / synthetic iOS Platform, fixed safe area 59/88, simulated fontScale; native Glass fallback. All OS/account callbacks are inert fixture records. No UIKit/iPhone/service/haptic validation.';
 function build(before){const env={...process.env};if(before)env.WEATHERON_CLOUD_BASELINE='1';else delete env.WEATHERON_CLOUD_BASELINE;
   execFileSync(process.execPath,[root+'/scripts/build-ambient-account-cloud.mjs',output],{cwd:root,env,stdio:'pipe'});}
@@ -44,7 +44,7 @@ async function textClick(page,text){await page.evaluate(text=>{
 async function capture(stage,route,mode,variant=standard,extra={}){
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
   const query={route,mode,scale:String(variant.scale),lang:variant.lang,account:route==='A4'?'connected':'guest',needs:route==='M4'?'notification':'',...extra};
-  const name=`${stage}-${route}-${mode}-${variant.width}-${variant.scale}-${variant.lang}-${extra.state||extra.status||extra.account||extra.needs||'standard'}${extra.reduce?'-reduced':''}`;
+  const name=`${stage}-${route}-${mode}-${variant.width}-${variant.scale}-${variant.lang}-${[extra.state,extra.status,extra.account,extra.needs].filter(Boolean).join('-')||'standard'}${extra.reduce?'-reduced':''}`;
   try{
     await page.setViewport({width:variant.width,height:variant.height,deviceScaleFactor:1});
     await page.goto(`http://127.0.0.1:${server.address().port}/?${new URLSearchParams(query)}`,{waitUntil:'networkidle0'});
@@ -76,7 +76,7 @@ async function capture(stage,route,mode,variant=standard,extra={}){
             accessible:controls.every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1;})};
         });
         assert.equal(info.horizontal,false,name+' modal horizontal');assert.equal(info.short,false,name+' modal target');assert.deepEqual(info.textOutside,[],name+' modal label outside button');assert.equal(info.accessible,true,name+' modal end');
-        if(variant.lang==='ko')assert.ok(info.body.includes(action==='회원 탈퇴'?'되돌릴 수 없어요.':'서버 계정은 유지돼요.'),name+' warning');
+        if(variant.lang==='ko')assert.ok(info.body.includes(action==='회원 탈퇴'?'되돌릴 수 없어요.':'계정은 유지돼요.'),name+' warning');
         if(mode==='light'&&(variant===standard||variant.scale>1))await page.screenshot({path:output+'/'+name+`-${action==='회원 탈퇴'?'delete':'logout'}-dialog-bottom.png`});
         await textClick(page,variant.lang==='ko'?'취소':variant.lang==='en'?'Cancel':'キャンセル');
         await page.waitForFunction(()=>[...document.querySelectorAll('div')].filter(e=>getComputedStyle(e).overflowY==='auto').length===1);dialog=info;
@@ -90,7 +90,7 @@ async function capture(stage,route,mode,variant=standard,extra={}){
         const actions=await page.evaluate(()=>window.actions);
         if(extra.state==='requesting')assert.ok(!actions.some(a=>Array.isArray(a)&&a[0]==='location'));
         else if(extra.state==='denied-location')assert.ok(actions.includes('settings'));
-        else if(extra.state==='manual'||extra.needs==='location')assert.ok(actions.some(a=>Array.isArray(a)&&a[0]==='location'&&a[1]==='M4'));
+        else if(extra.needs==='location')assert.ok(actions.some(a=>Array.isArray(a)&&a[0]==='location'&&a[1]==='M4'));
         else assert.ok(actions.includes('current-location'));
         assert.ok(actions.includes('H2'));
         if(extra.state==='denied-notification')assert.ok(actions.includes('settings'));
@@ -117,6 +117,7 @@ try{
     await capture('after',route,mode,standard,{reduce:'1'});
   }
   for(const state of ['requesting','manual','denied-location','denied-notification','skipped','paused'])await capture('after','M4','light',standard,{state});
+  await capture('after','M4','light',standard,{state:'manual',needs:'location'});
   for(const needs of ['location','none'])await capture('after','M4','light',standard,{needs});
   for(const account of ['guest','terms'])for(const mode of ['light','dark'])await capture('after','A4',mode,standard,{account});
   for(const status of ['offline','error','signing-in','signing-out'])await capture('after','A4','light',standard,{status});

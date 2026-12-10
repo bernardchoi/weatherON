@@ -42,6 +42,7 @@ export function MyScreen({
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
   const { language } = React.use(LocalizationContext);
+  const compactSpacing = ambient && layout.height <= 850 && fontScale <= 1;
   const accountSize = layout.height >= 900 ? 144 : 136;
   const stackedProfile = fontScale > 1.2 || layout.width < 400;
   const profileTitleFontSize = fontScale > 1.5 ? 21 : 24;
@@ -83,6 +84,7 @@ export function MyScreen({
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
             ...(ambient ? { paddingBottom: 20 } : {}),
+            ...(compactSpacing ? { gap: 4, paddingBottom: 6 } : {}),
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -105,7 +107,7 @@ export function MyScreen({
           </Text>
         </AmbientReveal>
 
-        {ambient ? <AmbientReveal order={1} testID="my-profile" style={ambientVisual.account}>
+        {ambient ? <AmbientReveal order={1} testID="my-profile" style={[ambientVisual.account, compactSpacing && { paddingVertical: 4 }]}>
           <ProfileCharacterButton id={character.id} size={accountSize} onPress={() => setCharacterPickerOpen(true)} />
           <Text style={{ fontSize: profileTitleFontSize, lineHeight: profileTitleLineHeight, fontWeight: "700", color: theme.text, textAlign: "center" }}>{profileTitle}</Text>
           <Text style={[pageStyles.caption, { color: theme.muted, textAlign: "center" }]}>{profileBody}</Text>
