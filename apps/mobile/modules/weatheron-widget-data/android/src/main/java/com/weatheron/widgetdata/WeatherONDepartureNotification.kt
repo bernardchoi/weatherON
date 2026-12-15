@@ -128,7 +128,7 @@ internal object WeatherONDepartureNotification {
     val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(payload.deepLink)).setPackage(context.packageName)
     val stopIntent = Intent(context, WeatherONDepartureReceiver::class.java).setAction(ACTION_STOP)
     val builder = Notification.Builder(context, CHANNEL_ID)
-      .setSmallIcon(context.applicationInfo.icon)
+      .setSmallIcon(R.drawable.weatheron_status_icon)
       .setContentTitle(context.getString(R.string.weatheron_departure_title, payload.destinationName))
       .setContentText(payload.localizedGuidance(context))
       .setSubText(context.getString(R.string.weatheron_departure_subtext, payload.departureTimeLabel))

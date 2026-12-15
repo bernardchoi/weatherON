@@ -33,6 +33,12 @@
             "backgroundColor": "#071E33",
             "image": "../../assets/icon/icon-dark-512.png"
           },
+          "android": {
+            "image": "../../assets/brand/ambient-b-platform-20261008/ios/composites/WeatherON-Ambient-B-iOS-light-foreground.png",
+            "dark": {
+              "image": "../../assets/brand/ambient-b-platform-20261008/ios/composites/WeatherON-Ambient-B-iOS-dark-foreground.png"
+            }
+          },
           "ios": {
             "backgroundColor": "#E9F6F8",
             "image": "../../assets/splash/ios-brand-02/cloud-first-light.png",
@@ -53,7 +59,7 @@
           "microphonePermission": false
         }
       ],
-      "./plugins/withWeatheronAndroidDarkIcon",
+      "./plugins/withWeatheronAndroidAmbientIcon",
       "./plugins/withWeatheronAndroidReleaseConfig"
     ],
     "assetBundlePatterns": [
@@ -96,19 +102,13 @@
     "android": {
       "package": "com.weatheron.mobile",
       "versionCode": 19,
-      "icon": "../../assets/icon/icon-light-v2-1024.png",
+      "icon": "../../assets/brand/ambient-b-platform-20261008/android/store/WeatherON-Ambient-B-Play-512.png",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "CAMERA",
         "POST_NOTIFICATIONS"
-      ],
-      "adaptiveIcon": {
-        "foregroundImage": "../../assets/icon/android/icon-adaptive-foreground-light-1024.png",
-        "backgroundImage": "../../assets/icon/android/icon-adaptive-background-light-1024.png",
-        "monochromeImage": "../../assets/icon/icon-mono-1024.png",
-        "backgroundColor": "#F8FBFF"
-      }
+      ]
     },
     "web": {
       "favicon": "../../assets/icon/icon-primary-32.png"

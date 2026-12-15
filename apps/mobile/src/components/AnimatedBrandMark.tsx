@@ -1,8 +1,13 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, Image, StyleSheet } from "../localization/react-native";
+import { Animated, Easing, Image, Platform, StyleSheet } from "../localization/react-native";
 import { brandAssets } from "../assets";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useAppTheme } from "../theme/AppThemeContext";
+
+const androidBrandMark = {
+  light: require("../../../../assets/brand/ambient-b-platform-20261008/ios/composites/WeatherON-Ambient-B-iOS-light-foreground.png"),
+  dark: require("../../../../assets/brand/ambient-b-platform-20261008/ios/composites/WeatherON-Ambient-B-iOS-dark-foreground.png"),
+};
 
 export function AnimatedBrandMark({ size, animate = true, onLoadEnd }: {
   size: number;
@@ -33,7 +38,7 @@ export function AnimatedBrandMark({ size, animate = true, onLoadEnd }: {
         { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.025] }) },
       ],
     }}>
-      <Image source={theme.name === "light" ? brandAssets.iconLight : brandAssets.iconDark} style={styles.image} resizeMode="contain" onLoadEnd={onLoadEnd} />
+      <Image source={Platform.OS === "android" ? androidBrandMark[theme.name] : theme.name === "light" ? brandAssets.iconLight : brandAssets.iconDark} style={styles.image} resizeMode="contain" onLoadEnd={onLoadEnd} />
     </Animated.View>
   );
 }

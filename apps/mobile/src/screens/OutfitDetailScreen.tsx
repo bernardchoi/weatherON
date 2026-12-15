@@ -254,7 +254,7 @@ export function OutfitDetailScreen({
                   {(state.outfitContext || reason.kind !== "wind") ? <Text style={[pageStyles.body, { color: theme.muted, paddingLeft: 38 }]}>{reason.detail}</Text> : null}
                 </> : <>
                 <View style={styles.reasonLabelRow}>
-                  <Image source={ambient ? ambientUiIcons[reason.kind] : reason.icon} style={[styles.reasonIcon, ambient && { width: 26, height: 26 }, { tintColor: reason.color }]} resizeMode="contain" />
+                  <Image source={android ? ambientUiIcons[reason.kind] : reason.icon} style={[styles.reasonIcon, { tintColor: reason.color }]} resizeMode="contain" />
                   <Text numberOfLines={android ? undefined : 1} style={[styles.reasonLabel, pageStyles.compactCaption, { color: theme.subtle }]}>{reason.label}</Text>
                 </View>
                 <Text style={[styles.reasonValue, { color: theme.text }, ambient && { fontSize: 23, lineHeight: 30, fontWeight: "600" }]} numberOfLines={android ? undefined : 1}>{reason.value}</Text>

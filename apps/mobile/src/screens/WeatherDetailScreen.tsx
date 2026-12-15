@@ -43,7 +43,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
     timeZone: resolveWeatherTimeZone(weather.countryCode, placeSearchOrigin?.timezone),
   };
   const currentIsNight = isNightAtWeatherTime(new Date(currentTimeMs).toISOString(), daylightContext);
-  const nativeWeatherIcon = Platform.OS === "ios"
+  const nativeWeatherIcon = Platform.OS === "ios" || Platform.OS === "android"
     ? ambientWeatherIcon(current.condition, currentIsNight, theme, "hero") : undefined;
   const legacyDaily = androidWeatherUnavailable ? [] : getDailyForecast(weather.daily, weather.hourly);
   const daily = androidWeatherUnavailable ? []
@@ -116,7 +116,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.weatherIconBox]}>
               <Image
                 source={nativeWeatherIcon?.source ?? getConditionIcon(current.condition, currentIsNight)}
-                style={[styles.weatherIcon, { tintColor: nativeWeatherIcon?.tintColor ?? getConditionColor(current.condition, theme, currentIsNight) }]}
+                style={[styles.weatherIcon, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? getConditionColor(current.condition, theme, currentIsNight) }]}
                 resizeMode="contain"
               />
             </View>
@@ -342,7 +342,7 @@ function androidHourlyRainAvailable(item: HourlyWeather) {
 
 function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: HourlyWeather; current: boolean; isNight: boolean; temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme }) {
   const color = getConditionColor(item.condition, theme, isNight);
-  const icon = Platform.OS === "ios" ? ambientWeatherIcon(item.condition, isNight, theme) : undefined;
+  const icon = Platform.OS === "ios" || Platform.OS === "android" ? ambientWeatherIcon(item.condition, isNight, theme) : undefined;
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
   const naturalWidth = layout.isShort ? 64 : layout.isRegular ? 74 : 70;
@@ -360,7 +360,7 @@ function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: 
     >
       {Platform.OS === "ios" && current ? <View accessible={false} style={{ position: "absolute", bottom: 3, alignSelf: "center", width: 16, height: 2, borderRadius: 1, backgroundColor: theme.muted }} /> : null}
       <Text style={[[styles.hourlyTime, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
-      <Image source={icon?.source ?? getConditionIcon(item.condition, isNight)} style={[styles.hourlyIcon, { tintColor: icon?.tintColor ?? color }]} resizeMode="contain" />
+      <Image source={icon?.source ?? getConditionIcon(item.condition, isNight)} style={[styles.hourlyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
       <Text style={[styles.hourlyTemp, { color: theme.text }]}>{(Platform.OS === "ios" || Platform.OS === "android") && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit)}</Text>
       <Text style={[[styles.hourlyRain, { color }], Platform.OS === "ios" && ambientVisual.hourlyRain]}>{(Platform.OS === "ios" && (item.available?.rainProbability === false || !Number.isFinite(item.rainProbabilityPct))) || (Platform.OS === "android" && !androidHourlyRainAvailable(item)) ? "—" : `${item.rainProbabilityPct}%`}</Text>
     </View>
@@ -369,11 +369,11 @@ function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: 
 
 function DailyRow({ item, temperatureUnit, theme }: { item: DailyWeather; temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme }) {
   const color = getConditionColor(item.condition, theme);
-  const icon = Platform.OS === "ios" ? ambientWeatherIcon(item.condition, false, theme) : undefined;
+  const icon = Platform.OS === "ios" || Platform.OS === "android" ? ambientWeatherIcon(item.condition, false, theme) : undefined;
   return (
     <View style={[styles.dailyRow, { borderColor: theme.border }]}>
       <View style={styles.dailyDay}>
-        <Image source={icon?.source ?? getConditionIcon(item.condition)} style={[styles.dailyIcon, { tintColor: icon?.tintColor ?? color }]} resizeMode="contain" />
+        <Image source={icon?.source ?? getConditionIcon(item.condition)} style={[styles.dailyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
         <Text style={[styles.dailyDate, { color: theme.text }]}>{formatDateLabel(item.date)}</Text>
       </View>
       <Text style={[[styles.dailyCondition, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.dailyCondition]}>{getConditionLabel(item.condition)}</Text>
@@ -738,7 +738,7 @@ const styles = StyleSheet.create({
   },
 });
 
-const screenIcons = Platform.OS === "ios" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 // Approved Ambient reading hierarchy; Android retains its original styles.
 const ambientVisual = StyleSheet.create({

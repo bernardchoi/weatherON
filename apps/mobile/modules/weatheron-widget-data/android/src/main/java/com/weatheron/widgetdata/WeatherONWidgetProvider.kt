@@ -61,11 +61,18 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
       fun layout(wide: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, if (wide) R.layout.weatheron_widget else R.layout.weatheron_widget_compact)
         val missing = context.getString(R.string.weatheron_widget_missing)
+        val displayedTemperature = temperature(snapshot.temperatureC, snapshot.temperatureUnit) ?: missing
+        val condition = conditionLabel(context, snapshot.condition)
+        val compactLargeText = !wide && fontScale >= 1.5f
         views.setTextViewText(R.id.weatheron_widget_location, snapshot.locationName)
-        // Retain temperature and condition at large text sizes in the shortest widget.
-        views.setViewVisibility(R.id.weatheron_widget_location, if (!wide && fontScale >= 1.5f) View.GONE else View.VISIBLE)
-        views.setTextViewText(R.id.weatheron_widget_temperature, temperature(snapshot.temperatureC, snapshot.temperatureUnit) ?: missing)
-        views.setTextViewText(R.id.weatheron_widget_condition, conditionLabel(context, snapshot.condition))
+        views.setTextViewText(R.id.weatheron_widget_temperature, displayedTemperature)
+        views.setTextViewText(R.id.weatheron_widget_condition, condition)
+        // Keep the displayed place identifiable even if only two lines fit.
+        views.setViewVisibility(R.id.weatheron_widget_condition, if (compactLargeText) View.GONE else View.VISIBLE)
+        views.setContentDescription(
+          R.id.weatheron_widget_temperature,
+          if (compactLargeText) context.getString(R.string.weatheron_widget_compact_summary, displayedTemperature, condition) else null
+        )
         if (wide) {
           views.setTextViewText(R.id.weatheron_widget_updated, snapshot.updatedLabel)
           val rain = snapshot.rainProbabilityPct?.let {
@@ -129,7 +136,7 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
           rainProbabilityPct = rain,
           preparation = if (conditionAvailable) preparation(context, location, temperature != null && rain != null)
             else context.getString(R.string.weatheron_widget_open_prep),
-          updatedLabel = formatUpdatedAt(context, store.optString("updatedAt")),
+          updatedLabel = formatUpdatedAt(context, location.optString("observedAt")),
           deepLink = location.optString("deepLink", "weatheron://home"),
           temperatureUnit = temperatureUnit,
         )

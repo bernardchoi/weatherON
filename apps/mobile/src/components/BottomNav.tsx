@@ -400,7 +400,7 @@ function TabIcon({
 }) {
   const theme = useAppTheme();
   const key = route === "H1" ? "tab-home" : route === "C1" ? "tab-outfit" : route === "G1" ? "tab-depart" : route === "M1" ? "tab-my" : undefined;
-  const filledSource = Platform.OS === "ios" && key ? filledV3Tabs[active ? "selected" : "compact"][theme.name][key] : undefined;
+  const filledSource = (Platform.OS === "ios" || Platform.OS === "android") && key ? filledV3Tabs[active ? "selected" : "compact"][theme.name][key] : undefined;
   const source = filledSource ?? getTabIconSource(route, active);
   return (
     <Image

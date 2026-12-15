@@ -13,7 +13,7 @@ import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { cardShadow, radius, spacing } from "../theme/tokens";
 
-const screenIcons = Platform.OS === "ios" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 const scenarios: { value: SmartCareScenario; title: string; body: string; icon: number }[] = [
   { value: "commute", title: "출근·등교", body: "아침에 나설 시간과 비 소식부터 챙겨드림", icon: screenIcons.depart },

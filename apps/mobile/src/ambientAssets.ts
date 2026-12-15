@@ -43,7 +43,7 @@ export const ambientSelectedTabs = {
   tabMy: require("../../../assets/ambient-surface-runtime-v1/tabs-selected/tab-my.png"),
 };
 
-// iOS reading screens keep these aliases so existing labels, roles, and interaction code stay intact.
+// Native reading screens keep these aliases so existing labels, roles, and interaction code stay intact.
 export const ambientScreenIconOverrides = {
   uv: ambientUiIcons.uv,
   clearNight: ambientUiIcons.night,

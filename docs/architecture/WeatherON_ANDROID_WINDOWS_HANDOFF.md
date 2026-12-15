@@ -10,7 +10,7 @@ Git에 유지하는 Android 기준 파일:
 - `apps/mobile/app.json`
 - `apps/mobile/app.config.js`
 - `apps/mobile/eas.json`
-- `apps/mobile/plugins/withWeatheronAndroidDarkIcon.js`
+- `apps/mobile/plugins/withWeatheronAndroidAmbientIcon.js`
 - `apps/mobile/plugins/withWeatheronAndroidReleaseConfig.js`
 - `apps/mobile/src/**/*.android.*`
 - `apps/mobile/src/theme/androidMaterial.ts`

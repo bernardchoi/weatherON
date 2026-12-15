@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-06-27",
+  "generatedAt": "2026-12-15",
   "assets": [
     {
       "id": "android-app-icon-512",
@@ -17,6 +17,6 @@
     }
   ],
   "sourceAssets": [
-    "assets/icon/icon-primary-512.png"
+    "assets/brand/ambient-b-platform-20261008/android/store/WeatherON-Ambient-B-Play-512.png"
   ]
 }

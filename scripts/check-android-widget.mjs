@@ -36,7 +36,11 @@ assert.match(wide, /weatheron_widget_detail/u);
 assert.match(wide, /weatheron_widget_preparation/u);
 assert.match(provider, /RemoteViews\(mapOf\([\s\S]+layout\(false\)[\s\S]+layout\(true\)/u);
 assert.match(provider, /onAppWidgetOptionsChanged/u);
-assert.match(provider, /fontScale >= 1\.5f/u);
+assert.match(provider, /val compactLargeText = !wide && fontScale >= 1\.5f/u);
+assert.match(provider, /setViewVisibility\(R\.id\.weatheron_widget_condition, if \(compactLargeText\) View\.GONE/u);
+assert.doesNotMatch(provider, /setViewVisibility\(R\.id\.weatheron_widget_location/u);
+assert.match(provider, /weatheron_widget_compact_summary, displayedTemperature, condition/u);
+assert.match(provider, /formatUpdatedAt\(context, location\.optString\("observedAt"\)\)/u);
 assert.match(provider, /temperatureC = null[\s\S]+rainProbabilityPct = null/u);
 assert.match(provider, /weatheron_widget_root, pendingIntent/u);
 

@@ -1,11 +1,12 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outputDir = join(root, "assets/store");
-const sourceIconPath = join(root, "assets/icon/icon-primary-512.png");
+const sourceIcon = "assets/brand/ambient-b-platform-20261008/android/store/WeatherON-Ambient-B-Play-512.png";
+const sourceIconPath = join(root, sourceIcon);
 const appIconPath = join(outputDir, "android-app-icon-512.png");
 const featureGraphicPath = join(outputDir, "android-feature-graphic-v1.png");
 const manifestPath = join(outputDir, "android-store-assets.json");
@@ -24,10 +25,7 @@ const colors = {
 await mkdir(outputDir, { recursive: true });
 
 const appIcon = await loadImage(sourceIconPath);
-const appIconCanvas = createCanvas(512, 512);
-const appIconContext = appIconCanvas.getContext("2d");
-appIconContext.drawImage(appIcon, 0, 0, 512, 512);
-await writeFile(appIconPath, appIconCanvas.toBuffer("image/png"));
+await copyFile(sourceIconPath, appIconPath);
 
 const canvas = createCanvas(1024, 500);
 const ctx = canvas.getContext("2d");
@@ -41,7 +39,7 @@ await writeFile(
   manifestPath,
   JSON.stringify(
     {
-      generatedAt: "2026-06-27",
+      generatedAt: "2026-12-15",
       assets: [
         {
           id: "android-app-icon-512",
@@ -58,7 +56,7 @@ await writeFile(
           usage: "Google Play feature graphic candidate",
         },
       ],
-      sourceAssets: ["assets/icon/icon-primary-512.png"],
+      sourceAssets: [sourceIcon],
     },
     null,
     2,

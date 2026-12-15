@@ -12,4 +12,5 @@
   <string name="weatheron_condition_sleet">진눈깨비</string>
   <string name="weatheron_condition_hail">우박</string>
   <string name="weatheron_condition_mixed">혼합 강수</string>
+  <string name="weatheron_widget_compact_summary">%1$s, %2$s</string>
 </resources>

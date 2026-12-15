@@ -50,7 +50,7 @@ export function TomorrowBriefScreen({
   const outfitItems = Object.entries(outfit.items).filter((entry): entry is [string, NonNullable<typeof entry[1]>] => Boolean(entry[1]));
   const outfitPreview = outfitItems.find(([, item]) => Boolean(item.imageUrl))?.[1];
   const weatherTone = getConditionColor(tomorrow.weather.current.condition, theme);
-  const nativeWeatherIcon = Platform.OS === "ios"
+  const nativeWeatherIcon = Platform.OS === "ios" || Platform.OS === "android"
     ? ambientWeatherIcon(tomorrow.weather.current.condition, false, theme, "hero") : undefined;
   const rainTone = getRainTone(tomorrow.summary.rainProbabilityPct, theme);
   const weatherHeadline = getTomorrowWeatherHeadline(tomorrow.summary.rainProbabilityPct, tomorrow.weather.current.condition);
@@ -112,7 +112,7 @@ export function TomorrowBriefScreen({
           >
             <Image
               source={nativeWeatherIcon?.source ?? getConditionIcon(tomorrow.weather.current.condition)}
-              style={[styles.weatherIcon, layout.isShort ? styles.weatherIconShort : null, { tintColor: nativeWeatherIcon?.tintColor ?? weatherTone }]}
+              style={[styles.weatherIcon, layout.isShort ? styles.weatherIconShort : null, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? weatherTone }]}
               resizeMode="contain"
             />
           </View>
@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
   },
 });
 
-const screenIcons = Platform.OS === "ios" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 // Approved Ambient reading hierarchy; Android retains its original styles.
 const ambientVisual = StyleSheet.create({

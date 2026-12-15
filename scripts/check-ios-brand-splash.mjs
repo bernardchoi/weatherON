@@ -71,13 +71,20 @@ const baseline=execFileSync("git",["show","1a258866:apps/mobile/src/components/L
 assert.equal(legacy.slice(legacy.indexOf("function LegacyLaunchSplash(")).replace("function LegacyLaunchSplash(","export function LaunchSplash("),baseline.slice(baseline.indexOf("export function LaunchSplash(")));
 const app=JSON.parse(fs.readFileSync("apps/mobile/app.json","utf8"));
 const old=JSON.parse(execFileSync("git",["show","1a258866:apps/mobile/app.json"],{encoding:"utf8"}));
-assert.deepEqual(app.expo.android,old.expo.android);assert.deepEqual(app.expo.androidStatusBar,old.expo.androidStatusBar);
+// Compare the original iOS-only change against its historical boundary.
+const iosBrandRevision=JSON.parse(execFileSync("git",["show","1a6f3958:apps/mobile/app.json"],{encoding:"utf8"}));
+assert.deepEqual(iosBrandRevision.expo.android,old.expo.android);
+const nonBrandingAndroid=({icon,adaptiveIcon,...rest})=>rest;
+assert.deepEqual(nonBrandingAndroid(app.expo.android),nonBrandingAndroid(old.expo.android));
+assert.deepEqual(app.expo.androidStatusBar,old.expo.androidStatusBar);
 const getProps=c=>c.expo.plugins.find(x=>Array.isArray(x)&&x[0]==="expo-splash-screen")[1];
 const android=require(path.join(path.dirname(require.resolve("expo-splash-screen/package.json")),"plugin/build/getAndroidSplashConfig.js")).getAndroidSplashConfig;
-assert.deepEqual(android(getProps(app)),android(getProps(old)),"effective Android splash config");
+assert.deepEqual(android(getProps(iosBrandRevision)),android(getProps(old)),"the original iOS splash change preserved effective Android config");
+const splashSizing=({image,mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi,dark,...rest})=>({...rest,darkBackground:dark.backgroundColor});
+assert.deepEqual(splashSizing(android(getProps(app))),splashSizing(android(getProps(old))),"Android-only brand art preserves splash sizing and backgrounds");
 const parts=JSON.parse(fs.readFileSync("assets/splash/ios-brand-02/parts.json","utf8"));
 for(const [name,file]of [["cloud","20-cloud.svg"],["sun","10-sun.svg"]]){
  const svg=fs.readFileSync("assets/brand/ambient-b-platform-20261008/ios/layers/light/"+file,"utf8");
  assert.ok(svg.includes('d="'+parts[name].path+'"'),"original "+name+" contour");
 }
-console.log("PASS actual iOS launch effects: 1500ms overlap, fixed-width reveal, once-only readiness/completion, delayed/bounded accessibility policy, background/resume, watchdog and unmount. Original Android effect and effective splash config unchanged; B paths unchanged.");
+console.log("PASS actual iOS launch effects: 1500ms overlap, fixed-width reveal, once-only readiness/completion, delayed/bounded accessibility policy, background/resume, watchdog and unmount. Original Android effect and splash sizing unchanged; B paths unchanged.");

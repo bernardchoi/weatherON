@@ -19,7 +19,7 @@ import { radius, spacing } from "../theme/tokens";
 import { useConfirmedOptionFeedback } from "../hooks/useConfirmedOptionFeedback";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 
-const screenIcons = Platform.OS === "ios" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 export function GlobalSettingsScreen({
   temperatureUnit,

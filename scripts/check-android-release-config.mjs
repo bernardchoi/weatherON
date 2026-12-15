@@ -94,7 +94,18 @@ assertDocIncludes(androidManifestPath, [
 ]);
 assertAssetExists(appConfig.icon, "expo.icon");
 assertAssetExists(splashPluginConfig?.image, "expo-splash-screen image");
-assertAssetExists(appConfig.android.adaptiveIcon?.foregroundImage, "android.adaptiveIcon.foregroundImage");
+assertAssetExists(appConfig.android.icon, "android.icon");
+assert.match(appConfig.android.icon, /ambient-b-platform-20261008\/android\/store\/WeatherON-Ambient-B-Play-512\.png$/u);
+assertAssetExists(splashPluginConfig?.android?.image, "Android splash image");
+assertAssetExists(splashPluginConfig?.android?.dark?.image, "Android dark splash image");
+assert.ok(appConfig.plugins.includes("./plugins/withWeatheronAndroidAmbientIcon"), "Android adaptive icon plugin is enabled");
+const androidAmbientRes = "assets/brand/ambient-b-platform-20261008/android/res";
+const androidAmbientXml = (path) => readFileSync(join(rootDir, androidAmbientRes, path), "utf8");
+assert.doesNotMatch(androidAmbientXml("mipmap-anydpi-v26/weatheron_ambient_b.xml"), /monochrome/u);
+assert.match(androidAmbientXml("mipmap-anydpi-v33/weatheron_ambient_b.xml"), /@drawable\/weatheron_ambient_b_monochrome/u);
+const statusIcon = readFileSync(join(rootDir, "apps/mobile/modules/weatheron-widget-data/android/src/main/res/drawable/weatheron_status_icon.xml"), "utf8");
+assert.equal(statusIcon, androidAmbientXml("drawable/weatheron_ambient_b_monochrome.xml").replaceAll('="108dp"', '="24dp"'));
+assert.deepEqual(readFileSync(androidAppIconPath), readFileSync(join(rootDir, "apps/mobile", appConfig.android.icon)));
 assert.equal(mobilePackageConfig.dependencies?.["expo-file-system"], "~57.0.1");
 assert.equal(mobilePackageConfig.dependencies?.["expo-splash-screen"], "~57.0.5");
 

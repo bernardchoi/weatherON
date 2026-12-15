@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   compactSection: { borderTopWidth: 1, paddingTop: spacing.md, gap: spacing.xs }, compactHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: spacing.sm }, compactTitle: { fontSize: 16 }, compactDetail: { fontSize: 12, fontWeight: "700", textAlign: "right" }, compactRow: { fontSize: 13, lineHeight: 20 }, clearHistory: { alignSelf: "center", minHeight: 36, justifyContent: "center", paddingHorizontal: spacing.sm, marginTop: spacing.sm }, clearHistoryText: { fontSize: 12, textDecorationLine: Platform.OS === "ios" ? "none" : "underline" },
 });
 
-const screenIcons = Platform.OS === "ios" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 // Approved Ambient reading hierarchy; Android retains its original styles.
 const ambientVisual = StyleSheet.create({

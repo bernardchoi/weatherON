@@ -12,4 +12,5 @@
   <string name="weatheron_condition_sleet">みぞれ</string>
   <string name="weatheron_condition_hail">ひょう</string>
   <string name="weatheron_condition_mixed">混合降水</string>
+  <string name="weatheron_widget_compact_summary">%1$s、%2$s</string>
 </resources>
