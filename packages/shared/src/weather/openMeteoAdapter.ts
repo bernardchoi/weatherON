@@ -19,6 +19,7 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
     countryCode: options.countryCode,
     timezone: options.timezone,
     observedAt: options.observedAt ?? current.time ?? new Date(0).toISOString(),
+    observedAtUtcOffsetSeconds: options.observedAt === undefined ? payload.utc_offset_seconds : undefined,
     current: {
       atmosphere: {
         kind: [95, 96, 99].includes(current.weather_code ?? -1) ? "thunder" : [45, 48].includes(current.weather_code ?? -1) ? "fog" : undefined,

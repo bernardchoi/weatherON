@@ -49,6 +49,9 @@ export type WeatheronWidgetLocationSnapshot = {
   outfitItems: WeatheronWidgetOutfitItem[];
   outfitVariant: OutfitRecommendation["variant"];
   observedAt: string;
+  weatherValidInstant?: string;
+  weatherValidTimeZone?: string;
+  weatherStale?: boolean;
   hourly: WeatheronWidgetHourlySnapshot[];
   nowArrivalAt?: string;
   nowArrivalDescription?: string;
@@ -146,6 +149,11 @@ export function createWeatheronWidgetLocationSnapshot(
     outfitItems: getOutfitItems(outfit),
     outfitVariant: outfit.variant,
     observedAt: weather.observedAt,
+    weatherValidInstant: weatherAvailable
+      ? widgetWeatherValidInstant(weather.observedAt, weather.observedAtUtcOffsetSeconds)
+      : undefined,
+    weatherValidTimeZone: weather.timezone ?? options.timeZone,
+    weatherStale: weather.stale,
     hourly: weather.hourly.slice(0, 6).map((hour) => ({
       time: hour.time,
       temperatureC: Math.round(hour.tempC),
@@ -235,4 +243,24 @@ function getOutfitItems(outfit: OutfitRecommendation): WeatheronWidgetOutfitItem
 
 function localizeWardrobeName(item: NonNullable<OutfitRecommendation["items"]["top"]>): string {
   return item.source === "preset" ? translateText(item.name) : item.name;
+}
+
+// Keep legacy observedAt intact for iOS and other readers. An offsetless
+// provider clock is never interpreted in the phone's timezone.
+export function widgetWeatherValidInstant(value: string, utcOffsetSeconds?: number): string | undefined {
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?$/u.exec(value);
+  if (!match) return undefined;
+  const [, minute, second = "00", fraction = "", explicitOffset] = match;
+  const localIso = `${minute}:${second}Z`;
+  const wallTime = Date.parse(localIso);
+  if (!Number.isFinite(wallTime) || !new Date(wallTime).toISOString().startsWith(localIso.slice(0, -1))) {
+    return undefined;
+  }
+  if (!explicitOffset && (typeof utcOffsetSeconds !== "number" || !Number.isInteger(utcOffsetSeconds) || Math.abs(utcOffsetSeconds) > 18 * 3600)) {
+    return undefined;
+  }
+  const normalized = explicitOffset
+    ? Date.parse(`${minute}:${second}${fraction}${explicitOffset}`)
+    : wallTime + Number(fraction || "0") * 1000 - (utcOffsetSeconds ?? 0) * 1000;
+  return Number.isFinite(normalized) && normalized > 0 ? new Date(normalized).toISOString() : undefined;
 }

@@ -14,7 +14,8 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.time.Instant
-import java.util.Date
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -136,7 +137,10 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
           rainProbabilityPct = rain,
           preparation = if (conditionAvailable) preparation(context, location, temperature != null && rain != null)
             else context.getString(R.string.weatheron_widget_open_prep),
-          updatedLabel = formatUpdatedAt(context, location.optString("observedAt")),
+          updatedLabel = formatWeatherValidTime(
+            context, location.optString("weatherValidInstant"),
+            location.optString("weatherValidTimeZone"), location.optBoolean("weatherStale"),
+          ),
           deepLink = location.optString("deepLink", "weatheron://home"),
           temperatureUnit = temperatureUnit,
         )
@@ -156,12 +160,19 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
       }
     }
 
-    private fun formatUpdatedAt(context: Context, value: String): String = runCatching {
+    private fun formatWeatherValidTime(context: Context, value: String, sourceZone: String, stale: Boolean): String = runCatching {
+      val instant = Instant.parse(value)
+      val zone = if (sourceZone.isBlank()) ZoneOffset.UTC else ZoneId.of(sourceZone)
+      val local = instant.atZone(zone)
+      val priorDay = local.toLocalDate() != Instant.now().atZone(zone).toLocalDate()
       val locale = context.resources.configuration.locales[0] ?: Locale.ENGLISH
-      val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-      val formatter = java.text.SimpleDateFormat(pattern, locale)
-      val time = formatter.format(Date.from(Instant.parse(value)))
-      context.getString(R.string.weatheron_widget_updated, time)
+      val timeSkeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hma"
+      val skeleton = if (stale || priorDay) "Md$timeSkeleton" else timeSkeleton
+      val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+      val formatter = java.time.format.DateTimeFormatter.ofPattern(pattern, locale)
+      val zoneSuffix = if (sourceZone.isBlank()) " UTC" else ""
+      val label = if (stale) R.string.weatheron_widget_cached_weather else R.string.weatheron_widget_updated
+      context.getString(label, formatter.format(local) + zoneSuffix)
     }.getOrDefault("")
 
     private fun temperature(valueC: Int?, unit: String): String? = valueC?.let {

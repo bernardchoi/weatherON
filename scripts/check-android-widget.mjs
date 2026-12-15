@@ -40,7 +40,11 @@ assert.match(provider, /val compactLargeText = !wide && fontScale >= 1\.5f/u);
 assert.match(provider, /setViewVisibility\(R\.id\.weatheron_widget_condition, if \(compactLargeText\) View\.GONE/u);
 assert.doesNotMatch(provider, /setViewVisibility\(R\.id\.weatheron_widget_location/u);
 assert.match(provider, /weatheron_widget_compact_summary, displayedTemperature, condition/u);
-assert.match(provider, /formatUpdatedAt\(context, location\.optString\("observedAt"\)\)/u);
+assert.match(provider, /location\.optString\("weatherValidInstant"\)/u);
+assert.match(provider, /location\.optString\("weatherValidTimeZone"\)/u);
+assert.match(provider, /location\.optBoolean\("weatherStale"\)/u);
+assert.match(provider, /stale \|\| priorDay/u);
+assert.doesNotMatch(provider, /store\.optString\("updatedAt"\)/u);
 assert.match(provider, /temperatureC = null[\s\S]+rainProbabilityPct = null/u);
 assert.match(provider, /weatheron_widget_root, pendingIntent/u);
 
@@ -63,15 +67,31 @@ for (const folder of ["values", "values-night"]) {
 const { stripTypeScriptTypes } = await import("node:module");
 const snapshotSource = read("apps/mobile/src/providers/widgetSnapshot.shared.ts").replace(/^import[\s\S]*?;\n/gmu, "");
 const helpers = "const resolveWeatherTimeZone=()=> 'Asia/Seoul', getConditionLabel=x=>x, translateText=x=>x;";
-const { createWeatheronWidgetLocationSnapshot } = await import(
+const { createWeatheronWidgetLocationSnapshot, widgetWeatherValidInstant } = await import(
   "data:text/javascript;base64," + Buffer.from(helpers + stripTypeScriptTypes(snapshotSource)).toString("base64")
 );
+assert.equal(widgetWeatherValidInstant("2026-12-15T22:15", 9 * 3600), "2026-12-15T13:15:00.000Z");
+assert.equal(widgetWeatherValidInstant("2026-12-15T22:15", -5 * 3600), "2026-12-16T03:15:00.000Z");
+assert.equal(widgetWeatherValidInstant("2026-12-15T22:15+09:00"), "2026-12-15T13:15:00.000Z");
+assert.equal(widgetWeatherValidInstant("2026-12-15T13:15:00Z"), "2026-12-15T13:15:00.000Z");
+for (const invalid of ["", "1970-01-01T00:00:00Z", "2026-02-31T22:15Z", "2026-12-15T22:15"]) {
+  assert.equal(widgetWeatherValidInstant(invalid), undefined);
+}
 const weather = {
   source: "kma", locationId: "test", locationName: "서울", countryCode: "KR", hourly: [],
   current: { tempC: 0, feelsLikeC: 0, rainProbabilityPct: 0, windMs: 0, condition: "clear" },
 };
 const make = (w) => createWeatheronWidgetLocationSnapshot(w, { items: {}, variant: "basic" }, { level: "none" });
 const actual = make(weather);
+const tokyo = make({
+  ...weather, source: "openmeteo", observedAt: "2026-12-15T22:15",
+  observedAtUtcOffsetSeconds: 32400, timezone: "Asia/Tokyo", stale: true,
+});
+assert.equal(tokyo.observedAt, "2026-12-15T22:15");
+assert.equal(tokyo.weatherValidInstant, "2026-12-15T13:15:00.000Z");
+assert.equal(tokyo.weatherValidTimeZone, "Asia/Tokyo");
+assert.equal(tokyo.weatherStale, true);
+assert.equal(make({ ...weather, source: "fallback", observedAt: "2026-12-15T13:15:00Z" }).weatherValidInstant, undefined);
 assert.equal(actual.temperatureC, 0);
 assert.equal(actual.rainProbabilityPct, 0);
 assert.equal(actual.temperatureAvailable, true);

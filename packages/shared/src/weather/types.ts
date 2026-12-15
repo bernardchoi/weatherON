@@ -37,6 +37,7 @@ export type KmaForecastResponse = {
 };
 
 export type OpenMeteoResponse = {
+  utc_offset_seconds?: number;
   current?: {
     time?: string;
     temperature_2m?: number;

@@ -10,7 +10,8 @@
   <string name="weatheron_widget_prep_low">Nothing extra needed</string>
   <string name="weatheron_widget_pack">Bring %1$s</string>
   <string name="weatheron_widget_placeholder_location">Current location</string>
-  <string name="weatheron_widget_updated">Updated %1$s</string>
+  <string name="weatheron_widget_updated">Weather as of %1$s</string>
+  <string name="weatheron_widget_cached_weather">Cached weather · %1$s</string>
   <string name="weatheron_widget_open_app">Open WeatherON to check the weather</string>
   <string name="weatheron_widget_open_prep">Check what you need before going out</string>
   <string name="weatheron_condition_clear">Clear</string>

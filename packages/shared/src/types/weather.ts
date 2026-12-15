@@ -42,6 +42,8 @@ export type WeatherSnapshot = {
   locationName: string;
   countryCode: CountryCode;
   observedAt: string;
+  /** Fixed UTC offset of a provider response whose observedAt is local wall time. */
+  observedAtUtcOffsetSeconds?: number;
   timezone?: string;
   current: {
     /** Optional fresh-provider evidence for ambient rendering; never inferred from theme. */
