@@ -34,7 +34,9 @@ mockups/
 design-process/
 design-qa-screenshots/
 design-qa.md
-brand/
+/brand/
+# Keep the Android runtime assets under assets/brand/ in the archive.
+/assets/brand/ambient-surface-ui-icons-final-v1-20261009/
 
 # Store-only/generated assets are tracked separately and not needed in APK builds
 assets/store/
