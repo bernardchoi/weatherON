@@ -23,7 +23,7 @@ import type { P0ScreenProps } from "../navigation/types";
 import { useAppTheme } from "../theme/AppThemeContext";
 import { iosGlassSurface } from "../theme/iosGlass";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
-import { cardShadow, radius, semanticColor, spacing, type AppTheme } from "../theme/tokens";
+import { cardShadow, colorWithAlpha, radius, semanticColor, spacing, type AppTheme } from "../theme/tokens";
 import { openDestinationDirections } from "../utils/destinationDirections";
 import { getDestinationImageAsset } from "../utils/destinationImage";
 import { toUserPreferenceProfile } from "../utils/preferenceProfile";
@@ -505,17 +505,35 @@ export function DestinationCareScreen({
         {destinationSaved ? (
           <FeedbackPressable
             accessibilityLabel={`${destinationName} 목적지 삭제`}
+            accessibilityHint={translateText("삭제 후 출발 목록에서 되돌릴 수 있어요.")}
             accessibilityRole="button"
+            testID="care-delete-destination"
             onPress={() => {
               if (!selectedDestinationPlace) return;
               if (departureActivityMatchesDestination) void endDepartureLiveActivity();
               onRemoveSavedDestination(selectedDestinationPlace.id);
               onNavigate("G1");
             }}
-            style={[[styles.deleteDestinationButton, { backgroundColor: theme.cardStrong, borderColor: theme.warm }], (ios || android) && ambientVisual.deleteDestinationButton]}
+            style={[
+              styles.deleteDestinationButton,
+              { backgroundColor: theme.card, borderColor: colorWithAlpha(theme.alert, 0.42) },
+            ]}
           >
-            <Text style={[styles.deleteDestinationTitle, { color: theme.warm }]}>목적지 삭제</Text>
-            <Text style={[styles.deleteDestinationBody, { color: theme.muted }]}>삭제 후 출발 목록에서 되돌릴 수 있어요.</Text>
+            <View
+              accessible={false}
+              style={[styles.deleteDestinationIconFrame, { backgroundColor: colorWithAlpha(theme.alert, 0.12) }]}
+            >
+              <Image
+                accessible={false}
+                source={screenIcons.trash}
+                resizeMode="contain"
+                style={[styles.deleteDestinationIcon, { tintColor: theme.alert }]}
+              />
+            </View>
+            <View style={styles.deleteDestinationCopy}>
+              <Text style={[styles.deleteDestinationTitle, { color: theme.alert }]}>목적지 삭제</Text>
+              <Text style={[styles.deleteDestinationBody, { color: theme.muted }]}>삭제 후 출발 목록에서 되돌릴 수 있어요.</Text>
+            </View>
           </FeedbackPressable>
         ) : null}
 
@@ -1749,21 +1767,40 @@ const styles = StyleSheet.create({
   },
   deleteDestinationButton: {
     minHeight: 62,
-    justifyContent: "center",
-    gap: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
   },
+  deleteDestinationIconFrame: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  deleteDestinationIcon: {
+    width: 18,
+    height: 18,
+  },
+  deleteDestinationCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
   deleteDestinationTitle: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "900",
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "800",
   },
   deleteDestinationBody: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: "800",
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
   },
 });
 
@@ -1875,14 +1912,5 @@ const ambientVisual = StyleSheet.create({
     "fontSize": 14,
     "lineHeight": 20,
     "fontWeight": "400"
-  },
-  "deleteDestinationButton": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0,
-    "borderRadius": 0,
-    "shadowOpacity": 0,
-    "paddingHorizontal": 0,
-    "borderBottomWidth": 0.5,
-    "paddingVertical": 18
   }
 });

@@ -22,10 +22,17 @@ const { getDestinationTiming, getDestinationLeavingNowTiming } = load("apps/mobi
 const { forecastTime } = load("apps/mobile/src/utils/homeOuting.ts");
 const home = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === "HomeScreen");
 const statements = home.body.statements;
-const start = statements.findIndex(n => ts.isVariableStatement(n) && n.declarationList.declarations[0].name.getText(ast) === "compactSameDestination");
-const end = statements.findIndex(n => ts.isVariableStatement(n) && n.declarationList.declarations[0].name.getText(ast) === "refreshMessage");
-assert.ok(start >= 0 && end > start);
-const declarations = statements.slice(start, end).map(n => n.getText(ast)).join("\n");
+const declarationIndex = name => statements.findIndex(node =>
+  ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration =>
+    ts.isIdentifier(declaration.name) && declaration.name.text === name));
+const androidHomeIndex = declarationIndex("androidHome");
+const start = declarationIndex("compactSameDestination");
+const end = declarationIndex("refreshMessage");
+assert.ok(androidHomeIndex >= 0 && androidHomeIndex < start && end > start,
+  "Expected the production Android platform flag before the departure declarations.");
+// The departure slice reads this flag when calculating its Android layout.
+const declarations = [statements[androidHomeIndex], ...statements.slice(start, end)]
+  .map(node => node.getText(ast)).join("\n");
 let control, explanation;
 function visit(node) {
   if (ts.isJsxElement(node) && node.openingElement.attributes.getText(ast).includes('testID="home-departure-control"')) control = node;
@@ -34,7 +41,7 @@ function visit(node) {
 }
 visit(home);
 assert.ok(control && explanation && ts.isConditionalExpression(explanation));
-const renderCode = compile(`${declarations}\nresult = [destinationReady ? (${control.getText(ast)}) : null, (${explanation.getText(ast)})];`);
+const renderCode = compile(`${declarations}\nresult = [destinationReady ? (${control.getText(ast)}) : null, (${explanation.getText(ast)})];\nrenderedPlanGap = planGap;`);
 function nodes(value, output = []) {
   if (!value || typeof value !== "object") return output;
   if (Array.isArray(value)) value.forEach(child => nodes(child, output));
@@ -89,9 +96,9 @@ for (const destinationReady of [true, false]) {
   const state = { weatherProvider: { status: "ready" }, destinationCare: { departureAdvice: routeAdvice } };
   const before = JSON.stringify(state);
   const context = {
-    result: null, state, destinationReady, homeDepartureAt, homeSchedulePreference: schedule, sameHomeDestination: false, forecastNow: now,
+    result: null, renderedPlanGap: null, state, destinationReady, homeDepartureAt, homeSchedulePreference: schedule, sameHomeDestination: false, forecastNow: now,
     outingWeather: { countryCode: "KR", timezone: "Asia/Seoul" }, getHomeDepartureSummary, forecastTime,
-    density: { compact: false, cardGap: 8 }, useOriginForSamePlace: false, targetAt: undefined, preparationPending: false, preparation: {status:""}, weatherLocationMode:"device", spacing: { md: 16 }, routePending: false,
+    density: { compact: false, cardGap: 12 }, useOriginForSamePlace: false, targetAt: undefined, preparationPending: false, preparation: {status:""}, weatherLocationMode:"device", spacing: { md: 16 }, routePending: false,
     validHomeTiming: false, selectedDestinationTravelEstimate: { status: "idle" }, homeRouteStatus: () => "경로 확인 필요",
     isWeatherLoading: false, onRefreshWeather() {}, Date: class extends Date { static now() { return now; } }, layout: { width: 375 }, fontScale: 1,
     translateText: value => value, language: "ko",
@@ -103,6 +110,7 @@ for (const destinationReady of [true, false]) {
   vm.runInNewContext(renderCode, context);
   const all = nodes(context.result);
   const label = `${platform}/${timeBasis}/${past ? "past" : "future"}/${name}/${travelStatus}/${destinationReady}`;
+  assert.equal(context.renderedPlanGap, { ios: 12, android: 8, web: 16 }[platform], `${label}: platform plan gap`);
   assert.equal(JSON.stringify(state), before, `${label}: rendering must not mutate scheduled advice`);
   if (!destinationReady) { assert.equal(all.length, 0, label); continue; }
   const body = getHomeDepartureSummary(state.destinationCare, true, homeDepartureAt, now, timeBasis).body;
