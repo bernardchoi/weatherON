@@ -8,7 +8,8 @@ const vectorLayers = ["background", "foreground", "monochrome"];
 module.exports = function withWeatheronAndroidAmbientIcon(config) {
   config = withAndroidManifest(config, (config) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults);
-    application.$["android:roundIcon"] = "@mipmap/ic_launcher_round";
+    application.$["android:icon"] = "@mipmap/weatheron_ambient_launcher";
+    application.$["android:roundIcon"] = "@mipmap/weatheron_ambient_launcher_round";
     application["meta-data"] ??= [];
     for (const name of ["expo.modules.notifications.default_notification_icon", "com.google.firebase.messaging.default_notification_icon"]) {
       const meta = { $: { "android:name": name, "android:resource": "@drawable/weatheron_status_icon" } };
@@ -34,14 +35,14 @@ module.exports = function withWeatheronAndroidAmbientIcon(config) {
     for (const version of [26, 33]) {
       const dir = `mipmap-anydpi-v${version}`;
       await mkdir(path.join(target, dir), { recursive: true });
-      for (const name of ["ic_launcher", "ic_launcher_round"]) {
+      for (const name of ["ic_launcher", "ic_launcher_round", "weatheron_ambient_launcher", "weatheron_ambient_launcher_round"]) {
         await copyFile(path.join(source, dir, "weatheron_ambient_b.xml"), path.join(target, dir, `${name}.xml`));
       }
     }
     // Android 7.1 launchers may ask for roundIcon before adaptive icons exist.
     await mkdir(path.join(target, "values"), { recursive: true });
     await writeFile(path.join(target, "values/weatheron_launcher_fallback.xml"),
-      '<resources><item type="mipmap" name="ic_launcher_round">@mipmap/ic_launcher</item></resources>\n');
+      '<resources><item type="mipmap" name="ic_launcher_round">@mipmap/ic_launcher</item><item type="mipmap" name="weatheron_ambient_launcher">@mipmap/ic_launcher</item><item type="mipmap" name="weatheron_ambient_launcher_round">@mipmap/ic_launcher</item></resources>\n');
     return config;
   }]);
 };

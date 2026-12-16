@@ -1,6 +1,6 @@
 import { pageStyles } from "../theme/pageStyles";
 import React from "react";
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from "../localization/react-native";
+import { ScrollView, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle } from "../localization/react-native";
 import { useAmbientReadingSurface } from "./AmbientReadingSurface";
 import { BackButton } from "./BackButton";
 import { IosGlassBackdrop } from "./IosGlassBackdrop";
@@ -61,6 +61,8 @@ export function AppScreen({
   const layout = useResponsiveLayout();
   const barGlass = ambient ? undefined : iosGlassSurface(theme, "bar", { nativeBackdrop: true });
   const inlineHeader = compactHeader && Boolean(onBack);
+  const android = Platform.OS === "android";
+  const sectionGap = contentGap ?? (android ? Math.min(layout.screenContentGap, 12) : layout.screenContentGap);
   return (
     <View style={styles.shell}>
       <ScrollView
@@ -70,9 +72,9 @@ export function AppScreen({
           {
             maxWidth: layout.contentMaxWidth,
             paddingHorizontal: layout.screenHorizontalPadding,
-            paddingBottom: contentPaddingBottom ?? navClearancePadding,
+            paddingBottom: contentPaddingBottom ?? (android ? spacing.sm : navClearancePadding),
             paddingTop: contentPaddingTop ?? (inlineHeader ? 0 : spacing.sm),
-            gap: contentGap ?? layout.screenContentGap,
+            gap: sectionGap,
           },
         ]}
         keyboardDismissMode="on-drag"
@@ -126,7 +128,7 @@ export function AppScreen({
             </View>
           ) : null}
         </AmbientReveal>
-        <AmbientReveal testID="ambient-screen-content" order={1} style={{ gap: contentGap ?? layout.screenContentGap }}>{children}</AmbientReveal>
+        <AmbientReveal testID="ambient-screen-content" order={1} style={{ gap: sectionGap }}>{children}</AmbientReveal>
         {scrollFooter}
       </ScrollView>
       {footer ? (

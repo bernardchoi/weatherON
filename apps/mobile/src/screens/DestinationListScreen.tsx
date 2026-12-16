@@ -96,7 +96,9 @@ export function DestinationListScreen({
   const alertLabel = hasDestinations ? `알림 ${alertCount}/${destinationCards.length}` : "알림 0";
   const resultBanner = getDestinationResultBanner(accountGateResult, permissionGateResult, hasDestinations);
   const selectedCard = destinationCards.find((item) => item.place.id === selectedDestinationPlace.id) ?? destinationCards[0];
-  const visibleCards = Platform.OS === "ios" && selectedCard ? [selectedCard, ...destinationCards.filter(item => item.id !== selectedCard.id)] : destinationCards;
+  const android = Platform.OS === "android";
+  const ambient = Platform.OS === "ios" || android;
+  const visibleCards = ambient && selectedCard ? [selectedCard, ...destinationCards.filter(item => item.id !== selectedCard.id)] : destinationCards;
   const pendingSelection = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (pendingSelection.current !== selectedDestinationPlace.id) return;
@@ -118,11 +120,11 @@ export function DestinationListScreen({
           {
             width: "100%",
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? 12 : layout.destinationContentGap,
+            gap: Platform.OS === "ios" ? 12 : android ? 8 : layout.destinationContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
             // The tab bar sits outside this scroller; don't reserve a second inset for it.
-            paddingBottom: Platform.OS === "ios" ? 4 : spacing.xl,
+            paddingBottom: Platform.OS === "ios" ? 4 : android ? 8 : spacing.xl,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -145,7 +147,7 @@ export function DestinationListScreen({
           </Text>
         </AmbientReveal>
 
-        {(Platform.OS !== "ios" || !hasDestinations) && (
+        {((!ambient && hasDestinations) || (!hasDestinations && !android)) && (
           <FeedbackPressable accessibilityRole="button" accessibilityLabel={selectedCard ? `${selectedCard.title} 출발 상세 보기` : "첫 목적지 추가"}
             onPress={() => { if (selectedCard) { openDestination(selectedCard.place); } else onNavigate("P1"); }}
             style={{ minHeight: 80, gap: 4, paddingVertical: 8 }}>
@@ -161,7 +163,7 @@ export function DestinationListScreen({
           {hasDestinations ? (
             visibleCards.map((item) => (
               <View key={item.id}>
-              {Platform.OS === "ios" ? <AmbientDestinationSummary item={item} theme={theme} permissionReady={permissionReady} selected={selectedDestinationPlace.id === item.id} featured={selectedCard?.id === item.id} onOpen={() => openDestination(item.place)} /> : <DestinationCard
+              {ambient ? <AmbientDestinationSummary item={item} theme={theme} permissionReady={permissionReady} selected={selectedDestinationPlace.id === item.id} featured={selectedCard?.id === item.id} onOpen={() => openDestination(item.place)} /> : <DestinationCard
                 item={item}
                 paddingHorizontal={layout.destinationCardPaddingHorizontal}
                 paddingVertical={layout.destinationCardPaddingVertical}
@@ -173,7 +175,7 @@ export function DestinationListScreen({
                   onNavigate("G2");
                 }}
               />}
-              <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} />
+              {!android ? <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} /> : null}
               </View>
             ))
           ) : (
@@ -208,6 +210,7 @@ export function DestinationListScreen({
           </View>
         ) : null}
 
+        {android && visibleCards.some(item => item.place.provider === "google" || item.routeProvider === "google") ? <GoogleMapsAttribution provider="google" /> : null}
         <WeatherAttributionFooter openMeteoTimezone={hasDestinations} appleModified
           appleSource={visibleCards.some(item => item.weatherSource === "weatherkit") ? "weatherkit" : undefined} />
       </ScrollView>
@@ -337,7 +340,7 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
   const stacked = width < 360 || fontScale > 1.3;
   const isNight = useIsNightHour({ coordinate: item.place.coordinate, timeZone: resolveWeatherTimeZone(item.place.countryCode, item.place.timezone) });
   const weatherIcon = item.weatherCondition ? ambientWeatherIcon(item.weatherCondition, isNight, theme) : undefined;
-  const content = <FeedbackPressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${item.title} 목적지 상세 보기`} hapticFeedback="none" onPress={onOpen} style={{ gap: 6, minHeight: 44 }}>
+  const content = <FeedbackPressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${item.title} 목적지 상세 보기`} hapticFeedback={Platform.OS === "android" ? "automatic" : "none"} onPress={onOpen} style={{ gap: 6, minHeight: Platform.OS === "android" ? 48 : 44 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Image source={selected ? ambientUiIcons.check : ambientUiIcons.location} accessible={false} style={{ width: 22, height: 22, tintColor: selected ? theme.clear : theme.muted }} />
       <View style={{ flex: 1, minWidth: 0, flexDirection: stacked ? "column" : "row", flexWrap: "wrap", alignItems: stacked ? "flex-start" : "baseline", columnGap: 8, rowGap: 2 }}>

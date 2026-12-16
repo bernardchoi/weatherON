@@ -279,7 +279,7 @@ export function DestinationCareScreen({
           {
             width: "100%",
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? 12 : layout.isShort ? spacing.md : spacing.lg,
+            gap: ios ? 12 : android ? 10 : layout.isShort ? spacing.md : spacing.lg,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
           },
@@ -309,7 +309,7 @@ export function DestinationCareScreen({
         ) : null}
 
         {destinationSaved ? (
-          <View style={[[styles.labelPanel, { backgroundColor: theme.card, borderColor: theme.border }, cardShadow(theme), pageStyles.card], Platform.OS === "ios" && ambientVisual.labelPanel]}>
+          <View style={[[styles.labelPanel, { backgroundColor: theme.card, borderColor: theme.border }, cardShadow(theme), pageStyles.card], (ios || android) && ambientVisual.labelPanel, android && { elevation: 0 }]}>
             <View style={styles.labelOptions}>
               <DestinationLabelOption label={null} selected={selectedDestinationLabel === null} onPress={onSetDestinationLabel} theme={theme} />
               <DestinationLabelOption label="home" selected={selectedDestinationLabel === "home"} onPress={onSetDestinationLabel} theme={theme} />
@@ -324,7 +324,7 @@ export function DestinationCareScreen({
             { padding: layout.destinationPanelPadding, backgroundColor: theme.card, borderColor: theme.border },
             cardShadow(theme),
             pageStyles.card,
-          ], Platform.OS === "ios" && ambientVisual.carePanel]}
+          ], (ios || android) && ambientVisual.carePanel, android && { elevation: 0 }]}
         >
         <View style={[styles.decisionPanel, pageStyles.unboxed]}>
           <View style={[styles.decisionHeader, compactControls && styles.decisionHeaderCompact]}>
@@ -404,7 +404,7 @@ export function DestinationCareScreen({
           />
         </View>
 
-        <View style={[[styles.detailPanel, pageStyles.unboxed, styles.embeddedSection, { borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.detailPanel]}>
+        <View style={[[styles.detailPanel, pageStyles.unboxed, styles.embeddedSection, { borderColor: theme.border }], (ios || android) && ambientVisual.detailPanel]}>
           <FeedbackPressable
             accessibilityLabel={detailPanelOpen ? "알림 일정 닫기" : "알림 일정 열기"}
             accessibilityRole="button"
@@ -486,12 +486,12 @@ export function DestinationCareScreen({
         </View>
         </AmbientReveal>
 
-        <AmbientReveal order={2} testID="care-outfit" style={[[styles.outfitPanel, { backgroundColor: theme.card, borderColor: theme.border }, cardShadow(theme), pageStyles.card], Platform.OS === "ios" && ambientVisual.outfitPanel]}>
+        <AmbientReveal order={2} testID="care-outfit" style={[[styles.outfitPanel, { backgroundColor: theme.card, borderColor: theme.border }, cardShadow(theme), pageStyles.card], (ios || android) && ambientVisual.outfitPanel, android && { elevation: 0 }]}>
           <View style={styles.outfitHeader}>
             <View style={styles.outfitCopy}>
               <Text style={[styles.sectionTitle, pageStyles.sectionTitle, { color: theme.text }]}>목적지 코디</Text>
               <Text style={[[styles.outfitTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.outfitTitle]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{destinationOutfit.decisionText}</Text>
-              {Platform.OS !== "ios" ? <Text style={[styles.outfitReason, { color: theme.muted }]}>{destinationOutfitReason}</Text> : null}
+              {!ios && (!android || destinationOutfitReason !== destinationOutfit.decisionText) ? <Text style={[styles.outfitReason, { color: theme.muted }]}>{destinationOutfitReason}</Text> : null}
             </View>
             <View style={[styles.outfitMatchPill, { backgroundColor: theme.cardStrong }]}>
               <Text style={[styles.outfitMatchText, { color: theme.clear }]}>보유 {destinationOutfit.preparation.ownedItemCount}/{destinationOutfit.preparation.totalItemCount}</Text>
@@ -512,7 +512,7 @@ export function DestinationCareScreen({
               onRemoveSavedDestination(selectedDestinationPlace.id);
               onNavigate("G1");
             }}
-            style={[[styles.deleteDestinationButton, { backgroundColor: theme.cardStrong, borderColor: theme.warm }], Platform.OS === "ios" && ambientVisual.deleteDestinationButton]}
+            style={[[styles.deleteDestinationButton, { backgroundColor: theme.cardStrong, borderColor: theme.warm }], (ios || android) && ambientVisual.deleteDestinationButton]}
           >
             <Text style={[styles.deleteDestinationTitle, { color: theme.warm }]}>목적지 삭제</Text>
             <Text style={[styles.deleteDestinationBody, { color: theme.muted }]}>삭제 후 출발 목록에서 되돌릴 수 있어요.</Text>

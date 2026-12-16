@@ -125,18 +125,18 @@ export function OutfitDetailScreen({
       title="코디 상세"
       titleStyle={ambient ? { fontSize: 26, lineHeight: 34, fontWeight: "700" } : undefined}
       stackedHeader={(ambient && (layout.width < 360 || fontScale > 1.3)) || androidLargeCopy}
-      badge="추천 코디"
+      badge={android ? undefined : "추천 코디"}
       onBack={onGoBack}
       showWordmark={false}
       compactHeader
       contentPaddingTop={layout.weatherTopPadding}
-      contentGap={layout.destinationContentGap}
+      contentGap={android ? Math.min(layout.destinationContentGap, 10) : layout.destinationContentGap}
       contentPaddingBottom={ambient ? 20 : 0}
       scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
     >
       {!android && state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
       {savedOutfitSnapshot ? <SavedOutfitPreview snapshot={savedOutfitSnapshot} /> : null}
-      <Section title={ambient ? state.outfit.decisionText : "오늘 입기 좋은 세트"} caption={ambient || android ? undefined : state.outfit.decisionText} titleStyle={ambient ? { fontSize: 23, lineHeight: 32, fontWeight: "700" } : undefined} accent="clear">
+      <Section compact={android} contentGap={android ? 10 : undefined} title={ambient ? state.outfit.decisionText : "오늘 입기 좋은 세트"} caption={ambient || android ? undefined : state.outfit.decisionText} titleStyle={ambient ? { fontSize: 23, lineHeight: 32, fontWeight: "700" } : undefined} accent="clear">
         {guidance ? <View testID="android-outfit-detail-guidance" style={{ gap: spacing.xs }}>
           {guidance.advice.map((copy, index) => (
             <Text key={copy} style={[index === 0 ? pageStyles.body : pageStyles.compactCaption, { color: theme.text }, index === 0 && { fontWeight: "700" }]}>{copy}</Text>
@@ -144,7 +144,7 @@ export function OutfitDetailScreen({
           <OutfitPrecipitationRow testID="android-outfit-detail-precipitation" forecast={preview?.precipitation} theme={theme} />
           {guidance.coverageNotice ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{guidance.coverageNotice}</Text> : null}
         </View> : null}
-        <View style={[styles.outfitRail, android && { columnGap: 12, rowGap: 12 }, ambient && { columnGap: 12, rowGap: 18, alignItems: "flex-start" }, comparisonRail && { flexWrap: "nowrap", columnGap: 10 }]}>
+        <View style={[styles.outfitRail, android && { columnGap: 12, rowGap: 8 }, ambient && { columnGap: 12, rowGap: 18, alignItems: "flex-start" }, comparisonRail && { flexWrap: "nowrap", columnGap: 10 }]}>
           {items.map(([slot, item]) => {
             const imageSource = getOutfitImageSource(item?.imageUrl);
             return item ? (
@@ -158,10 +158,11 @@ export function OutfitDetailScreen({
                     ? styles.outfitMiniTileGrid
                     : styles.outfitMiniTileFlexible,
                   {
-                    minHeight: ambient ? 0 : layout.outfitDetailCardMinHeight,
+                    minHeight: ambient || android ? 0 : layout.outfitDetailCardMinHeight,
                     backgroundColor: theme.cardMuted,
                     borderColor: theme.border,
                   },
+                  android && { paddingVertical: 6, paddingHorizontal: 6, borderWidth: StyleSheet.hairlineWidth },
                   ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, justifyContent: "flex-start", width: itemColumns === 1 ? "100%" : "47%", flexGrow: 0, flexShrink: 0, flexBasis: itemColumns === 1 ? "100%" : "47%" },
                   android && { width: itemColumns === 1 ? "100%" : "47%", flexGrow: 0, flexShrink: 0, flexBasis: itemColumns === 1 ? "100%" : "47%" },
                   comparisonRail && { width: undefined, flexBasis: 0, flexGrow: 1 },

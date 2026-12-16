@@ -27,7 +27,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const { width, fontScale } = useWindowDimensions();
-  const expandedText = Platform.OS === "ios" && fontScale > 1.3;
+  const expandedText = (Platform.OS === "ios" || Platform.OS === "android") && fontScale > 1.3;
   const compactFacts = width < 390 || fontScale > 1.35;
   const [currentTimeMs, setCurrentTimeMs] = React.useState(() => Date.now());
   const weather = state.destinationCare.originWeather;
@@ -84,19 +84,19 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
           styles.content,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? Math.min(layout.weatherContentGap, 8) : layout.weatherContentGap,
+            gap: ios || android ? Math.min(layout.weatherContentGap, 8) : layout.weatherContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], Platform.OS === "ios" && ambientVisual.atmosphere]} />
+        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.atmosphere]} />
 
         <View style={styles.header}>
           <BackButton onPress={onGoBack} />
           <View style={styles.headerCopy}>
-            <Text style={[[styles.title, { color: theme.text }], Platform.OS === "ios" && ambientVisual.title]}>날씨 상세</Text>
+            <Text style={[[styles.title, { color: theme.text }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.title]}>날씨 상세</Text>
             <RawText style={[styles.subtitle, { color: theme.subtle }]} numberOfLines={1}>{getDisplayLocationName(weather.locationName)}</RawText>
           </View>
         </View>
@@ -110,10 +110,10 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
               borderColor: theme.border,
             },
             cardShadow(theme),
-          ], Platform.OS === "ios" && ambientVisual.heroCard]}
+          ], (ios || android) && ambientVisual.heroCard, android && { elevation: 0 }]}
         >
           <View style={[styles.heroMain, expandedText && ambientVisual.heroMainExpanded]}>
-            <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.weatherIconBox]}>
+            <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.weatherIconBox]}>
               <Image
                 source={nativeWeatherIcon?.source ?? getConditionIcon(current.condition, currentIsNight)}
                 style={[styles.weatherIcon, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? getConditionColor(current.condition, theme, currentIsNight) }]}
@@ -121,8 +121,8 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
               />
             </View>
             <View style={[styles.heroCopy, expandedText && ambientVisual.heroCopyExpanded]}>
-              <Text style={[[styles.heroTemp, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTemp]} numberOfLines={1} adjustsFontSizeToFit>{temperatureText(current.tempC, current.tempAvailable)}</Text>
-              <Text style={[[styles.heroCondition, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroCondition]} numberOfLines={ios ? undefined : 1}>
+              <Text style={[[styles.heroTemp, { color: theme.text }], ios && ambientVisual.heroTemp]} numberOfLines={1} adjustsFontSizeToFit>{temperatureText(current.tempC, current.tempAvailable)}</Text>
+              <Text style={[[styles.heroCondition, { color: theme.muted }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.heroCondition]} numberOfLines={ios || android ? undefined : 1}>
                 {getConditionLabel(current.condition)} · 체감 {temperatureText(current.feelsLikeC, current.feelsLikeAvailable)}
               </Text>
             </View>
@@ -200,9 +200,9 @@ const PENDING_VALUE_PLACEHOLDER = "—";
 
 function WeatherFact({ icon, label, value, color, theme, inline }: { icon: number; label: string; value: string; color: string; theme: AppTheme; inline: boolean }) {
   return (
-    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.factCard, (Platform.OS === "ios" || Platform.OS === "android") && styles.factCardAdaptive, inline && styles.factCardInline]}>
+    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.factCard, (Platform.OS === "ios" || Platform.OS === "android") && styles.factCardAdaptive, inline && styles.factCardInline]}>
       <Image source={icon} style={[styles.factIcon, { tintColor: color }]} resizeMode="contain" />
-      <Text style={[[styles.factLabel, { color }], Platform.OS === "ios" && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
+      <Text style={[[styles.factLabel, { color }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
       <Text style={[styles.factValue, { color: theme.text }, inline && styles.factInlineValue]}>{value}</Text>
     </View>
   );
@@ -229,7 +229,7 @@ function UvSummaryBadge({ item, theme }: { item: LifestyleIndexItem; theme: AppT
 function LifestyleIndexCard({ item, theme }: { item: LifestyleIndexItem; theme: AppTheme }) {
   const color = getTone(theme, item.tone);
   return (
-    <View style={[[styles.indexCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.indexCard]}>
+    <View style={[[styles.indexCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.indexCard]}>
       <View style={styles.indexTopRow}>
         <Image source={item.icon} style={[styles.indexIcon, { tintColor: color }]} resizeMode="contain" />
         <Text style={[styles.indexGrade, { color }]} numberOfLines={1}>{item.grade}</Text>
@@ -253,11 +253,11 @@ function ForecastPanel({ title, meta, theme, children }: { title: string; meta: 
           borderColor: theme.border,
         },
         cardShadow(theme),
-      ], Platform.OS === "ios" && ambientVisual.panel]}
+      ], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panel, Platform.OS === "android" && { elevation: 0 }]}
     >
-      <View style={[styles.panelHeader, Platform.OS === "ios" && ambientVisual.panelHeader]}>
-        <Text style={[[styles.panelTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.panelTitle]}>{title}</Text>
-        <Text style={[[styles.panelMeta, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.panelMeta]}>{meta}</Text>
+      <View style={[styles.panelHeader, (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panelHeader]}>
+        <Text style={[[styles.panelTitle, { color: theme.text }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panelTitle]}>{title}</Text>
+        <Text style={[[styles.panelMeta, { color: theme.subtle }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panelMeta]}>{meta}</Text>
       </View>
       {children}
     </View>
@@ -356,13 +356,13 @@ function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: 
           backgroundColor: theme.cardMuted,
           borderColor: theme.border,
         },
-      ], Platform.OS === "ios" && ambientVisual.hourlyCard, Platform.OS === "ios" && current && { borderWidth: 1, borderRadius: 12, borderColor: theme.border, backgroundColor: theme.cardMuted }]}
+      ], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.hourlyCard, Platform.OS === "ios" && current && { borderWidth: 1, borderRadius: 12, borderColor: theme.border, backgroundColor: theme.cardMuted }]}
     >
       {Platform.OS === "ios" && current ? <View accessible={false} style={{ position: "absolute", bottom: 3, alignSelf: "center", width: 16, height: 2, borderRadius: 1, backgroundColor: theme.muted }} /> : null}
-      <Text style={[[styles.hourlyTime, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
+      <Text style={[[styles.hourlyTime, { color: theme.subtle }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
       <Image source={icon?.source ?? getConditionIcon(item.condition, isNight)} style={[styles.hourlyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
       <Text style={[styles.hourlyTemp, { color: theme.text }]}>{(Platform.OS === "ios" || Platform.OS === "android") && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit)}</Text>
-      <Text style={[[styles.hourlyRain, { color }], Platform.OS === "ios" && ambientVisual.hourlyRain]}>{(Platform.OS === "ios" && (item.available?.rainProbability === false || !Number.isFinite(item.rainProbabilityPct))) || (Platform.OS === "android" && !androidHourlyRainAvailable(item)) ? "—" : `${item.rainProbabilityPct}%`}</Text>
+      <Text style={[[styles.hourlyRain, { color }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.hourlyRain]}>{(Platform.OS === "ios" && (item.available?.rainProbability === false || !Number.isFinite(item.rainProbabilityPct))) || (Platform.OS === "android" && !androidHourlyRainAvailable(item)) ? "—" : `${item.rainProbabilityPct}%`}</Text>
     </View>
   );
 }
@@ -376,7 +376,7 @@ function DailyRow({ item, temperatureUnit, theme }: { item: DailyWeather; temper
         <Image source={icon?.source ?? getConditionIcon(item.condition)} style={[styles.dailyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
         <Text style={[styles.dailyDate, { color: theme.text }]}>{formatDateLabel(item.date)}</Text>
       </View>
-      <Text style={[[styles.dailyCondition, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.dailyCondition]}>{getConditionLabel(item.condition)}</Text>
+      <Text style={[[styles.dailyCondition, { color: theme.muted }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.dailyCondition]}>{getConditionLabel(item.condition)}</Text>
       <Text style={[styles.dailyTemp, { color: theme.text }]}>
         {Platform.OS === "android" && !dailyValueAvailable(item, "minTemp") ? "—" : formatTemperature(item.minTempC, temperatureUnit)} / {Platform.OS === "android" && !dailyValueAvailable(item, "maxTemp") ? "—" : formatTemperature(item.maxTempC, temperatureUnit)}
       </Text>
@@ -740,7 +740,7 @@ const styles = StyleSheet.create({
 
 const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
-// Approved Ambient reading hierarchy; Android retains its original styles.
+// Approved Ambient reading hierarchy; responsive sizes still follow the platform.
 const ambientVisual = StyleSheet.create({
   heroMainExpanded: { flexWrap: "wrap", alignItems: "flex-start" },
   heroCopyExpanded: { flexBasis: "100%", flexGrow: 0, flexShrink: 0 },

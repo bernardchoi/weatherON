@@ -1,3 +1,4 @@
+import { ambientUiIcons, ambientScreenIconOverrides } from "./ambientAssets";
 import { Platform, type ImageSourcePropType } from "react-native";
 import { Paths } from "expo-file-system";
 import { resolveWardrobePhotoUri } from "./utils/wardrobePhotoUri";
@@ -5,7 +6,7 @@ import { resolveWardrobePhotoUri } from "./utils/wardrobePhotoUri";
 export const brandAssets = {
   wordmarkDark: require("../../../assets/wordmark/wordmark-h-dark-preview.png"),
   wordmarkLight: require("../../../assets/wordmark/wordmark-h-light-v2-preview.png"),
-  iconPrimary: require("../../../assets/icon/icon-primary-512.png"),
+  iconPrimary: Platform.OS === "android" ? require("../../../assets/store/android-app-icon-512.png") : require("../../../assets/icon/icon-primary-512.png"),
   iconLight: require("../../../assets/icon/icon-light-v2-512.png"),
   iconDark: require("../../../assets/icon/icon-dark-512.png"),
 };
@@ -183,7 +184,7 @@ export const onboardingAssets = {
   destinationCare: require("../../../assets/onboarding/weatheron-onboarding-o6-destination-care-v1.png"),
 };
 
-export const uiIconAssets = {
+const legacyUiIconAssets = {
   tabHome: require("../../../assets/ui-icons/tab-home.png"),
   tabOutfit: require("../../../assets/ui-icons/tab-outfit.png"),
   tabDepart: require("../../../assets/ui-icons/tab-depart.png"),
@@ -222,3 +223,31 @@ export const uiIconAssets = {
   placeOutdoors: require("../../../assets/ui-icons/place-outdoors.png"),
   placeDining: require("../../../assets/ui-icons/place-dining.png"),
 };
+
+// All Android consumers get the approved V3 equivalents from one entry point.
+// Keep categories distinct and third-party brand marks unchanged.
+export const uiIconAssets = Platform.OS === "android" ? {
+  ...ambientScreenIconOverrides,
+  myDisplay: ambientUiIcons.theme,
+  tabHome: ambientUiIcons.tabHome,
+  tabOutfit: ambientUiIcons.tabOutfit,
+  tabDepart: ambientUiIcons.tabDepart,
+  tabMy: ambientUiIcons.tabMy,
+  shoe: ambientUiIcons.wardrobeShoes,
+  trash: ambientUiIcons.delete,
+  cloud: require("../../../assets/filled-surface-v3-20261015/png/compact/light/cloud.png"),
+  myPermissions: ambientUiIcons.permissions,
+  policyTerms: ambientUiIcons.policyDocument,
+  policyPrivacy: ambientUiIcons.permissions,
+  policyLocation: ambientUiIcons.location,
+  policyOss: ambientUiIcons.policyDocument,
+  tabSocial: require("../../../assets/android-ambient-ui/png/social.png"),
+  placeBuilding: require("../../../assets/android-ambient-ui/png/place-building.png"),
+  placeHome: require("../../../assets/android-ambient-ui/png/place-home.png"),
+  placeTransit: require("../../../assets/android-ambient-ui/png/place-transit.png"),
+  placeMedical: require("../../../assets/android-ambient-ui/png/place-medical.png"),
+  placeChurch: require("../../../assets/android-ambient-ui/png/place-church.png"),
+  placeTemple: require("../../../assets/android-ambient-ui/png/place-temple.png"),
+  placeOutdoors: require("../../../assets/android-ambient-ui/png/place-outdoors.png"),
+  placeDining: require("../../../assets/android-ambient-ui/png/place-dining.png"),
+} : legacyUiIconAssets;

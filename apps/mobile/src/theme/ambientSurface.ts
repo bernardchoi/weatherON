@@ -4,7 +4,7 @@ import type { AppTheme } from "./tokens";
 
 // Final core v3 / Final v1 icons. The subdued ON color belongs only to the home wordmark.
 export function ambientPalette(theme: AppTheme) {
-  if (Platform.OS === "ios") {
+  if (Platform.OS === "ios" || Platform.OS === "android") {
     const p = brandPalettes[theme.name];
     return { background: p.background, surface: p.surface, text: p.text, muted: p.muted,
       border: p.border, accent: p.action, accentLabel: p.actionLabel,
@@ -23,6 +23,13 @@ export function ambientPalette(theme: AppTheme) {
 export function ambientHomeTheme(theme: AppTheme, iosReadingSurface = false): AppTheme {
   if (Platform.OS === "ios") return theme;
   const p = ambientPalette(theme);
+  if (Platform.OS === "android") {
+    const brand = brandPalettes[theme.name];
+    return { ...theme, background: brand.background, backgroundAlt: brand.backgroundAlt,
+      card: brand.surface, cardSoft: brand.surface, cardMuted: brand.elevated, cardStrong: brand.elevated,
+      text: brand.text, muted: brand.muted, subtle: brand.muted, border: brand.border,
+      materialTint: brand.materialTint, wordmarkOn: brand.wordmarkOn };
+  }
   return { ...theme, success: p.accent, actionFill: p.accent, wordmarkOn: p.wordmarkOn, materialTint: theme.skyLite, background: p.background, card: p.surface, cardStrong: p.surface,
     cardSoft: p.surface, text: p.text, muted: iosReadingSurface && theme.name === "light" ? "#475477" : p.muted, subtle: iosReadingSurface && theme.name === "light" ? "#475477" : p.muted, border: p.border,
     clear: iosReadingSurface && theme.name === "light" ? "#DA3622" : p.accent, gold: iosReadingSurface ? theme.name === "light" ? "#AA2C1F" : "#FFD17A" : p.accentLabel, onAccent: theme.name === "dark" ? p.background : "#FFFFFF" };
@@ -32,6 +39,7 @@ export function ambientHomeTheme(theme: AppTheme, iosReadingSurface = false): Ap
 export function ambientReadingTheme(theme: AppTheme): AppTheme {
   if (Platform.OS === "ios") return theme;
   const base = ambientHomeTheme(theme, true);
+  if (Platform.OS === "android") return base;
   return { ...base, cardMuted: base.card, sky: base.muted, skyLite: base.muted,
     warm: base.gold, clear: base.gold, success: base.gold, actionFill: base.gold, materialTint: base.muted };
 }
@@ -40,7 +48,7 @@ export const ambientReadingRouteIds: readonly string[] = ["C1", "C2", "C3", "C4"
 
 // Approved Home base: shared color temperature, independent of weather/interaction layers.
 export function ambientBaseGradient(theme: AppTheme) {
-  if (Platform.OS === "ios") return theme.name === "dark"
+  if (Platform.OS === "ios" || Platform.OS === "android") return theme.name === "dark"
     ? "radial-gradient(ellipse at 70% 44%, #21414C 0%, #173642 44%, #102B38 100%)"
     : "radial-gradient(ellipse at 86% 8%, #D5EAEC 0%, #D9EEF0 24%, #DDEFF2 52%, #E4F3F5 75%, #E9F6F8 100%)";
   return theme.name === "dark"

@@ -137,7 +137,7 @@ export function HomeScreen({
   const viewportSpacing = resolveHomeViewportSpacing(availableCardHeight);
   // Share spare space between cards. At the scroll limit each spacer returns to the original gap.
   const cardSpacer = Platform.OS === "ios" ? <View pointerEvents="none" style={{ flexGrow: 1, minHeight: viewportSpacing.contentGap, maxHeight: 24 }} /> : null;
-  const density = resolveHomeCardDensity(Platform.OS === "ios" ? availableCardHeight : 0, layout.width, fontScale);
+  const density = resolveHomeCardDensity(Platform.OS === "ios" || Platform.OS === "android" ? availableCardHeight : 0, layout.width, fontScale);
   // Debug evidence is limited to layout numbers; never user content or stored records.
   useEffect(() => {
     if (!__DEV__ || Platform.OS !== "ios" || viewportHeight === 0 || contentHeight === 0) return;
@@ -303,7 +303,7 @@ export function HomeScreen({
   const routeTimeline = routeAdvice?.nowArrivalDescription ?? (routeArrivalLabel ? `${routeArrivalLabel} · 예상 소요 ${routeAdvice?.travelMinutes}분` : "");
   const departureExplanation = compactSameDestination ? "" : routeAdvice?.nowArrivalDescription ?? `${routeTimeline} · ${departureSummary.body} · ${routeAdvice?.routeMessage ?? "경로 확인 필요"}${routeAdvice?.routeUpdatedAt ? ` · 조회 ${forecastTime(Date.parse(routeAdvice.routeUpdatedAt), outingWeather)}` : ""}`;
   const stackedPlanControls = layout.width < (density.compact ? 370 : 390) || fontScale > 1.3;
-  const planGap = Platform.OS === "ios" ? density.cardGap : spacing.md;
+  const planGap = Platform.OS === "ios" ? density.cardGap : androidHome ? Math.min(8, density.cardGap) : spacing.md;
   const showDepartureExplanation = destinationReady && !compactSameDestination && (Boolean(routeAdvice?.nowArrivalDescription) || routeAdvice?.travelStatus !== "ready" || !/^\d{2}:\d{2}$/.test(departureSummary.value));
   const departureSummaryLabel = !plansArrival ? "도착 예상" : routeAdvice?.travelStatus === "ready" ? "추천 출발" : "출발 예상";
   const homeTimingText = /^\d{2}:\d{2}$/.test(departureSummary.value)
@@ -365,7 +365,7 @@ export function HomeScreen({
       onTouchMoveCapture: (event: import("react-native").GestureResponderEvent) => { touchEvidence.current.move++; if (touchEvidence.current.move === 1) writeAmbientTouchEvidence(touchEvidence.current, "move-received"); touchController.move(sampleTouch(event)); },
       onTouchEndCapture: () => { touchEvidence.current.up++; writeAmbientTouchEvidence(touchEvidence.current, "end-received"); touchController.up(); },
       onTouchCancelCapture: () => { touchEvidence.current.cancel++; writeAmbientTouchEvidence(touchEvidence.current, "cancel-received"); touchController.cancel(); },
-    } : { onTouchStart: () => setTouchPulse(value => value + 1) })} style={[styles.screenWrap, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    } : androidHome ? {} : { onTouchStart: () => setTouchPulse(value => value + 1) })} style={[styles.screenWrap, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
       <HomeAmbientPortal enabled={Platform.OS === "ios"} interaction={{ contentOrigin: { x: ambientInsets.left, y: ambientInsets.top }, touchPulse, touchContact, touchPoint, onLowPowerChange: setLowPowerMode, readingAreas: Object.values(readRegions), scrollOffset: ambientScrollOffset, meteorScrollY, scrolling: ambientScrolling }}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <AmbientSurfaceBackground contentOrigin={Platform.OS === "ios" ? { x: ambientInsets.left, y: ambientInsets.top } : undefined} condition={current.condition} theme={theme} windMs={current.windMs} precipitationMm={current.precipitationMm} reliable={reliableWeather && !currentWeatherPending} touchPulse={touchPulse} touchContact={touchContact} touchPoint={touchPoint} lowPowerMode={lowPowerMode} onLowPowerChange={setLowPowerMode} daylight={ambientDaylight} readingAreas={Object.values(readRegions)} scrollOffset={ambientScrollOffset} meteorScrollY={meteorScrollY} scrolling={ambientScrolling} />
@@ -385,7 +385,7 @@ export function HomeScreen({
           styles.homeContent,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? 0 : Math.max(layout.isShort ? 6 : 8, layout.homeContentGap),
+            gap: Platform.OS === "ios" ? 0 : androidHome ? (density.compact ? 6 : 8) : Math.max(layout.isShort ? 6 : 8, layout.homeContentGap),
             paddingHorizontal: layout.screenHorizontalPadding,
             // 출발·MY의 44pt 제목 행과 첫 줄 시작점을 맞춘다.
             paddingTop: Platform.OS === "ios" ? viewportSpacing.topPadding : layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2,
@@ -474,13 +474,13 @@ export function HomeScreen({
           style={[
             styles.homePlanCard,
             {
-              paddingVertical: Platform.OS === "ios" ? (density.compact ? 6 : 10) : layout.homePanelPadding,
+              paddingVertical: Platform.OS === "ios" ? (density.compact ? 6 : 10) : androidHome ? 8 : layout.homePanelPadding,
               marginTop: Platform.OS === "ios" ? (density.compact ? 2 : viewportSpacing.planMargin) : 0,
               gap: planGap,
-              paddingHorizontal: Platform.OS === "ios" ? 18 : 0,
-              backgroundColor: "transparent",
+              paddingHorizontal: Platform.OS === "ios" ? 18 : androidHome ? 10 : 0,
+              backgroundColor: androidHome ? theme.card : "transparent",
               borderColor: theme.border,
-              borderRadius: Platform.OS === "ios" ? 24 : undefined,
+              borderRadius: Platform.OS === "ios" || androidHome ? 24 : undefined,
             },
 
           ]}
@@ -1134,7 +1134,7 @@ function HomeOutfitPreviewCard({
   ) : null;
   return (
     <FeedbackPressable testID="home-outfit-card" onLayout={onReadingLayout} accessibilityLabel={`${getDisplayLocationName(locationName)} 기준 코디. ${previewSummary}. 코디 자세히 보기`} accessibilityRole="button" onPress={onPress}
-      style={[styles.ambientOutfit, { borderColor: theme.border }, androidOutfit && styles.androidOutfitCompact, ios && { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, marginTop: density.compact ? 0 : 8, gap: density.cardGap, backgroundColor: theme.reducedTransparency ? theme.card : theme.name === "dark" ? `${theme.materialTint}0C` : "#FFFFFF26" }, entrance]}>
+      style={[styles.ambientOutfit, { borderColor: theme.border }, androidOutfit && [styles.androidOutfitCompact, { backgroundColor: theme.card }], ios && { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, marginTop: density.compact ? 0 : 8, gap: density.cardGap, backgroundColor: theme.reducedTransparency ? theme.card : theme.name === "dark" ? `${theme.materialTint}0C` : "#FFFFFF26" }, entrance]}>
       <View testID="home-outfit-layout" style={ios ? { flexDirection: photosBesideCopy ? "row" : "column", alignItems: "center", gap: density.compact ? 8 : 16 } : undefined}>
         <View onLayout={photosBesideCopy ? event => setCopyWidth(event.nativeEvent.layout.width) : undefined}
           style={{ ...(photosBesideCopy || !ios ? { flex: 1 } : {}), alignSelf: "stretch", minWidth: 0, justifyContent: "center", gap: 8 }}>
@@ -1362,7 +1362,7 @@ const styles = StyleSheet.create({
   ambientForecastChip: { minHeight: 44, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, justifyContent: "center" },
   ambientDepartureValue: { flexShrink: 1, fontSize: Platform.OS === "ios" ? 18 : 20, lineHeight: 27, fontWeight: Platform.OS === "ios" ? "500" : "600", fontVariant: ["tabular-nums"] },
   ambientOutfit: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, paddingBottom: 12, gap: 8 },
-  androidOutfitCompact: { paddingTop: 10, paddingBottom: 8, gap: 6 },
+  androidOutfitCompact: { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, gap: 6 },
   androidWeatherCondition: { flexDirection: "row", alignItems: "center", gap: 6 },
   ambientOutfitHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   ambientOutfitTitle: { fontSize: 22, lineHeight: 30, fontWeight: "700" },

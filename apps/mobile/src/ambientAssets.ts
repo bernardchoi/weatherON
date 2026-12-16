@@ -1,6 +1,5 @@
 // V3 filled silhouettes where meanings match; original v1 fallback elsewhere.
 import { filledV3Weather } from "./filledV3Assets";
-import { Platform } from "./localization/react-native";
 import type { AppTheme } from "./theme/tokens";
 export const ambientUiIcons = {
   // Layered black-alpha PNGs keep their shallow surfaces when callers apply semantic tint colors.
@@ -86,9 +85,6 @@ export const ambientHeroWeather = {
   },
 };
 export function ambientWeatherIcon(condition: string, isNight: boolean, theme: AppTheme, variant: "compact" | "hero" = "compact"): { source: number; tintColor?: string } | undefined {
-  // Android keeps its legacy provider vocabulary until its separate rollout;
-  // never expose staged V3 precipitation artwork there as a fallback.
-  if (Platform.OS === "android" && ["sleet", "hail", "storm-hail", "mixed", "unknown"].includes(condition)) return undefined;
   const assets = filledV3Weather[variant][theme.name];
   if (condition === "clear") return { source: isNight ? assets.night : assets.sun };
   if (condition === "cloud") return { source: assets.cloud };

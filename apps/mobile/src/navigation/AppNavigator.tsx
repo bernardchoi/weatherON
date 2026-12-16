@@ -101,7 +101,9 @@ export function AppNavigator() {
   }, [route]);
   const bottomNavActiveRoute = getBottomNavActiveRoute(route, appState.alertSettingsRouteState?.returnTo, appState.overlayReturnRoutes.H4);
   const readingAmbient = Platform.OS === "ios" && ambientReadingRouteIds.includes(route);
-  const presentationTheme = readingAmbient ? ambientReadingTheme(theme) : theme;
+  const androidAmbient = Platform.OS === "android" && (route === "H1" || ambientReadingRouteIds.includes(route));
+  // Android shares the reading palette, not the iOS-only host, glass or gestures.
+  const presentationTheme = readingAmbient || androidAmbient ? ambientReadingTheme(theme) : theme;
   const appBackgroundColor = presentationTheme.background;
   const fullHomeAmbient = Platform.OS === "ios" && route === "H1";
   const ambientContext = route === "G2" ? "destination" : ["C1", "C4"].includes(route) ? "outfit" : ["H1", "H6"].includes(route) ? "origin" : "neutral";

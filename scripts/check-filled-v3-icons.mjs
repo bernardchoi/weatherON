@@ -3,7 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 const root='assets/filled-surface-v3-20261015';
-const files=fs.readdirSync(root+'/png',{recursive:true}).filter(f=>f.endsWith('.png'));
+const files=fs.readdirSync(root+'/png',{recursive:true}).map(f=>f.split(path.sep).join('/')).filter(f=>f.endsWith('.png'));
 const uiIcons=['add','back','check','delete','droplet','expand','notifications','permissions','policy-document','settings','style','temperature','theme','time','transparency','umbrella','uv','wardrobe-empty','wardrobe-all','wardrobe-outer','wardrobe-bottom','wardrobe-shoes','wardrobe-accessory'];
 const uiFiles=files.filter(file=>file.startsWith('ui/'));
 assert.equal(files.length,107);
@@ -52,7 +52,7 @@ for(const name of ['light','dark'])for(const variant of ['compact','hero']){
  for(const unsupported of ['thunderstorm',''])assert.ok(ambientWeatherIcon(unsupported,false,theme,variant).source.endsWith(`/${variant}/${name}/unknown.png`));
 }
 platform.OS='android';
-for(const condition of ['sleet','hail','storm-hail','mixed','unknown'])assert.equal(ambientWeatherIcon(condition,false,{name:'light'},'compact'),undefined,'Android must not receive staged V3 state artwork');
+for(const [condition,asset] of Object.entries({sleet:'sleet',hail:'hail','storm-hail':'hail',mixed:'mixed',unknown:'unknown'}))assert.ok(ambientWeatherIcon(condition,false,{name:'light'},'compact').source.endsWith('/compact/light/'+asset+'.png'));
 assert.ok(ambientWeatherIcon('rain',false,{name:'light'},'compact').source.endsWith('/compact/light/rain.png'));
 platform.OS='ios';
 assert.ok(ambientUiIcons.tabOutfit.endsWith('/compact/light/tab-outfit.png'));
@@ -74,7 +74,7 @@ for(const name of ['light','dark'])for(const active of [false,true]){
  const React={createElement:(type,props)=>({type,props})};
  const render=new Function('React','Image','useAppTheme','filledV3Tabs','Platform','styles','getTabIconSource',fn+';return TabIcon;')(React,'Image',()=>({name}),filledV3Tabs,{OS:'android'},{},()=> 'legacy');
  const n=render({route:'H1',active,color:'tint',useHighContrastSize:true});
- assert.equal(n.props.source,'legacy');assert.equal(n.props.style.at(-1).tintColor,'tint');
+ assert.equal(n.props.source,filledV3Tabs[active?'selected':'compact'][name]['tab-home']);assert.equal(n.props.style.at(-1).tintColor,undefined);
 }
 const wardrobe=fs.readFileSync('apps/mobile/src/components/WardrobeCategoryIcon.tsx','utf8');
 for(const key of ['wardrobeAll','tabOutfit','wardrobeOuter','wardrobeBottom','wardrobeShoes','wardrobeAccessory'])assert.match(wardrobe,new RegExp(key));
