@@ -210,7 +210,6 @@ export function DestinationListScreen({
           </View>
         ) : null}
 
-        {android && visibleCards.some(item => item.place.provider === "google" || item.routeProvider === "google") ? <GoogleMapsAttribution provider="google" /> : null}
         <WeatherAttributionFooter openMeteoTimezone={hasDestinations} appleModified
           appleSource={visibleCards.some(item => item.weatherSource === "weatherkit") ? "weatherkit" : undefined} />
       </ScrollView>
@@ -372,9 +371,13 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
       <Text style={[pageStyles.caption, { color: getStatusColor(item.careEnabled, permissionReady, theme) }]}>{getAlertPillLabel(item.careEnabled, permissionReady)} · {translateText(item.repeatLabel, language)}</Text>
     </View> : null}
   </FeedbackPressable>;
+  // Keep Android attribution in the same surface as the Google content, outside the card button.
+  const attribution = Platform.OS === "android"
+    ? <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} />
+    : null;
   return selected
-    ? <AmbientControlSurface style={{ paddingHorizontal: 16, paddingVertical: 10 }}>{content}</AmbientControlSurface>
-    : <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}</View>;
+    ? <AmbientControlSurface style={{ paddingHorizontal: 16, paddingVertical: 10 }}>{content}{attribution}</AmbientControlSurface>
+    : <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}{attribution}</View>;
 }
 
 function DestinationCard({

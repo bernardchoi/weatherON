@@ -40,7 +40,12 @@ assert.equal(new Set(distinct.map(([, asset]) => asset)).size, distinct.length);
 assert.match(source("navigation/AppNavigator.tsx"), /readingAmbient \|\| androidAmbient \? ambientReadingTheme/);
 assert.match(source("navigation/AppNavigator.tsx"), /enabled=\{Platform.OS === "ios" && !launchVisible\}/);
 assert.match(source("components/AmbientSurfaceBackground.tsx"), /android && moving && !scrolling && !theme.reducedTransparency/);
-assert.match(source("screens/DestinationListScreen.tsx"), /const visibleCards = ambient && selectedCard/);
+const destinationList = source("screens/DestinationListScreen.tsx");
+assert.match(destinationList, /const visibleCards = ambient && selectedCard/);
+assert.doesNotMatch(destinationList, /visibleCards\.some\([^\n]+\) \? <GoogleMapsAttribution/);
+const summary = destinationList.slice(destinationList.indexOf("function AmbientDestinationSummary("), destinationList.indexOf("function DestinationCard("));
+assert.match(summary, /const attribution = Platform\.OS === "android"\s+\? <GoogleMapsAttribution provider=\{item\.place\.provider === "google" \? "google" : item\.routeProvider\}/);
+assert.equal((summary.match(/\{content\}\{attribution\}/g) ?? []).length, 2);
 assert.match(source("screens/WeatherDetailScreen.tsx"), /<AdaptiveFactGrid/);
 
 const manifest = fs.readFileSync("apps/mobile/android/app/src/main/AndroidManifest.xml", "utf8");
