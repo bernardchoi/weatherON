@@ -72,7 +72,7 @@
       "../../assets/auth-providers/*"
     ],
     "ios": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "entitlements": {
