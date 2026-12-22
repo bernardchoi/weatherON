@@ -71,7 +71,7 @@ export function WardrobeFilterControls({
 
   return (
     <>
-      <View style={[styles.filterSelectorRow, Platform.OS === "ios" && (width < 360 || fontScale > 1.3) && { flexDirection: "column" }]} >
+      <View style={[styles.filterSelectorRow, Platform.OS !== "web" && (width < 360 || fontScale > 1.3) && { flexDirection: "column" }]} >
         {onCategoryChange && <WardrobeFilterSelect
           label="종류"
           value={getCategoryFilterLabel(categoryFilter)}
@@ -159,13 +159,13 @@ function WardrobeFilterSelect({
           backgroundColor: active ? theme.cardStrong : theme.cardMuted,
           borderColor: active ? theme.clear : theme.border,
         },
-      ], Platform.OS === "ios" && ambientVisual.filterSelect,
+      ], Platform.OS === "android" && { paddingVertical: 6, flexBasis: "auto" }, Platform.OS === "ios" && ambientVisual.filterSelect,
         Platform.OS === "ios" && { borderWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: active ? theme.cardStrong : "transparent" }]}
     >
       {Platform.OS === "ios" ? <HomePlanMaterial theme={theme} cornerRadius={radius.md} /> : null}
       <View style={[styles.filterSelectCopy, Platform.OS === "ios" && { flexDirection: "row", alignItems: "center", gap: 3 }]}>
         <Text style={[[styles.filterSelectLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.filterSelectLabel]}>{label}</Text>
-        <Text style={[[styles.filterSelectValue, { color: active ? theme.clear : theme.text }], Platform.OS === "ios" && ambientVisual.filterSelectValue]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{value}</Text>
+        <Text style={[[styles.filterSelectValue, { color: active ? theme.clear : theme.text }], Platform.OS === "ios" && ambientVisual.filterSelectValue]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{value}</Text>
       </View>
       {Platform.OS === "ios" ? <Image source={ambientUiIcons.expand} style={{ width: 13, height: 13, tintColor: active ? theme.clear : theme.text }} /> : null}
     </FeedbackPressable>

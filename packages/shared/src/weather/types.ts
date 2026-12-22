@@ -1,7 +1,7 @@
 import type { CountryCode, WeatherSnapshot } from "../types/weather";
 
-// The expanded precipitation vocabulary is an iOS Ambient Surface rollout.
-// Non-iOS consumers keep their existing provider results until explicitly opted in.
+// Native Ambient surfaces distinguish mixed precipitation, hail and unknown weather.
+// Keep legacy mapping for clients that have not opted in.
 export type WeatherConditionMappingProfile = "legacy" | "ambient-v3";
 
 export type WeatherLocationInput = {

@@ -54,7 +54,7 @@ export function OutfitDetailScreen({
   const preview = android ? buildOutfitPreview(fullGuidance, state.outfitContext?.status) : undefined;
   const guidance = preview ? getOutfitOverviewGuidance(preview, state.outfitContext) : undefined;
   const { language } = React.use(LocalizationContext);
-  const localize = (copy: string) => ambient ? translateText(copy, language) : copy;
+  const localize = (copy: string) => ambient || android ? translateText(copy, language) : copy;
   const { fontScale } = useWindowDimensions();
   const layout = useResponsiveLayout();
   const items = Object.entries(state.outfit.items).filter((entry) => Boolean(entry[1]));
@@ -185,7 +185,7 @@ export function OutfitDetailScreen({
                   )}
                 </View>
                 <Text style={[styles.itemSlot, pageStyles.compactCaption, { color: theme.clear }]} numberOfLines={ambient || android ? undefined : 1}>{getOutfitSlotLabel(slot)}</Text>
-                {ambient && item.source === "photo" ? <RawText style={[pageStyles.compactCaption, { color: theme.text, textAlign: "center" }]}>{item.name}</RawText> : <Text style={[pageStyles.compactCaption, { color: theme.text, textAlign: ambient ? "center" : undefined }]}>{item.name}</Text>}
+                {(ambient || android) && item.source === "photo" ? <RawText style={[pageStyles.compactCaption, { color: theme.text, textAlign: "center" }]}>{item.name}</RawText> : <Text style={[pageStyles.compactCaption, { color: theme.text, textAlign: ambient ? "center" : undefined }]}>{item.name}</Text>}
                 <View style={ambient ? { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "center", gap: 5, borderRadius: 14, backgroundColor: theme.cardMuted, paddingHorizontal: 10, paddingVertical: 5 } : undefined}>
                   {ambient ? <Image source={item.owned ? ambientUiIcons.check : ambientUiIcons.add} style={{ width: 16, height: 16, tintColor: item.owned ? theme.muted : theme.warm }} /> : null}
                   <Text style={[pageStyles.compactCaption, { color: item.owned ? theme.muted : theme.warm }]}>{item.owned ? "보유" : "추가 준비"}</Text>

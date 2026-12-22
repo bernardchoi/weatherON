@@ -24,8 +24,8 @@ export function AppEntrySplashScreen({ onCompleteOnboarding, onNavigate }: P0Scr
 }
 
 export function OnboardingSplashScreen({ onCompleteOnboarding, onNavigate }: P0ScreenProps) {
-  if (Platform.OS === "ios") {
-    return <IosWelcome onNext={() => onNavigate("O2")} onSkip={() => onCompleteOnboarding("H1")} />;
+  if (Platform.OS === "ios" || Platform.OS === "android") {
+    return <NativeWelcome onNext={() => onNavigate("O2")} onSkip={() => onCompleteOnboarding("H1")} />;
   }
   return (
     <SplashFrame
@@ -38,7 +38,7 @@ export function OnboardingSplashScreen({ onCompleteOnboarding, onNavigate }: P0S
   );
 }
 
-function IosWelcome({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
+function NativeWelcome({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
@@ -47,7 +47,7 @@ function IosWelcome({ onNext, onSkip }: { onNext: () => void; onSkip: () => void
   return (
     <View style={[styles.root, { paddingHorizontal: layout.screenHorizontalPadding }]}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.welcomeBody}>
-        <View accessible={false} accessibilityElementsHidden style={[styles.welcomeSky, { height: artHeight }]}>
+        <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.welcomeSky, { height: artHeight }]}>
           <Svg width="100%" height="100%" viewBox="0 0 360 240" preserveAspectRatio="xMidYMid meet" style={StyleSheet.absoluteFill}>
             <Defs>
               <RadialGradient id="dawn" cx="50%" cy="55%" rx="50%" ry="50%">

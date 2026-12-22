@@ -112,7 +112,7 @@ export function DestinationListScreen({
   };
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: ambient ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -140,7 +140,7 @@ export function DestinationListScreen({
                 lineHeight: layout.screenTitleLineHeight,
               },
               pageStyles.title,
-              Platform.OS === "ios" && { fontSize: 28, lineHeight: 36, fontWeight: "700" },
+              ambient && { fontSize: 28, lineHeight: 36, fontWeight: "700" },
             ]}
           >
             출발
@@ -157,7 +157,7 @@ export function DestinationListScreen({
           </FeedbackPressable>
         )}
 
-        {Platform.OS === "ios" && hasDestinations ? <Text style={[pageStyles.caption, { color: theme.muted }]}>저장된 목적지</Text> : null}
+        {ambient && hasDestinations ? <Text style={[pageStyles.caption, { color: theme.muted }]}>저장된 목적지</Text> : null}
 
         <AmbientReveal order={1} testID="departure-content" style={styles.destinationList}>
           {hasDestinations ? (
@@ -189,7 +189,7 @@ export function DestinationListScreen({
 
         {hasDestinations ? (
           <View style={styles.secondaryActions}>
-            {Platform.OS === "ios" && savedDestinations.length >= 3 ? (
+            {ambient && savedDestinations.length >= 3 ? (
               <View style={{ padding: 16, borderRadius: 12, backgroundColor: theme.card, gap: 6, alignItems: "center" }}>
                 <Text style={[pageStyles.body, { color: theme.text, textAlign: "center" }]}>목적지 {savedDestinations.length}/3 · 모두 등록했어요</Text>
                 <Text style={[styles.limitHint, { color: theme.muted, textAlign: "center" }]}>기존 목적지를 삭제한 뒤 추가해 주세요.</Text>
@@ -502,18 +502,30 @@ function buildDestinationCards(
 ): DestinationCardModel[] {
   if (!savedDestinations.length) return [];
   const originWeather = care.originWeather;
+  const now = Date.now();
+  const native = Platform.OS === "ios" || Platform.OS === "android";
 
   return savedDestinations.map((destination) => {
-    const destinationWeather = destinationWeatherById[destination.place.id] ?? care.destinationWeather;
-    const destinationRainLegacy = Math.max(destinationWeather.current.rainProbabilityPct, ...destinationWeather.hourly.map((hour) => hour.rainProbabilityPct));
-    const destinationWindLegacy = Math.max(destinationWeather.current.windMs, ...destinationWeather.hourly.map((hour) => hour.windMs));
-    const timing = originAvailable ? getDestinationTiming(destination.travelEstimate, destination.schedulePreference, destination.place.timezone, Date.now(), originWeather.countryCode, destination.place.countryCode, originWeather.locationId) : undefined;
+    const savedWeather = destinationWeatherById[destination.place.id];
+    const matchingWeather = savedWeather?.locationId === destination.place.id ? savedWeather : undefined;
+    const destinationWeather = matchingWeather ?? care.destinationWeather;
+    const timing = originAvailable ? getDestinationTiming(destination.travelEstimate, destination.schedulePreference, destination.place.timezone, now, originWeather.countryCode, destination.place.countryCode, originWeather.locationId) : undefined;
     const arrivalAt = timing?.arrivalAt;
-    const hour = forecastAt(destinationWeather, arrivalAt);
-    const available = Boolean(destinationWeatherById[destination.place.id]) && snapshotReliable(destinationWeather) && hour && (destinationWeather.source !== "weatherkit" || (hour.available?.rainProbability && hour.available.wind));
-    const destinationRain = Platform.OS === "ios" ? available ? hour!.rainProbabilityPct : 0 : destinationRainLegacy;
-    const destinationWind = Platform.OS === "ios" ? available ? hour!.windMs : 0 : destinationWindLegacy;
-    const preparation = buildHomePreparation(destinationWeather, arrivalAt, true);
+    const presentation = getDestinationWeatherPresentation(matchingWeather);
+    // Compare only the hour containing arrival. Reject another destination's
+    // fallback, past trips, and missing values even when adapters use a zero.
+    const hour = native && matchingWeather && snapshotReliable(matchingWeather, now)
+      && arrivalAt && Date.parse(arrivalAt) >= now ? forecastAt(destinationWeather, arrivalAt) : undefined;
+    const available = hour && hour.available?.rainProbability !== false && hour.available?.wind !== false
+      && (destinationWeather.source !== "weatherkit" || (hour.available?.rainProbability && hour.available.wind))
+      && Number.isFinite(hour.rainProbabilityPct) && hour.rainProbabilityPct >= 0 && hour.rainProbabilityPct <= 100
+      && Number.isFinite(hour.windMs) && hour.windMs >= 0;
+    const destinationRain = native ? available ? hour.rainProbabilityPct : 0
+      : Math.max(destinationWeather.current.rainProbabilityPct, ...destinationWeather.hourly.map(item => item.rainProbabilityPct));
+    const destinationWind = native ? available ? hour.windMs : 0
+      : Math.max(destinationWeather.current.windMs, ...destinationWeather.hourly.map(item => item.windMs));
+    const preparation = available ? buildHomePreparation(destinationWeather, arrivalAt, true, now,
+      value => formatTemperature(value, temperatureUnit, { suffix: true })) : undefined;
     const warning = buildDestinationWarning(destination.place.name, destinationRain, destinationWind, destination.alertCondition);
     const warningKind = destinationRain >= destination.alertCondition.rainThresholdPct
       ? "rain"
@@ -524,8 +536,13 @@ function buildDestinationCards(
     const outfitItems = Object.values(outfit.items).filter(Boolean);
 
     return {
-      ...getDestinationWeatherPresentation(destinationWeatherById[destination.place.id]),
-      ...(Platform.OS === "ios" ? { weatherNotice: !available ? "도착 시각 예보 확인 필요" : null, actionText: available ? `${forecastTime(Date.parse(arrivalAt!), destinationWeather)} 도착 무렵 · ${preparation.evidence || preparation.copy.replace(/\n/g, " ")}` : "도착 시각 예보 확인 필요" } : {}),
+      ...presentation,
+      ...(native ? {
+        weatherNotice: available ? null : presentation.weatherNotice ?? "도착 시각 예보 확인 필요",
+        actionText: preparation && arrivalAt
+          ? `${forecastTime(Date.parse(arrivalAt), destinationWeather)} 도착 무렵 · ${preparation.evidence || preparation.copy.replace(/\n/g, " ")}`
+          : "도착 시각 예보 확인 필요",
+      } : {}),
       weatherSource: destinationWeather.source,
       routeProvider: destination.travelEstimate.provider,
       id: destination.place.id,
@@ -535,7 +552,7 @@ function buildDestinationCards(
       originTemp: formatTemperature(originWeather.current.tempC, temperatureUnit),
       destinationTemp: formatTemperature(destinationWeather.current.tempC, temperatureUnit),
       tempDiff: formatTemperatureDelta(destinationWeather.current.tempC - originWeather.current.tempC, temperatureUnit),
-      rainPct: `${Math.round(destinationRain)}%`,
+      rainPct: native && !available ? "—" : `${Math.round(destinationRain)}%`,
       departureTime: schedule.departureTime,
       arrivalTime: schedule.arrivalTime,
       arrivalLabel: nowArrivals?.[destination.place.id] ? "예정 도착" : schedule.arrivalLabel,

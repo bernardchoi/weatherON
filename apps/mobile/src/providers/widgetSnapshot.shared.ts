@@ -52,6 +52,7 @@ export type WeatheronWidgetLocationSnapshot = {
   weatherValidInstant?: string;
   weatherValidTimeZone?: string;
   weatherStale?: boolean;
+  weatherSource?: WeatherSnapshot["source"];
   hourly: WeatheronWidgetHourlySnapshot[];
   nowArrivalAt?: string;
   nowArrivalDescription?: string;
@@ -75,6 +76,7 @@ export type WeatheronWidgetStoreSnapshot = {
   schemaVersion: 2;
   updatedAt: string;
   selectedDestinationId?: string;
+  selectedDestinationName?: string;
   current: WeatheronWidgetLocationSnapshot;
   destinations: WeatheronWidgetLocationSnapshot[];
   localization?: {
@@ -153,7 +155,8 @@ export function createWeatheronWidgetLocationSnapshot(
       ? widgetWeatherValidInstant(weather.observedAt, weather.observedAtUtcOffsetSeconds)
       : undefined,
     weatherValidTimeZone: weather.timezone ?? options.timeZone,
-    weatherStale: weather.stale,
+    weatherStale: weather.source === "cache" || weather.stale,
+    weatherSource: weather.source,
     hourly: weather.hourly.slice(0, 6).map((hour) => ({
       time: hour.time,
       temperatureC: Math.round(hour.tempC),

@@ -40,33 +40,35 @@ export async function endDepartureLiveActivity(): Promise<boolean> {
 }
 
 let automaticSyncQueue = Promise.resolve<DepartureLiveActivityStatus>(unavailableDepartureLiveActivityStatus);
+let automaticSyncRevision = 0;
 
 export async function syncAutomaticDepartureLiveActivity(
   input: DepartureLiveActivityInput | null,
 ): Promise<DepartureLiveActivityStatus> {
-  automaticSyncQueue = automaticSyncQueue.catch(() => unavailableDepartureLiveActivityStatus).then(async () => {
+  const revision = ++automaticSyncRevision;
+  automaticSyncQueue = automaticSyncQueue.then(async () => {
     const status = await getDepartureLiveActivityStatus();
-    if (!status.supported || !status.enabled) return status;
+    // The user may have changed or cancelled the trip while native status was in flight.
+    if (revision !== automaticSyncRevision || !status.supported || !status.enabled) return status;
     const departureMs = input ? new Date(input.departureAt).getTime() : Number.NaN;
+    const accepted = status.active || status.scheduled;
     if (!input || !Number.isFinite(departureMs) || departureMs <= Date.now()) {
-      if (status.active || status.scheduled) await endDepartureLiveActivity();
+      if (accepted) await endDepartureLiveActivity();
       return getDepartureLiveActivityStatus();
     }
+    const sameAcceptedTrip = accepted && status.destinationId === input.destinationId &&
+      status.departureAt && Math.abs(Date.parse(status.departureAt) - departureMs) < 1_000;
     if (input.preserveExistingOnly) {
-      const sameAcceptedTrip = (status.active || status.scheduled) &&
-        status.destinationId === input.destinationId && Boolean(status.departureAt) &&
-        Math.abs(Date.parse(status.departureAt!) - departureMs) < 1_000;
-      if (!sameAcceptedTrip && (status.active || status.scheduled)) await endDepartureLiveActivity();
+      if (!sameAcceptedTrip && accepted) await endDepartureLiveActivity();
       return getDepartureLiveActivityStatus();
     }
-    if (!status.automaticStartSupported && !isDepartureLiveActivityAutoWindow(input.departureAt)) return status;
-    if (
-      (status.active || status.scheduled) &&
-      status.destinationId === input.destinationId &&
-      status.departureAt === input.departureAt &&
-      status.guidance === input.guidance
-    ) return status;
+    // Browsing another destination must not replace a confirmed countdown.
+    if (accepted && status.destinationId && status.destinationId !== input.destinationId && !input.replaceExistingActivity) return status;
+    const inWindow = isDepartureLiveActivityAutoWindow(input.departureAt, Date.now());
+    if (!status.automaticStartSupported && !inWindow) return status;
+    // An inexact Android alarm can be delayed. Catch up when the app resumes.
+    if (sameAcceptedTrip && status.guidance === input.guidance && !(status.scheduled && inWindow)) return status;
     return startDepartureLiveActivity(input);
-  });
+  }).catch(() => getDepartureLiveActivityStatus());
   return automaticSyncQueue;
 }

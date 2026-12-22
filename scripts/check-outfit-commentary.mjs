@@ -130,7 +130,7 @@ function homeOrder() {
  const source = fs.readFileSync('apps/mobile/src/screens/HomeScreen.tsx', 'utf8');
  assert.ok(source.indexOf('<HomeDecisionHero') < source.indexOf('<HomeOutfitPreviewCard'));
  assert.ok(source.indexOf('<HomeOutfitPreviewCard') < source.indexOf('testID="home-plan-card"'));
- assert.match(source, /companionMessage=\{Platform.OS === "ios" \? undefined : companionMessage\}/);
+ assert.match(source, /companionMessage=\{nativeHome \? undefined : companionMessage\}/);
  return true;
 }
 for(const sample of samples) for(const language of ['ko','en','ja']) {

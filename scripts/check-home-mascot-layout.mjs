@@ -68,6 +68,7 @@ for (const compact of [true, false]) {
   assert.ok(flattenStyle(temperature.props.style).fontSize > 0);
   assert.equal(temperature.props.numberOfLines, undefined, 'long temperatures may grow rather than truncate');
   assert.equal(temperature.props.adjustsFontSizeToFit, false);
+  assert.equal(temperature.props.maxFontSizeMultiplier, 1.3);
   for (const node of summaryNodes.filter(n => n.type === 'Text')) {
     assert.equal(node.props.numberOfLines, undefined, 'weather text is not line-clamped');
   }
@@ -97,6 +98,5 @@ for (const compact of [true, false]) {
 }
 assert.doesNotMatch(source.slice(source.indexOf('<View ref={readHeaderRef}'), source.indexOf('testID="home-decision-stack"')), /HomeWeatherMascot/);
 assert.match(source, /state=\{mascotState\}/);
-assert.match(source, /maxFontSizeMultiplier=\{Platform.OS === "ios" \? 1.3 : undefined\}/);
 assert.doesNotMatch(fs.readFileSync('apps/mobile/src/components/HomeWeatherMascot.tsx', 'utf8'), /home-mascot-dark-contrast/);
 console.log('PASS: ' + cases + ' actual hero JSX cases; compact shared summary/character row, narrow and large-type fallback, uncropped reading regions, weather action, ambient measurements, larger character and no dark circle. Geometry/native pixels remain unverified.');

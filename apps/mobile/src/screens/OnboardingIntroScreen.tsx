@@ -11,7 +11,9 @@ import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { cardShadow, radius, spacing } from "../theme/tokens";
 
-const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const nativeLayout = Platform.OS === "ios" || Platform.OS === "android";
+
+const screenIcons = nativeLayout ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 export function OnboardingIntroScreen({ onNavigate, onCompleteOnboarding }: P0ScreenProps) {
   const theme = useAppTheme();
@@ -20,9 +22,9 @@ export function OnboardingIntroScreen({ onNavigate, onCompleteOnboarding }: P0Sc
   return (
     <AppScreen
       title="날씨 보고, 가볍게 나가요"
-      subtitle={Platform.OS === "ios" ? "옷차림부터 나설 시간까지 한눈에 확인해요" : "오늘 챙길 것만 한눈에 보여드림"}
+      subtitle={nativeLayout ? "옷차림부터 나설 시간까지 한눈에 확인해요" : "오늘 챙길 것만 한눈에 보여드림"}
       badge="1 / 4"
-      contentGap={Platform.OS === "ios" ? 12 : undefined}
+      contentGap={nativeLayout ? 12 : undefined}
       showWordmark={false}
       footer={
         <OnboardingFooter
@@ -35,7 +37,7 @@ export function OnboardingIntroScreen({ onNavigate, onCompleteOnboarding }: P0Sc
         />
       }
     >
-      {Platform.OS === "ios" ? (
+      {nativeLayout ? (
         <View style={[styles.briefing, { backgroundColor: theme.cardMuted }]}>
           <OnboardingAmbientScene />
           <View style={styles.briefingCopy}>

@@ -26,13 +26,13 @@ type Props = {
 };
 
 export function NavigationStack(props: Props) {
-  if (Platform.OS === "ios") return <IosStack {...props} />;
+  if (Platform.OS === "ios" || Platform.OS === "android") return <NativeStack {...props} />;
   return <ScreenTransition key={props.route} canGoBack={Boolean(props.backRoute)} onGoBack={props.onGoBack} variant={props.variant}>
     {props.renderScreen(props.route)}
   </ScreenTransition>;
 }
 
-function IosStack({ route, backRoute, onGoBack, renderScreen }: Props) {
+function NativeStack({ route, backRoute, onGoBack, renderScreen }: Props) {
   const [viewportHeight, setViewportHeight] = useState(0);
   const reducedMotion = useReducedMotion();
   const [foreground, setForeground] = useState(AppState.currentState === "active");
@@ -40,6 +40,7 @@ function IosStack({ route, backRoute, onGoBack, renderScreen }: Props) {
     const subscription = AppState.addEventListener("change", state => setForeground(state === "active"));
     return () => subscription.remove();
   }, []);
+  const android = Platform.OS === "android";
   const [stack, setStack] = useState<AppRouteId[]>(() => backRoute && backRoute !== route ? [backRoute, route] : [route]);
   const entrance = useRef({ route, visit: 0, animate: false });
   if (entrance.current.route !== route) {
@@ -51,9 +52,22 @@ function IosStack({ route, backRoute, onGoBack, renderScreen }: Props) {
   const routeRef = useRef(route);
   routeRef.current = route;
   const outfitMotion = useOutfitTransitionHost(route, foreground && reducedMotion === false);
+  // Android owns system Back and mounts only the current page. Keep the measured
+  // viewport, motion preference and image transition host alive across visits.
+  const motionAllowed = foreground && reducedMotion === false;
+  const motionFor = (id: AppRouteId) => ({
+    scene: id, active: id === route, motionAllowed,
+    enabled: motionAllowed && entrance.current.animate && outfitMotion.pendingRoute !== id,
+    visit: entrance.current.visit,
+  });
   return <View ref={outfitMotion.root} style={styles.fill} onLayout={event => { setViewportHeight(event.nativeEvent.layout.height); outfitMotion.onLayout(event); }}>
     <HomeViewportContext.Provider value={viewportHeight}>
     <OutfitMotionContext.Provider value={outfitMotion.context}>
+    {android ? (
+      <AmbientMotionContext.Provider key={route} value={motionFor(route)}>
+        {renderScreen(route)}
+      </AmbientMotionContext.Provider>
+    ) : (
     <ScreenStack key={next[0]} style={StyleSheet.absoluteFill}>
       {next.map((id, index) => <ScreenStackItem
         // Native stack controllers must not regress from active (2) to
@@ -67,12 +81,13 @@ function IosStack({ route, backRoute, onGoBack, renderScreen }: Props) {
         fullScreenSwipeEnabled={index > 0}
         onDismissed={() => { if (routeRef.current === id) onGoBack(); }}>
         <View style={styles.fill} pointerEvents={id === route ? "auto" : "none"} accessibilityElementsHidden={id !== route} importantForAccessibility={id === route ? "auto" : "no-hide-descendants"}>
-          <AmbientMotionContext.Provider value={{ scene: id, active: id === route, motionAllowed: foreground && reducedMotion === false, enabled: foreground && reducedMotion === false && entrance.current.animate && outfitMotion.pendingRoute !== id, visit: entrance.current.visit }}>
+          <AmbientMotionContext.Provider value={motionFor(id)}>
           {renderScreen(id)}
           </AmbientMotionContext.Provider>
         </View>
       </ScreenStackItem>)}
     </ScreenStack>
+    )}
     {outfitMotion.overlay}
     </OutfitMotionContext.Provider>
     </HomeViewportContext.Provider>

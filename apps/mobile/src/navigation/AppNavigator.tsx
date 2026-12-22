@@ -73,9 +73,6 @@ export function AppNavigator() {
   const safeWindowHeight = Math.max(0, height - insets.top - insets.bottom);
   const reservedContentRegion = resolveReservedContentRegion(safeWindowWidth, safeWindowHeight, reservedRegions);
   const navigationContainer = resolveNavigationContainerLayout(reservedContentRegion.width, reservedContentRegion.height);
-  const layout = resolveResponsiveLayout(navigationContainer.contentWidth, navigationContainer.availableHeight, {
-    useSideNavigation: navigationContainer.useSideNavigation,
-  });
   const handleReservedRegionsChange = React.useCallback((nextRegions: ReservedRegion[]) => {
     setReservedRegions((currentRegions) => equalReservedRegions(currentRegions, nextRegions) ? currentRegions : nextRegions);
   }, []);
@@ -100,30 +97,34 @@ export function AppNavigator() {
     if (!["H5", "O3", "M2"].includes(route)) setRainForecastContext(null);
   }, [route]);
   const bottomNavActiveRoute = getBottomNavActiveRoute(route, appState.alertSettingsRouteState?.returnTo, appState.overlayReturnRoutes.H4);
-  const readingAmbient = Platform.OS === "ios" && ambientReadingRouteIds.includes(route);
-  const androidAmbient = Platform.OS === "android" && (route === "H1" || ambientReadingRouteIds.includes(route));
-  // Android shares the reading palette, not the iOS-only host, glass or gestures.
-  const presentationTheme = readingAmbient || androidAmbient ? ambientReadingTheme(theme) : theme;
+  const native = Platform.OS === "ios" || Platform.OS === "android";
+  const readingAmbient = native && ambientReadingRouteIds.includes(route);
+  const fullHomeAmbient = native && route === "H1";
+  const presentationTheme = readingAmbient || (fullHomeAmbient && Platform.OS === "android") ? ambientReadingTheme(theme) : theme;
   const appBackgroundColor = presentationTheme.background;
-  const fullHomeAmbient = Platform.OS === "ios" && route === "H1";
   const ambientContext = route === "G2" ? "destination" : ["C1", "C4"].includes(route) ? "outfit" : ["H1", "H6"].includes(route) ? "origin" : "neutral";
   const ambientWeather = ambientContext === "destination" ? appState.state.destinationWeatherById[appState.selectedDestinationPlace.id] ?? appState.state.destinationCare.destinationWeather : ambientContext === "outfit" ? appState.state.weather : appState.state.destinationCare.originWeather;
-  const ambientLocation = ambientContext === "destination" && ambientWeather.locationId === appState.selectedDestinationPlace.id
+  const matchesDestination = ambientWeather.locationId === appState.selectedDestinationPlace.id;
+  const ambientLocation = ambientContext === "destination" && matchesDestination
     ? { locationId: ambientWeather.locationId, locationName: ambientWeather.locationName, countryCode: ambientWeather.countryCode, coordinate: appState.selectedDestinationPlace.coordinate, timezone: resolveWeatherTimeZone(ambientWeather.countryCode, appState.selectedDestinationPlace.timezone ?? ambientWeather.timezone) }
-    : appState.placeSearchOrigin;
+    : ambientContext === "destination" ? null : appState.placeSearchOrigin;
   const contentBackground = fullHomeAmbient || readingAmbient ? "transparent" : appBackgroundColor;
   const showPrimaryNavigation = shouldShowPrimaryNavigation(route, appState.styleProfileReturnRoute);
-  // Custom navigation does not inherit UIKit's Duo rail placement. Opt into a
-  // rail only from the live container size, never a device name or orientation.
-  const useSideNavigation = Platform.OS === "ios" && layout.useSideNavigation && showPrimaryNavigation;
+  // A split window or hidden dock must not reserve space for a rail that isn't there.
+  const useSideNavigation = native && navigationContainer.useSideNavigation && showPrimaryNavigation;
+  const layout = resolveResponsiveLayout(
+    useSideNavigation ? navigationContainer.contentWidth : navigationContainer.availableWidth,
+    navigationContainer.availableHeight,
+    { useSideNavigation },
+  );
   const renderPrimaryNavigation = (navigationRoute: AppRouteId, placement: "bottom" | "side" = "bottom") => {
     const styleProfileReturnRoute = navigationRoute === "O4" ? appState.styleProfileReturnRoute : null;
     if (!shouldShowPrimaryNavigation(navigationRoute, styleProfileReturnRoute)) return null;
-    const navigationReadingAmbient = Platform.OS === "ios" && ambientReadingRouteIds.includes(navigationRoute);
-    const navigationFullHomeAmbient = Platform.OS === "ios" && navigationRoute === "H1";
+    const navigationReadingAmbient = native && ambientReadingRouteIds.includes(navigationRoute);
+    const navigationFullHomeAmbient = native && navigationRoute === "H1";
     return (
       <BottomNav
-        key={`primary-navigation-${navigationRoute}`}
+        key={Platform.OS === "android" ? "primary-navigation" : `primary-navigation-${navigationRoute}`}
         placement={placement}
         transparentBackground={navigationFullHomeAmbient || navigationReadingAmbient}
         activeRoute={navigationRoute === "O4" ? styleProfileReturnRoute! : getBottomNavActiveRoute(navigationRoute, appState.alertSettingsRouteState?.returnTo, appState.overlayReturnRoutes.H4)}
@@ -367,7 +368,7 @@ export function AppNavigator() {
       {route === "C3" ? <WardrobePresetScreen {...screenProps} /> : null}
       {route === "C4" ? <OutfitDetailScreen {...screenProps} /> : null}
       {route === "H4" ? <UmbrellaScreen {...screenProps} /> : null}
-      {route === "H5" ? (Platform.OS === "ios" ? <IosRainForecastScreen {...screenProps} /> : <RainTimelineScreen {...screenProps} />) : null}
+      {route === "H5" ? (Platform.OS === "ios" || Platform.OS === "android" ? <IosRainForecastScreen {...screenProps} /> : <RainTimelineScreen {...screenProps} />) : null}
       {route === "H6" ? <WeatherDetailScreen {...screenProps} /> : null}
       {route === "H7" ? <TomorrowBriefScreen {...screenProps} /> : null}
       {route === "H3" ? <NotificationCenterScreen {...screenProps} /> : null}
@@ -434,7 +435,7 @@ export function AppNavigator() {
 
   // On iPhone the dock belongs to each native controller. Keeping it as a
   // sibling of ScreenStack lets UIKit move only the body during an interactive
-  // pop. The rail stays outside the stack on wide iOS layouts.
+  // pop. The rail stays outside the stack on wide native layouts.
   const renderScreen = (screenRoute: AppRouteId) => (
     <View style={styles.stackPage}>
       {renderRouteContent(screenRoute)}
@@ -445,7 +446,7 @@ export function AppNavigator() {
   return (
     <AppThemeProvider theme={presentationTheme}>
       <AmbientReadingContext.Provider value={readingAmbient}>
-      <AppAmbientSurface routeId={route} enabled={Platform.OS === "ios" && !launchVisible} backgroundColor={appBackgroundColor} theme={theme} weather={ambientWeather} location={ambientLocation} reliable={ambientContext !== "neutral" && appState.state.weatherProvider.status === "ready" && !appState.state.weatherProvider.fallbackUsed && !ambientWeather.stale && !appState.isWeatherLoading}>
+      <AppAmbientSurface routeId={route} enabled={native && !launchVisible} backgroundColor={appBackgroundColor} theme={theme} weather={ambientWeather} location={ambientLocation} reliable={ambientContext !== "neutral" && (ambientContext !== "destination" || matchesDestination) && appState.state.weatherProvider.status === "ready" && !appState.state.weatherProvider.fallbackUsed && !ambientWeather.stale && !appState.isWeatherLoading}>
       <SafeAreaView
         accessibilityElementsHidden={launchVisible}
         importantForAccessibility={launchVisible ? "no-hide-descendants" : "auto"}
@@ -488,7 +489,7 @@ function isPrimaryTabRoute(route: AppRouteId) {
 }
 
 function shouldShowPrimaryNavigation(route: AppRouteId, styleProfileReturnRoute: P0RouteId | null) {
-  return (isLaunchVisibleP0Route(route) && route !== "G6") || route === "A4" || route === "R1" || route === "R2" || (route === "O4" && styleProfileReturnRoute);
+  return (isLaunchVisibleP0Route(route) && route !== "G6") || route === "A4" || route === "R1" || route === "R2" || (route === "O4" && styleProfileReturnRoute !== null);
 }
 
 function SystemBars({ backgroundColor, isDarkTheme }: { backgroundColor: string; isDarkTheme: boolean }) {

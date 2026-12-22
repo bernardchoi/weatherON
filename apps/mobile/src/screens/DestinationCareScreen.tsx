@@ -8,7 +8,7 @@ import { ambientScreenIconOverrides, ambientUiIcons } from "../ambientAssets";
 import { pageStyles } from "../theme/pageStyles";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
-import { AppState, Image, LocalizedView, Platform, Pressable, RawText, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
+import { AppState, Image, Linking, LocalizedView, Platform, Pressable, RawText, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import { recommendOutfit } from "@weatheron/shared";
 import { uiIconAssets } from "../assets";
 import { BackButton } from "../components/BackButton";
@@ -114,7 +114,8 @@ export function DestinationCareScreen({
   const [arrivalEditorOpen, setArrivalEditorOpen] = useState(false);
   const [directionsMessage, setDirectionsMessage] = useState<string | null>(null);
   const [departureActivityStatus, setDepartureActivityStatus] = useState<DepartureLiveActivityStatus>({
-    supported: Platform.OS === "ios" || Platform.OS === "android",
+    // Do not invite Android users into Settings before the native permission check.
+    supported: ios,
     enabled: false,
     active: false,
   });
@@ -122,7 +123,9 @@ export function DestinationCareScreen({
   const alertTimingCopy = departureReady
     ? (ios ? `${alertTime} 알림` : `${alertTime} 알림 · ${departureTime} 출발`)
     : (ios ? undefined : "출발 시간을 정하면 계산함");
-  const destinationRain = destinationWeather.current.rainProbabilityPct;
+  const showDestinationOutfit = !android || (destinationWeather.locationId === selectedDestinationPlace.id
+    && !destinationWeather.locationUnverified && destinationWeather.source !== "fallback"
+    && destinationWeather.current.tempAvailable !== false && Number.isFinite(destinationWeather.current.tempC));
   const ctaLabel = getCareCtaLabel(permissionReady, destinationCareEnabled);
   const transportLabel = getTransportModeLabel(transportMode);
   const walkUnavailable = selectedDestinationTravelEstimate.transportMode === "walk" && isWalkUnavailable(selectedDestinationTravelEstimate.distanceMeters);
@@ -178,6 +181,10 @@ export function DestinationCareScreen({
           : `앱 실행 중 ${departureLiveActivityAutoLeadMinutes}분 전 시작`
         : destinationCareEnabled ? "시간 계산 후 자동" : "케어 꺼짐";
   const liveActivityNeedsPermission = destinationCareEnabled && departureActivityStatus.supported && !departureActivityStatus.enabled;
+  const openCountdownSettings = android && liveActivityNeedsPermission
+    ? () => Linking.openSettings().catch(() => onOpenAlertSettings("G2", "destination"))
+    : undefined;
+  const CountdownRow = openCountdownSettings ? FeedbackPressable : LocalizedView;
 
   const openDirections = async () => {
     setDirectionsMessage(null);
@@ -271,7 +278,7 @@ export function DestinationCareScreen({
   ]);
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: ios || android ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -464,8 +471,12 @@ export function DestinationCareScreen({
             </FeedbackPressable>
 
             {Platform.OS === "ios" || Platform.OS === "android" ? (
-              <View
+              <CountdownRow
+                accessible
                 accessibilityLabel={`자동 카운트다운, ${liveActivityMeta}`}
+                accessibilityHint={openCountdownSettings ? "기기 알림 설정 열기" : undefined}
+                accessibilityRole={openCountdownSettings ? "button" : undefined}
+                onPress={openCountdownSettings}
                 style={[[styles.quickAction, androidCompact && styles.androidNaturalHeight, { backgroundColor: theme.cardMuted }], Platform.OS === "ios" && [ambientVisual.quickAction, { borderBottomColor: theme.border }]]}
               >
                 <View style={[[styles.quickActionIconFrame, { backgroundColor: `${theme.gold}18` }], Platform.OS === "ios" && ambientVisual.quickActionIconFrame]}>
@@ -475,7 +486,8 @@ export function DestinationCareScreen({
                   <Text style={[[styles.quickActionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.quickActionTitle]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>자동 카운트다운</Text>
                   <Text style={[[styles.quickActionMeta, { color: liveActivityNeedsPermission ? theme.warm : theme.subtle }], Platform.OS === "ios" && ambientVisual.quickActionMeta]} numberOfLines={Platform.OS === "ios" || Platform.OS === "android" ? undefined : 1}>{liveActivityMeta}</Text>
                 </View>
-              </View>
+                {openCountdownSettings ? <Text style={[styles.quickActionChevron, { color: theme.clear }]}>›</Text> : null}
+              </CountdownRow>
             ) : null}
           </View>
           {usesKakaoMap ? (
@@ -487,6 +499,10 @@ export function DestinationCareScreen({
         </AmbientReveal>
 
         <AmbientReveal order={2} testID="care-outfit" style={[[styles.outfitPanel, { backgroundColor: theme.card, borderColor: theme.border }, cardShadow(theme), pageStyles.card], (ios || android) && ambientVisual.outfitPanel, android && { elevation: 0 }]}>
+          {!showDestinationOutfit ? (
+            <Text accessibilityLiveRegion="polite" style={[pageStyles.body, { color: theme.muted }]}>목적지 날씨 확인 중</Text>
+          ) : <>
+          {android && destinationWeather.stale ? <Text style={[pageStyles.caption, { color: theme.warm }]}>이전 날씨 · 업데이트 필요</Text> : null}
           <View style={styles.outfitHeader}>
             <View style={styles.outfitCopy}>
               <Text style={[styles.sectionTitle, pageStyles.sectionTitle, { color: theme.text }]}>목적지 코디</Text>
@@ -497,9 +513,10 @@ export function DestinationCareScreen({
               <Text style={[styles.outfitMatchText, { color: theme.clear }]}>보유 {destinationOutfit.preparation.ownedItemCount}/{destinationOutfit.preparation.totalItemCount}</Text>
             </View>
           </View>
-          <OutfitGrid outfit={destinationOutfit} maxItems={4} compact singleRow={!compactControls && (!ios || fontScale <= 1.3)} />
+          <OutfitGrid outfit={destinationOutfit} maxItems={4} compact singleRow={!compactControls && fontScale <= 1.3} />
           {destinationOutfit.preparation.needsWaterproofOuterwear ? <Text style={[[styles.outfitReason, { color: theme.warm }], Platform.OS === "ios" && ambientVisual.outfitReason]}>방수 겉옷을 따로 확인해요</Text> : null}
           {destinationOutfit.preparation.missingItemNames.length > 0 ? <Text style={[[styles.outfitReason, { color: theme.warm }], Platform.OS === "ios" && ambientVisual.outfitReason]}>추가 준비: {destinationOutfit.preparation.missingItemNames.join(", ")}</Text> : null}
+          </>}
         </AmbientReveal>
 
         {destinationSaved ? (

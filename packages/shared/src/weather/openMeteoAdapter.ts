@@ -8,7 +8,14 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
     throw new Error("Open-Meteo payload has no current weather");
   }
 
-  const hourly = buildHourly(payload, options.conditionProfile);
+  // Open-Meteo's hourly arrays start at local midnight. Do not use a
+  // midnight probability, UV or humidity reading as the current value.
+  const allHours = buildHourly(payload, options.conditionProfile);
+  const currentHour = current.time?.slice(0, 13) ?? "";
+  const index = currentHour ? allHours.findIndex(hour => hour.time.startsWith(currentHour)) : 0;
+  const hourly = index < 0 ? allHours.filter(hour => hour.time.slice(0, 13) > currentHour) : allHours.slice(index);
+  const currentForecast = allHours[index];
+  const humidity = current.relative_humidity_2m ?? payload.hourly?.relative_humidity_2m?.[index];
   const daily = buildDaily(payload, options.conditionProfile);
   const precipitationMm = current.precipitation ?? current.rain ?? current.showers ?? current.snowfall ?? 0;
 
@@ -18,7 +25,7 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
     locationName: options.locationName,
     countryCode: options.countryCode,
     timezone: options.timezone,
-    observedAt: options.observedAt ?? current.time ?? new Date(0).toISOString(),
+    observedAt: options.observedAt ?? observedTime(current.time, payload.utc_offset_seconds),
     observedAtUtcOffsetSeconds: options.observedAt === undefined ? payload.utc_offset_seconds : undefined,
     current: {
       atmosphere: {
@@ -28,17 +35,17 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
       },
       tempAvailable: Number.isFinite(current.temperature_2m),
       feelsLikeAvailable: Number.isFinite(current.apparent_temperature),
-      humidityAvailable: Number.isFinite(current.relative_humidity_2m) || Number.isFinite(getCurrentHourlyHumidity(payload)),
-      rainProbabilityAvailable: hourly[0]?.available?.rainProbability === true,
+      humidityAvailable: Number.isFinite(humidity),
+      rainProbabilityAvailable: currentForecast?.available?.rainProbability === true,
       windAvailable: Number.isFinite(current.wind_speed_10m),
-      tempC: current.temperature_2m ?? hourly[0]?.tempC ?? 0,
-      feelsLikeC: current.apparent_temperature ?? current.temperature_2m ?? hourly[0]?.tempC ?? 0,
+      tempC: current.temperature_2m ?? currentForecast?.tempC ?? 0,
+      feelsLikeC: current.apparent_temperature ?? current.temperature_2m ?? currentForecast?.tempC ?? 0,
       condition: conditionFromOpenMeteo(current.weather_code, options.conditionProfile),
       precipitationMm,
-      rainProbabilityPct: hourly[0]?.rainProbabilityPct ?? (precipitationMm > 0 ? 80 : 0),
+      rainProbabilityPct: currentForecast?.rainProbabilityPct ?? (precipitationMm > 0 ? 80 : 0),
       windMs: kmhToMs(current.wind_speed_10m ?? 0),
-      humidityPct: current.relative_humidity_2m ?? getCurrentHourlyHumidity(payload) ?? 0,
-      uvIndex: current.uv_index ?? payload.hourly?.uv_index?.[0],
+      humidityPct: humidity ?? 0,
+      uvIndex: current.uv_index ?? payload.hourly?.uv_index?.[index],
     },
     hourly,
     daily,
@@ -61,22 +68,15 @@ export function applyLifestyleIndex(snapshot: WeatherSnapshot, payload: Lifestyl
   };
 }
 
-function getCurrentHourlyHumidity(payload: OpenMeteoResponse): number | undefined {
-  const humidityValues = payload.hourly?.relative_humidity_2m;
-  if (!humidityValues?.length) return undefined;
-
-  const currentTime = payload.current?.time;
-  const hourlyTimes = payload.hourly?.time ?? [];
-  if (currentTime) {
-    const exactIndex = hourlyTimes.indexOf(currentTime);
-    if (exactIndex >= 0) return humidityValues[exactIndex];
-
-    const currentHour = currentTime.slice(0, 13);
-    const hourIndex = hourlyTimes.findIndex((time) => time.slice(0, 13) === currentHour);
-    if (hourIndex >= 0) return humidityValues[hourIndex];
-  }
-
-  return humidityValues[0];
+// Preserve the provider's wall time and disambiguate it for Date.parse on
+// devices in another zone. Already offset-aware values pass through intact.
+function observedTime(time?: string, utcOffsetSeconds?: number): string {
+  if (!time) return new Date(0).toISOString();
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/u.test(time) || utcOffsetSeconds === undefined ||
+      !Number.isInteger(utcOffsetSeconds) || utcOffsetSeconds % 60 !== 0 || Math.abs(utcOffsetSeconds) > 18 * 3600) return time;
+  const minutes = Math.abs(utcOffsetSeconds) / 60;
+  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+  return `${time}${utcOffsetSeconds < 0 ? "-" : "+"}${hours}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
 function buildHourly(payload: OpenMeteoResponse, conditionProfile: WeatherNormalizeOptions["conditionProfile"]): HourlyWeather[] {
@@ -95,7 +95,7 @@ function buildHourly(payload: OpenMeteoResponse, conditionProfile: WeatherNormal
     rainProbabilityPct: hourly?.precipitation_probability?.[index] ?? 0,
     precipitationMm: hourly?.precipitation?.[index] ?? 0,
     windMs: kmhToMs(hourly?.wind_speed_10m?.[index] ?? payload.current?.wind_speed_10m ?? 0),
-    condition: conditionFromOpenMeteo(hourly?.weather_code?.[index] ?? payload.current?.weather_code, conditionProfile),
+    condition: conditionFromOpenMeteo(hourly?.weather_code?.[index] ?? (conditionProfile === "ambient-v3" ? undefined : payload.current?.weather_code), conditionProfile),
   }));
 }
 
@@ -111,7 +111,7 @@ function buildDaily(payload: OpenMeteoResponse, conditionProfile: WeatherNormali
     rainProbabilityPct: daily?.precipitation_probability_max?.[index] ?? 0,
     precipitationMm: daily?.precipitation_sum?.[index] ?? 0,
     windMs: kmhToMs(daily?.wind_speed_10m_max?.[index] ?? payload.current?.wind_speed_10m ?? 0),
-    condition: conditionFromOpenMeteo(daily?.weather_code?.[index] ?? payload.current?.weather_code, conditionProfile),
+    condition: conditionFromOpenMeteo(daily?.weather_code?.[index] ?? (conditionProfile === "ambient-v3" ? undefined : payload.current?.weather_code), conditionProfile),
   }));
 }
 

@@ -3,7 +3,6 @@ import React from "react";
 import { Image, Platform, StyleSheet, Text, View } from "../localization/react-native";
 import { AppScreen } from "../components/AppScreen";
 import { FeedbackPressable } from "../components/FeedbackPressable";
-import { uiIconAssets } from "../assets";
 import { ambientUiIcons } from "../ambientAssets";
 import type { P0ScreenProps } from "../navigation/types";
 import { useAppTheme } from "../theme/AppThemeContext";
@@ -34,7 +33,7 @@ export function IosRainForecastScreen({ state, rainForecastContext, onGoBack, al
       if (!enabled && !permissionReady) onRequestPermissionGate("notification", "H5", "rain");
     }} style={[styles.toggle, { borderColor: theme.border }]}>
       <View style={styles.toggleHeading}>
-        <Image source={Platform.OS === "ios" ? ambientUiIcons.notifications : uiIconAssets.myAlerts} style={{ width: 22, height: 22, tintColor: theme.text }} accessibilityElementsHidden importantForAccessibility="no" />
+        <Image source={ambientUiIcons.notifications} style={{ width: 22, height: 22, tintColor: theme.text }} accessibilityElementsHidden importantForAccessibility="no" />
         <Text style={{ color: theme.text, flex: 1, fontSize: 16 }}>강수 예보 알림</Text>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.track, { borderColor: theme.muted, backgroundColor: enabled ? theme.gold : theme.card }]}>
           <View style={[styles.knob, { backgroundColor: enabled ? theme.onAccent : theme.text, alignSelf: enabled ? "flex-end" : "flex-start" }]} />
@@ -44,12 +43,12 @@ export function IosRainForecastScreen({ state, rainForecastContext, onGoBack, al
     </FeedbackPressable>
     <View style={{ gap: 6 }}>
       <Text style={{ color: theme.muted, fontSize: 12 }}>표시된 시간대의 예보예요. 이후 비 그침은 확인되지 않았어요.</Text>
-      {weather ? <Text style={{ color: theme.muted, fontSize: 12 }}>{forecastTime(Date.parse(weather.observedAt), weather)} 자료 기준</Text> : null}
+      {weather && forecast.usable ? <Text style={{ color: theme.muted, fontSize: 12 }}>{forecastTime(Date.parse(weather.observedAt), weather)} 자료 기준</Text> : null}
     </View>
   </AppScreen>;
 }
 const styles = StyleSheet.create({
-  toggle: { minHeight: 44, gap: 8, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  toggle: { minHeight: Platform.OS === "android" ? 48 : 44, gap: 8, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   toggleHeading: { flexDirection: "row", gap: 10, alignItems: "center" },
   track: { width: 50, height: 30, borderWidth: 1, borderRadius: 15, padding: 3, justifyContent: "center" },
   knob: { width: 22, height: 22, borderRadius: 11 },

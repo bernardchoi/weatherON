@@ -39,7 +39,8 @@ export function DestinationAddScreen({
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const { width, fontScale } = useWindowDimensions();
-  const stackedResult = width < 360 || fontScale > 1.3;
+  const native = Platform.OS === "ios" || Platform.OS === "android";
+  const stackedResult = Math.min(layout.width, width) < 360 || fontScale > 1.3;
   const [keyboardVisible, setKeyboardVisible] = React.useState(false);
   const [nearbyPlaces, setNearbyPlaces] = React.useState<P0ScreenProps["placeSearchResults"]>([]);
   const hasInput = placeSearchQuery.trim().length > 0;
@@ -49,15 +50,14 @@ export function DestinationAddScreen({
   const canUseSavedDestination = destinationSaved && (selectedFromResults || selectedFromNearbyPlaces);
   const canUseSelectedDestination = selectedFromResults || selectedFromNearbyPlaces;
   const resultCount = getResultCountLabel(placeSearchStatus, placeSearchResults.length, hasQuery, isPlaceSearchLoading);
-  const resultSortLabel = Platform.OS === "ios" && hasInput ? "관련성 높은 순" : getResultSortLabel(deviceLocationState.location, placeSearchOrigin, state.weather.countryCode);
+  const resultSortLabel = native && hasInput ? "관련성 높은 순" : getResultSortLabel(deviceLocationState.location, placeSearchOrigin, state.weather.countryCode);
   const searchGlassSurface = Platform.OS === "ios" ? undefined : iosGlassSurface(theme, "input", { nativeBackdrop: true });
-  const searchControlGlass = Platform.OS === "ios" ? undefined : iosGlassSurface(theme, "control", { nativeBackdrop: true });
   const ctaLabel = getPrimaryActionLabel(canUseSavedDestination, canUseSelectedDestination, hasQuery);
   const canClearSearch = placeSearchQuery.length > 0 && placeSearchResults.length === 0 && placeSearchStatus !== "loading";
   const duplicateNameCounts = getDuplicateNameCounts(placeSearchResults);
   const visibleResults = React.useMemo(
-    () => sortPlaceSearchResults(placeSearchResults, Platform.OS === "ios" ? getPlaceSearchQueryAlias(placeSearchQuery) : placeSearchQuery, placeSearchOrigin, Platform.OS === "ios"),
-    [placeSearchOrigin, placeSearchQuery, placeSearchResults],
+    () => sortPlaceSearchResults(placeSearchResults, native ? getPlaceSearchQueryAlias(placeSearchQuery) : placeSearchQuery, placeSearchOrigin, native),
+    [native, placeSearchOrigin, placeSearchQuery, placeSearchResults],
   );
   const displayedPlaces = hasInput ? visibleResults : nearbyPlaces;
   const searchSuggestions = React.useMemo(
@@ -108,7 +108,7 @@ export function DestinationAddScreen({
   };
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: native ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -132,7 +132,7 @@ export function DestinationAddScreen({
           <BackButton onPress={onReturnFromDestinationAdd} />
           <View style={styles.headerCopy}>
             <Text style={[styles.title, pageStyles.title, { color: theme.text }]}>목적지 추가</Text>
-            <Text style={[styles.subtitle, { color: theme.subtle }]}>{Platform.OS === "ios" ? "장소를 고르면 출발 날씨를 확인할 수 있어요" : "장소를 고르면 케어 기준이 맞춰짐"}</Text>
+            <Text style={[styles.subtitle, { color: theme.subtle }]}>{native ? "장소를 고르면 출발 날씨를 확인할 수 있어요" : "장소를 고르면 케어 기준이 맞춰짐"}</Text>
           </View>
         </View>
 
@@ -160,14 +160,14 @@ export function DestinationAddScreen({
             style={[[styles.input, { color: theme.text }], Platform.OS === "ios" && ambientVisual.input]}
             value={placeSearchQuery}
           />
-          {(Platform.OS === "ios" || searchControlGlass) && placeSearchQuery.length > 0 ? (
+          {native && placeSearchQuery.length > 0 ? (
             <FeedbackPressable
               accessibilityLabel="목적지 검색어 지우기"
               accessibilityRole="button"
               onPress={() => onSearchPlaces("")}
-              style={[styles.searchClearButton, { backgroundColor: theme.cardMuted, borderColor: theme.border }, searchControlGlass]}
+              style={[styles.searchClearButton, { backgroundColor: theme.cardMuted, borderColor: theme.border }, Platform.OS === "android" && { width: 48, height: 48 }]}
             >
-              <IosGlassBackdrop theme={theme} role="control" style={styles.searchClearBackdrop} />
+              {Platform.OS === "ios" ? <IosGlassBackdrop theme={theme} role="control" style={styles.searchClearBackdrop} /> : null}
               <ClearGlyph color={theme.text} />
             </FeedbackPressable>
           ) : null}
@@ -193,7 +193,7 @@ export function DestinationAddScreen({
 
         {displayedPlaces.length > 0 ? (
           <View style={[[styles.resultPanel, { backgroundColor: theme.cardStrong, borderColor: theme.border }, cardShadow(theme), pageStyles.card], Platform.OS === "ios" && ambientVisual.resultPanel]}>
-            <View style={[styles.resultPanelHeader, { borderBottomColor: theme.border }]}>
+            <View style={[styles.resultPanelHeader, { borderBottomColor: theme.border }, native && { flexWrap: "wrap", paddingVertical: 8 }]}>
               <Text style={[styles.resultPanelTitle, { color: theme.muted }]}>{hasInput ? "검색 결과" : "주변에서 가볼 만한 곳"}</Text>
               <Text style={[styles.resultPanelMeta, { color: theme.gold }]}>{hasInput ? `${resultCount} · ${resultSortLabel}` : resultSortLabel}</Text>
             </View>
@@ -221,8 +221,8 @@ export function DestinationAddScreen({
                     <CategoryIcon color={selected ? theme.onAccent : theme.subtle} />
                   </View>
                   <View style={styles.resultHead}>
-                    <View style={[styles.resultTitleRow, Platform.OS === "ios" && { flexWrap: "wrap" }]}>
-                      <QueryMatchedText value={place.name} query={placeSearchQuery} style={[styles.resultName, { color: selected ? theme.sky : theme.text }, Platform.OS === "ios" && { minWidth: 0, ...(stackedResult ? { flexBasis: "100%" } : {}) }]} matchColor={theme.sky} />
+                    <View style={[styles.resultTitleRow, native && { flexWrap: "wrap" }]}>
+                      <QueryMatchedText value={place.name} query={placeSearchQuery} style={[styles.resultName, { color: selected ? theme.sky : theme.text }, native && { minWidth: 0, ...(stackedResult ? { flexBasis: "100%" } : {}) }]} matchColor={theme.sky} />
                       {duplicate ? (
                         <View style={[styles.smallPill, { borderColor: theme.border }]}>
                           <Text style={[styles.smallPillText, { color: theme.gold }]}>동명이름</Text>
@@ -256,7 +256,7 @@ export function DestinationAddScreen({
               {placeSearchStatus === "error" ? (
                 <SearchRecoveryButton label="다시 시도" accessibilityLabel="목적지 검색 다시 시도" onPress={() => onSearchPlaces(placeSearchQuery)} />
               ) : null}
-              {canClearSearch ? (
+              {!native && canClearSearch ? (
                 <SearchRecoveryButton label="검색어 지우기" accessibilityLabel="목적지 검색어 지우기" onPress={() => onSearchPlaces("")} />
               ) : null}
             </View>
@@ -374,11 +374,11 @@ function QueryMatchedText({
 }) {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const start = normalizedQuery ? value.toLocaleLowerCase().indexOf(normalizedQuery) : -1;
-  if (start < 0) return <RawText style={style} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{value}</RawText>;
+  if (start < 0) return <RawText style={style} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{value}</RawText>;
 
   const end = start + normalizedQuery.length;
   return (
-    <RawText style={style} numberOfLines={Platform.OS === "ios" ? undefined : 1}>
+    <RawText style={style} numberOfLines={Platform.OS === "web" ? 1 : undefined}>
       {value.slice(0, start)}
       <RawText style={{ color: matchColor }}>{value.slice(start, end)}</RawText>
       {value.slice(end)}

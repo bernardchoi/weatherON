@@ -34,6 +34,19 @@ assert.equal(api.buildRainForecast(undefined,context,now).bars.length,0);
 const partial={...weather,hourly:[{...weather.hourly[1],available:{temp:true,rainProbability:true,precipitation:false,wind:true}}]};
 assert.equal(api.buildRainForecast(partial,{...context,targetAt:target},now).bars.length,0);
 assert.match(api.buildOutingCheck(partial,target,now),/一部|일부/);
+for (const source of ["openmeteo", "kma"]) {
+  const supplied = { ...partial, source };
+  assert.equal(api.buildRainForecast(supplied, context, now).bars.length, 0);
+  const missingProbability = { ...hour("2026-10-10T10:00"), available: { rainProbability: false, precipitation: true } };
+  const data = api.buildRainForecast({ ...supplied, hourly: [missingProbability, hour("2026-10-10T11:00")] }, context, now);
+  assert.equal(data.missing, true);
+  assert.equal(data.bars.length, 1);
+  assert.equal(data.maxProbability, 0);
+}
+const kma = { ...weather, source: "kma", observedAt: "2026-10-10T09:00:00+09:00" };
+assert.equal(api.snapshotReliable(kma, Date.parse("2026-10-10T09:59:59+09:00")), true);
+assert.equal(api.snapshotReliable(kma, Date.parse("2026-10-10T10:00:00+09:00")), false);
+assert.equal(api.snapshotReliable({ ...kma, stale: true }, now), false);
 const missingNumber={...weather,hourly:[{...weather.hourly[1],precipitationMm:NaN}]};assert.equal(api.buildRainForecast(missingNumber,null,now).bars.length,0);
 const drop={...weather,current:{...weather.current,tempAvailable:true},hourly:[hour('2026-10-10T10:00',17)]};assert.match(api.buildOutingCheck(drop,target,now),/기온 5°C/);assert.doesNotMatch(api.buildOutingCheck(drop,target,now),/체감/);
 assert.match(api.buildOutingCheck(drop,target,now,v=>`${Math.round(v*9/5)}°F`),/9°F/);
@@ -51,7 +64,7 @@ assert.ok(home.includes('onOpenRainForecast?.(rainContext)'));assert.ok(home.inc
 assert.ok(home.includes('feelsLikeAvailable={hasFeelsLike(currentWeather)}'));
 assert.ok(home.includes('체감 정보 없음'));assert.ok(home.includes('fontScale > 1.3 ? "column" : "row"'));
 const ios=fs.readFileSync('apps/mobile/src/screens/IosRainForecastScreen.tsx','utf8');assert.doesNotMatch(ios,/향후.*hours|강수 완화 예상|이후 외출 부담/);
-const nav=fs.readFileSync('apps/mobile/src/navigation/AppNavigator.tsx','utf8');assert.ok(nav.includes('Platform.OS === "ios" ? <IosRainForecastScreen'));assert.ok(nav.includes('setRainForecastContext(null)'));
+const nav=fs.readFileSync('apps/mobile/src/navigation/AppNavigator.tsx','utf8');assert.ok(nav.includes('Platform.OS === "ios" || Platform.OS === "android" ? <IosRainForecastScreen'));assert.ok(nav.includes('setRainForecastContext(null)'));
 console.log('PASS: outing/Rain actual model — scoped location, missing/partial/stale/fallback, gap/out-of-range dates, midnight/timezone, no false rain end, current feels-like provenance and units. Native layout, user perception and navigation remain separate device QA.');
 
 // Execute the actual native Hero JSX with missing/valid apparent temperature, rather than just matching source.
@@ -108,7 +121,7 @@ console.log('PASS: actual WeatherKit missing-field normalization and navigation 
     StyleSheet: { create: value => value, hairlineWidth: 1 },
     useWindowDimensions: () => ({ fontScale }),
     Platform: { OS: 'ios' },
-    ...Object.fromEntries(['Image', 'Text', 'View', 'ScrollView', 'Pressable'].map(name => [name, name])),
+    ...Object.fromEntries(['Image', 'Text', 'View', 'LocalizedView', 'ScrollView', 'Pressable'].map(name => [name, name])),
   };
   const moduleCache = new Map();
   function loadRainModule(file) {
@@ -161,7 +174,7 @@ console.log('PASS: actual WeatherKit missing-field normalization and navigation 
       smartCareEnabled: options.smartCareEnabled ?? true, onRequestPermissionGate: (...args) => events.push(args),
     } };
   }
-  for (mode of ['light', 'dark']) for (fontScale of [1, 1.6, 2]) {
+  for (native.Platform.OS of ['ios', 'android']) for (mode of ['light', 'dark']) for (fontScale of [1, 1.6, 2]) {
     for (const enabled of [true, false]) for (const permitted of [true, false]) {
       for (const variant of ['valid', 'absent', 'removed', 'stale']) {
         hookState = [];
@@ -203,7 +216,7 @@ console.log('PASS: actual WeatherKit missing-field normalization and navigation 
         nodes.find(node => node.type === 'ScrollView').props.onLayout({ nativeEvent: { layout: { width: 294 } } });
         nodes = render(props);
         const width = buttons(nodes)[0].props.style.width;
-        assert.ok(width >= 44 * fontScale);
+        assert.ok(width >= Math.max(native.Platform.OS === 'android' ? 48 : 44, 44 * fontScale));
         assert.ok(Math.abs(294 / width - Math.round(294 / width)) < 1e-6);
         assert.equal(nodes.find(node => node.type === 'ScrollView').props.snapToInterval, width);
       }
@@ -248,7 +261,7 @@ assert.match(api.buildRainForecast(weather,{...context,targetAt:'2026-10-10T08:3
 const { DatabaseSync } = await import('node:sqlite');
 const storageSource=fs.readFileSync('apps/mobile/src/providers/appStorage.ts','utf8');
 const storageAst=ts.createSourceFile('appStorage.ts',storageSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
-const selectedFunctions=['ensureWeatherSnapshotColumns','writeWeatherSnapshot','readWeatherSnapshotFromRow','hourlyPresence','dailyPresence','weatherPresence','readWeatherPresence','objectRecord','arrayValue','textValue','numberValue','boolValue','removeUndefined','defaultStoredCondition'];
+const selectedFunctions=['ensureWeatherSnapshotColumns','writeWeatherSnapshot','readWeatherSnapshotFromRow','hourlyPresence','dailyPresence','weatherPresence','readWeatherPresence','objectRecord','arrayValue','textValue','numberValue','boolValue','removeUndefined'];
 const storageCode=storageAst.statements.filter(n=>ts.isFunctionDeclaration(n)&&selectedFunctions.includes(n.name?.text)).map(n=>n.getText(storageAst)).join('\n');
 const sqlite=new DatabaseSync(':memory:');
 for(const sql of storageSource.match(/CREATE TABLE IF NOT EXISTS weather_(?:snapshots|hourly|daily)\s*\([\s\S]*?;/g))sqlite.exec(sql);
@@ -280,7 +293,7 @@ await storageBoundary.writeWeatherSnapshot(database,'missing-condition',0,{...we
 row=sqlite.prepare("SELECT * FROM weather_snapshots WHERE role='missing-condition'").get();assert.equal(row.condition,'unknown');assert.equal(sqlite.prepare("SELECT condition FROM weather_hourly WHERE role='missing-condition'").get().condition,'unknown');assert.equal(sqlite.prepare("SELECT condition FROM weather_daily WHERE role='missing-condition'").get().condition,'unknown');
 storageBoundary.Platform.OS='android';
 await storageBoundary.writeWeatherSnapshot(database,'android-missing-condition',0,{...weather,current:{...weather.current,condition:undefined},hourly:[{...weather.hourly[0],condition:undefined}],daily:[{date:'2026-10-11',minTempC:10,maxTempC:20,rainProbabilityPct:0,precipitationMm:0,windMs:2,condition:undefined}]},now);
-row=sqlite.prepare("SELECT * FROM weather_snapshots WHERE role='android-missing-condition'").get();assert.equal(row.condition,'clear');assert.equal(sqlite.prepare("SELECT condition FROM weather_hourly WHERE role='android-missing-condition'").get().condition,'clear');assert.equal(sqlite.prepare("SELECT condition FROM weather_daily WHERE role='android-missing-condition'").get().condition,'clear');
+row=sqlite.prepare("SELECT * FROM weather_snapshots WHERE role='android-missing-condition'").get();assert.equal(row.condition,'unknown');assert.equal(sqlite.prepare("SELECT condition FROM weather_hourly WHERE role='android-missing-condition'").get().condition,'unknown');assert.equal(sqlite.prepare("SELECT condition FROM weather_daily WHERE role='android-missing-condition'").get().condition,'unknown');
 sqlite.close();console.log('PASS: actual SQLite additive/idempotent presence migration, existing data preservation, observed/hourly field-presence round trip and legacy/malformed cache unknowns.');
 // Latest user direction: one friendly action based on destination conditions, readable evidence below.
 const preparation=api.buildHomePreparation;

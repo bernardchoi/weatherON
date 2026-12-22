@@ -38,7 +38,7 @@ export function MyScreen({
   const theme = useAppTheme();
   const character = useProfileCharacter();
   const [characterPickerOpen, setCharacterPickerOpen] = React.useState(false);
-  const ambient = Platform.OS === "ios";
+  const ambient = Platform.OS === "ios" || Platform.OS === "android";
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
   const { language } = React.use(LocalizationContext);
@@ -111,7 +111,7 @@ export function MyScreen({
           <ProfileCharacterButton id={character.id} size={accountSize} onPress={() => setCharacterPickerOpen(true)} />
           <Text style={{ fontSize: profileTitleFontSize, lineHeight: profileTitleLineHeight, fontWeight: "700", color: theme.text, textAlign: "center" }}>{profileTitle}</Text>
           <Text style={[pageStyles.caption, { color: theme.muted, textAlign: "center" }]}>{profileBody}</Text>
-          <View style={{ alignSelf: isAccountReady ? "center" : "stretch", marginTop: isAccountReady ? 12 : 6 }}><FeedbackPressable accessibilityRole="button" accessibilityLabel={profileAction} onPress={openProfile} hapticFeedback="none" style={{ minHeight: isAccountReady ? 44 : 52, paddingHorizontal: 24, paddingVertical: 10, borderRadius: radius.pill, borderWidth: isAccountReady ? StyleSheet.hairlineWidth : 0, borderColor: theme.border, backgroundColor: isAccountReady ? theme.cardStrong : "#FFBF45", alignItems: "center", justifyContent: "center" }}><Text style={{ color: isAccountReady ? theme.text : "#152E38", fontSize: isAccountReady ? 16 : 18, lineHeight: isAccountReady ? 23 : 25, fontWeight: "600", textAlign: "center" }}>{profileAction}</Text></FeedbackPressable></View>
+          <View style={{ alignSelf: isAccountReady ? "center" : "stretch", marginTop: isAccountReady ? 12 : 6 }}><FeedbackPressable accessibilityRole="button" accessibilityLabel={profileAction} onPress={openProfile} hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"} style={{ minHeight: isAccountReady ? Platform.OS === "android" ? 48 : 44 : 52, paddingHorizontal: 24, paddingVertical: 10, borderRadius: radius.pill, borderWidth: isAccountReady ? StyleSheet.hairlineWidth : 0, borderColor: theme.border, backgroundColor: isAccountReady ? theme.cardStrong : "#FFBF45", alignItems: "center", justifyContent: "center" }}><Text style={{ color: isAccountReady ? theme.text : "#152E38", fontSize: isAccountReady ? 16 : 18, lineHeight: isAccountReady ? 23 : 25, fontWeight: "600", textAlign: "center" }}>{profileAction}</Text></FeedbackPressable></View>
         </AmbientReveal> : <View
           style={[
             styles.profileCard,

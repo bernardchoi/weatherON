@@ -30,8 +30,26 @@ const returned=renderHost();assert.equal(returned.type,initial.type);assert.equa
 current=background;canvas=background.render(returned.type,returned.props);
 assert.equal(canvas.props.theme.name,'light');assert.equal(canvas.props.condition,'snow');assert.equal(canvas.props.reliable,false);assert.equal(canvas.props.daylight.timeZone,'America/New_York');assert.equal(daylightEnabled,true);assert.equal(canvas.props.touchContact,undefined);
 current=portal;const fallback={type:'inline'};assert.equal(portal.render(m.HomeAmbientPortal,{enabled:false,interaction,children:fallback}).props.children,fallback);
-native.Platform.OS='android';assert.equal(renderHost(),null,'Android retains inline background ownership');
-console.log('PASS: persistent root canvas identity; hidden render suppression; latest returning weather/location/theme; cleared touch session; inline Android fallback.');
+native.Platform.OS='android';
+const androidCanvas=hooks(), androidPortal=hooks();
+const androidHost=renderHost();
+assert.equal(androidHost.type,initial.type);
+current=androidPortal;
+assert.equal(androidPortal.render(m.HomeAmbientPortal,{enabled:true,interaction:{touchPulse:0,scrolling:true},children:fallback}),null);
+const scrolling=renderHost();
+current=androidCanvas;
+canvas=androidCanvas.render(scrolling.type,scrolling.props);
+assert.equal(canvas.props.scrolling,true);
+assert.equal(canvas.props.lowPowerMode,false);
+props={...props,homeActive:false};
+const reading=renderHost();
+current=androidCanvas;
+canvas=androidCanvas.render(reading.type,reading.props);
+assert.equal(canvas.props.quiet,true);
+assert.equal(canvas.props.scrolling,undefined);
+androidPortal.dispose();
+native.Platform.OS='web';assert.equal(renderHost(),null);
+console.log('PASS: persistent root canvas identity; hidden render suppression; latest returning weather/location/theme; cleared touch session; Android scrolling and quiet mode, web fallback.');
 
 // Execute the real daylight hook with a controlled clock and timers.
 const day=hooks();let clock=100,intervals=new Map(),listeners=new Set(),serial=0,lastDate;

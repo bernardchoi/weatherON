@@ -15,8 +15,8 @@ assert.equal(preview.precipitation, "오늘 18:00 무렵 비 예보");
 assert.equal(helpers.getOutfitOverviewGuidance(preview, {
   reliable: true, currentAvailable: true, status: "오늘 예보 일부 미확인",
 }).coverageNotice, "오늘 예보 일부 미확인");
-assert.match(overview, /const compactGuidance = ambient \|\| android;/u);
-assert.match(overview, /compactGuidance \? <View[^]*primaryAdvice[^]*secondaryAdvice[^]*OutfitPrecipitationRow/u);
+assert.match(overview, /const ambient = Platform\.OS === "ios" \|\| android;/u);
+assert.match(overview, /ambient \? <View[^]*primaryAdvice[^]*secondaryAdvice[^]*OutfitPrecipitationRow/u);
 assert.match(detail, /android-outfit-detail-guidance[^]*guidance\.advice\.map[^]*android-outfit-detail-precipitation/u);
 assert.match(detail, /extraAdviceVisible \? extraAdvice\.map/u);
 assert.match(detail, /androidLargeCopy[^\n]+layout\.width < 350 \|\| fontScale > 1\.3/u);

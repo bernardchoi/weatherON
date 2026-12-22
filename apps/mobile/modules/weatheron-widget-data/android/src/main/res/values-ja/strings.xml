@@ -14,4 +14,5 @@
   <string name="weatheron_condition_hail">ひょう</string>
   <string name="weatheron_condition_mixed">混合降水</string>
   <string name="weatheron_widget_compact_summary">%1$s、%2$s</string>
+  <string name="weatheron_widget_cached_condition">保存済み · %1$s</string>
 </resources>

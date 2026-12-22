@@ -263,8 +263,8 @@ assertSourceIncludes("scripts/check-android-small-screen-layout.mjs", [
   "clipped button text",
   "small touch target",
   "duplicate accessible button label",
-  "비·특보 미리보기",
-  "출발 타이밍",
+  "비와 위험한 날씨를 알려드려요",
+  "출발 알림",
   "notification-center",
 ]);
 assertSourceIncludes("apps/mobile/src/screens/DestinationListScreen.tsx", [

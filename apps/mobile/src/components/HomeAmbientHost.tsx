@@ -16,11 +16,11 @@ type Environment = { enabled: boolean; theme: AppTheme; weather: WeatherSnapshot
 // The decoration, unlike Home's content and touch session, survives tab changes.
 // Latest environment comes from the root, never a retained Home React element.
 const PersistentHomeAmbient = React.memo(function PersistentHomeAmbient({ enabled, theme, weather, location, reliable, interaction, homeActive = true }: Environment & { interaction: Interaction | null }) {
-  const [lowPowerMode, setLowPowerMode] = useState(true);
+  const [lowPowerMode, setLowPowerMode] = useState(Platform.OS === "ios");
   const ambientLocation = location?.locationId === weather.locationId ? location
     : weather.locationId === defaultSeoulWeatherLocation.locationId ? defaultSeoulWeatherLocation : null;
   const daylight = useAmbientDaylight({ coordinate: ambientLocation?.coordinate, timeZone: resolveWeatherTimeZone(weather.countryCode, ambientLocation?.timezone ?? weather.timezone) }, enabled);
-  useLayoutEffect(() => { if (enabled) interaction?.onLowPowerChange?.(lowPowerMode); }, [enabled, interaction?.onLowPowerChange, lowPowerMode]);
+  useLayoutEffect(() => { if (enabled && Platform.OS === "ios") interaction?.onLowPowerChange?.(lowPowerMode); }, [enabled, interaction?.onLowPowerChange, lowPowerMode]);
   return <AmbientSurfaceBackground {...(enabled ? interaction : null)} onScreen={enabled} quiet={!homeActive} theme={ambientHomeTheme(theme, true)} condition={weather.current.atmosphere?.kind ?? weather.current.condition} windMs={weather.current.windAvailable === false ? 0 : weather.current.windMs} precipitationMm={weather.current.atmosphere ? weather.current.atmosphere.precipitationMm ?? 0 : weather.current.precipitationMm} reliable={reliable && weather.current.atmosphere?.conditionAvailable !== false && !weather.locationUnverified && weather.source !== "fallback"} daylight={daylight} touchPulse={enabled ? interaction?.touchPulse ?? 0 : 0} lowPowerMode={lowPowerMode} onLowPowerChange={setLowPowerMode} />;
 }, (previous, next) => !previous.enabled && !next.enabled);
 
@@ -28,7 +28,7 @@ export function HomeAmbientHost({ backgroundColor, children, fallbackInteraction
   const [interaction, setInteraction] = useState<Interaction | null>(null);
   return <HomeAmbientContext.Provider value={setInteraction}>
     <View style={{ flex: 1, backgroundColor }}>
-      {Platform.OS === "ios" ? <PersistentHomeAmbient {...environment} interaction={environment.homeActive === false ? fallbackInteraction ?? null : interaction} /> : null}
+      {Platform.OS === "ios" || Platform.OS === "android" ? <PersistentHomeAmbient {...environment} interaction={environment.homeActive === false ? fallbackInteraction ?? null : interaction} /> : null}
       {children}
     </View>
   </HomeAmbientContext.Provider>;

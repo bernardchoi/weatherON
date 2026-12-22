@@ -102,7 +102,7 @@ export function PolicyDocumentScreen({ selectedPolicyDocument, policyDocumentRet
   const returnLabel = policyDocumentReturnRoute === "A3" ? "약관 동의로 돌아가기" : "정책 목록으로 돌아가기";
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: Platform.OS === "web" ? theme.background : "transparent" }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { width: "100%", maxWidth: layout.contentMaxWidth, gap: layout.settingsContentGap, paddingHorizontal: layout.screenHorizontalPadding, paddingTop: layout.weatherTopPadding }]}

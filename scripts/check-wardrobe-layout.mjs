@@ -15,7 +15,7 @@ function load(file, env) {
 }
 for (const os of ['ios', 'android']) for (const width of [320, 360, 375, 390, 440, 768]) for (const fontScale of [1, 1.3, 1.6, 2]) {
  const layout = { width, isNarrow: width < 390, isTablet: width >= 768, wardrobeGridItemWidth: width >= 768 ? '23%' : width < 390 ? '48%' : '30.8%', wardrobeCardMinHeight: 120, wardrobePresetCardMinHeight: 162, outfitCardGap: 8 };
- const env = { React: { createElement: jsx, useState: v => [v, () => {}] }, Platform: { OS: os }, LayoutAnimation: { Types: {}, Properties: {} }, StyleSheet: { create: v => v }, useAppTheme: () => ({}), useResponsiveLayout: () => layout, useWindowDimensions: () => ({ fontScale }), getOutfitImageSource: () => 'image', outfitImageAssets: { image: 'image' }, getWardrobeCategoryLabel: () => '겉옷', ambientUiIcons: { delete: 'trash' }, uiIconAssets: { trash: 'trash' }, spacing: {}, radius: {}, semanticColor: () => '', AmbientReveal:'View', View: 'View', Text: 'Text', RawText: 'Text', Image: 'Image', FeedbackPressable: 'Button', Pressable: 'Button', AppButton: 'AppButton', Section: 'Section', useAmbientReadingSurface: () => os === 'ios', cardShadow: () => ({}), pageStyles: {} };
+ const env = { React: { createElement: jsx, useState: v => [v, () => {}] }, Platform: { OS: os }, LayoutAnimation: { Types: {}, Properties: {} }, StyleSheet: { create: v => v }, useAppTheme: () => ({}), useResponsiveLayout: () => layout, useWindowDimensions: () => ({ fontScale }), getOutfitImageSource: () => 'image', outfitImageAssets: { image: 'image' }, getWardrobeCategoryLabel: () => '겉옷', ambientUiIcons: { delete: 'trash' }, uiIconAssets: { trash: 'trash' }, spacing: {}, radius: {}, semanticColor: () => '', AmbientReveal:'View', View: 'View', Text: 'Text', RawText: 'Text', Image: 'Image', FeedbackPressable: 'Button', Pressable: 'Button', AppButton: 'AppButton', Section: 'Section', useAmbientReadingSurface: () => true, cardShadow: () => ({}), pageStyles: {} };
  load('apps/mobile/src/screens/WardrobeScreen.tsx', env);
  let opened = 0, removed = 0, restored = 0, toggled = 0;
  const item = { id: 'test', name: '아주 긴 아이템 이름 테스트', imageUrl: 'image', category: 'outer', source: 'photo' };
@@ -24,17 +24,18 @@ for (const os of ['ios', 'android']) for (const width of [320, 360, 375, 390, 44
  const open = all.find(n => n.props.accessibilityLabel?.endsWith('상세 보기'));
  open.props.onPress(); remove.props.onPress(); assert.equal(opened, 1); assert.equal(removed, 1);
  assert.ok(!nodes(open).includes(remove), 'Deletion must remain separate from opening item');
- const button = flatten(remove.props.style); assert.equal(button.width, 44); assert.equal(button.height, 44);
- if (os === 'ios') {
+ const button = flatten(remove.props.style); const target = os === 'android' ? 48 : 44;
+ assert.equal(button.width, target); assert.equal(button.height, target);
+ {
   assert.equal(flatten(tree.props.style).justifyContent, 'flex-start', 'Card must not stretch copy away from footer');
   const name = nodes(open).find(n => text(n) === item.name && n.type === 'Text');
   assert.equal(flatten(name.props.style).minHeight, 0, 'Short names should not reserve a blank second line');
   assert.equal(button.position, 'relative'); assert.equal(button.top, undefined);
   assert.ok(nodes(tree).some(n => n.children?.includes(remove) && text(n).includes('겉옷')), 'Delete belongs in category footer');
  }
- const expectedColumns = os === 'ios' ? fontScale > 1.8 ? 1 : width < 350 || fontScale > 1.3 ? 2 : width >= 768 ? 4 : 3 : undefined;
+ const expectedColumns = fontScale > 1.8 ? 1 : width < 350 || fontScale > 1.3 ? 2 : width >= 768 ? 4 : 3;
  const ownedWidth = flatten(tree.props.style).width;
- if (expectedColumns) assert.ok(parseFloat(ownedWidth) * expectedColumns <= 100);
+ assert.equal(ownedWidth, [null,'100%','47%','30.8%','23%'][expectedColumns]);
  const banner = env.RemovedItemBanner({ itemName: item.name, onRestore: () => restored++, theme: {} });
  nodes(banner).find(n => n.props.accessibilityLabel?.endsWith('복구')).props.onPress(); assert.equal(restored, 1);
  if(os==='ios' && width===440 && fontScale===1) {
@@ -76,4 +77,4 @@ for (const os of ['ios', 'android']) for (const width of [320, 360, 375, 390, 44
   if (os === 'ios') assert.equal(flatten(section.children[0].props.style).gap, contentGap ?? (compact ? 10 : 20));
  }
 }
-console.log('PASS actual wardrobe/preset/Section JSX: iOS/Android, 320–768pt, 1–2x type, compact preset rows, separate 44pt delete footer, open/delete/restore/add/remove callbacks and compact/default sections. Native text measurement remains device QA.');
+console.log('PASS actual wardrobe/preset/Section JSX: iOS/Android, 320–768pt, 1–2x type, compact preset rows, separate 44pt/48dp delete footer, open/delete/restore/add/remove callbacks and compact/default sections. Native text measurement remains device QA.');

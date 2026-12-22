@@ -20,6 +20,7 @@
     android:textSize="13sp" android:textStyle="bold" android:text="@string/weatheron_widget_placeholder_location" android:layout_weight="1" />
     <TextView
     android:id="@+id/weatheron_widget_updated"
+    android:maxWidth="154dp"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:ellipsize="end"

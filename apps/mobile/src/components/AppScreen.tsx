@@ -1,6 +1,6 @@
 import { pageStyles } from "../theme/pageStyles";
 import React from "react";
-import { ScrollView, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle } from "../localization/react-native";
+import { ScrollView, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, useWindowDimensions } from "../localization/react-native";
 import { useAmbientReadingSurface } from "./AmbientReadingSurface";
 import { BackButton } from "./BackButton";
 import { IosGlassBackdrop } from "./IosGlassBackdrop";
@@ -62,6 +62,8 @@ export function AppScreen({
   const barGlass = ambient ? undefined : iosGlassSurface(theme, "bar", { nativeBackdrop: true });
   const inlineHeader = compactHeader && Boolean(onBack);
   const android = Platform.OS === "android";
+  const { fontScale } = useWindowDimensions();
+  const stackHeader = stackedHeader || (android && Boolean(badge || heroAction) && (layout.width < 360 || fontScale > 1.2));
   const sectionGap = contentGap ?? (android ? Math.min(layout.screenContentGap, 12) : layout.screenContentGap);
   return (
     <View style={styles.shell}>
@@ -88,7 +90,7 @@ export function AppScreen({
             compactHeader ? styles.compactHero : null,
             inlineHeader ? styles.inlineHero : null,
             pageStyles.header,
-            stackedHeader && { flexDirection: "column", alignItems: "stretch" },
+            stackHeader && { flexDirection: "column", alignItems: "stretch" },
             {
               gap: inlineHeader ? spacing.xs : compactHeader ? spacing.sm : layout.screenHeaderGap,
               marginBottom: headerBottomSpacing,
@@ -96,11 +98,11 @@ export function AppScreen({
           ]}
         >
           {onBack ? (
-            <View style={[compactHeader ? styles.compactBackButtonSlot : styles.backButtonSlot, stackedHeader && { alignSelf: "flex-start" }]}>
+            <View style={[compactHeader ? styles.compactBackButtonSlot : styles.backButtonSlot, stackHeader && { alignSelf: "flex-start" }]}>
               <BackButton onPress={onBack} />
             </View>
           ) : null}
-          <View style={styles.heroText}>
+          <View style={[styles.heroText, stackHeader && { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }]}>
             <Text
               style={[
                 styles.title,

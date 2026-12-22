@@ -21,7 +21,7 @@ export function PolicyHubScreen({ onOpenPolicyDocument, onGoBack }: P0ScreenProp
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: Platform.OS === "web" ? theme.background : "transparent" }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[

@@ -8,6 +8,8 @@ import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { cardShadow, radius, spacing, type AppTheme } from "../theme/tokens";
 
+const nativeLayout = Platform.OS === "ios" || Platform.OS === "android";
+
 export function AppPermissionsScreen({
   deviceLocationState,
   locationReady,
@@ -22,7 +24,7 @@ export function AppPermissionsScreen({
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
-  const stackHeader = Platform.OS === "ios" && (layout.width < 360 || fontScale > 1.15);
+  const stackHeader = nativeLayout && (layout.width < 360 || fontScale > 1.15);
   const locationCopy = getLocationPermissionCopy(locationReady, weatherLocationMode, deviceLocationState, permissionGateResult);
   const notificationCopy = getNotificationPermissionCopy(permissionReady, smartCareEnabled, permissionGateResult);
   const resultCopy = getPermissionResultCopy(permissionGateResult);
@@ -50,7 +52,7 @@ export function AppPermissionsScreen({
   };
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: nativeLayout ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -58,10 +60,10 @@ export function AppPermissionsScreen({
           {
             width: "100%",
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? 12 : layout.settingsContentGap,
+            gap: nativeLayout ? 12 : layout.settingsContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
-            ...(Platform.OS === "ios" ? { paddingBottom: 16 } : {}),
+            ...(nativeLayout ? { paddingBottom: 16 } : {}),
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -78,7 +80,7 @@ export function AppPermissionsScreen({
                 lineHeight: layout.screenTitleLineHeight,
               },
               pageStyles.title,
-              Platform.OS === "ios" && ambientVisual.title,
+              nativeLayout && ambientVisual.title,
             ]}
           >
             앱 권한 관리
@@ -93,11 +95,11 @@ export function AppPermissionsScreen({
             { ...pageStyles.unboxed, padding: 0 },
           ]}
         >
-          <Text style={[[styles.sectionLabel, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.sectionLabel]}>권한 상태</Text>
+          <Text style={[[styles.sectionLabel, { color: theme.muted }], nativeLayout && ambientVisual.sectionLabel]}>권한 상태</Text>
           {resultCopy ? (
-            <View style={[[styles.resultStrip, { backgroundColor: theme.card, borderColor: resultCopy.tone === "warm" ? theme.warm : theme.success }], Platform.OS === "ios" && ambientVisual.resultStrip]}>
-              <Text style={[[styles.resultTitle, { color: resultCopy.tone === "warm" ? theme.warm : theme.success }], Platform.OS === "ios" && ambientVisual.resultTitle]}>{resultCopy.title}</Text>
-              <Text style={[[styles.resultBody, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.resultBody]}>{resultCopy.body}</Text>
+            <View style={[[styles.resultStrip, { backgroundColor: theme.card, borderColor: resultCopy.tone === "warm" ? theme.warm : theme.success }], nativeLayout && ambientVisual.resultStrip]}>
+              <Text style={[[styles.resultTitle, { color: resultCopy.tone === "warm" ? theme.warm : theme.success }], nativeLayout && ambientVisual.resultTitle]}>{resultCopy.title}</Text>
+              <Text style={[[styles.resultBody, { color: theme.subtle }], nativeLayout && ambientVisual.resultBody]}>{resultCopy.body}</Text>
             </View>
           ) : null}
           <PermissionCard
@@ -131,7 +133,7 @@ export function AppPermissionsScreen({
           />
         </View>
 
-        <View style={[styles.bottomSpacer, Platform.OS === "ios" && { height: 0 }]} />
+        <View style={[styles.bottomSpacer, nativeLayout && { height: 0 }]} />
       </ScrollView>
     </View>
   );
@@ -168,7 +170,7 @@ function PermissionCard({
 }) {
   const color = tone === "clear" ? theme.success : tone === "gold" ? theme.gold : theme.warm;
   const layout = useResponsiveLayout();
-  const ambient = Platform.OS === "ios";
+  const ambient = nativeLayout;
   const { fontScale } = useWindowDimensions();
   const wideCopy = ambient && (layout.width < 360 || fontScale > 1.15);
   const statusPill = <View style={[styles.permissionStatus, { backgroundColor: `${color}22` }, ambient && ambientVisual.permissionStatus]}>
@@ -179,7 +181,7 @@ function PermissionCard({
       <View style={[styles.permissionHeader, ambient && ambientVisual.permissionHeader]}>
         {ambient ? <Image source={label === "위치 권한" ? ambientUiIcons.location : ambientUiIcons.notifications} accessible={false} style={{ width: 32, height: 32, tintColor: theme.text }} /> : <View style={[styles.permissionDot, { backgroundColor: color }]} />}
         <View style={styles.permissionCopy}>
-          <Text style={[[styles.permissionLabel, pageStyles.sectionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.permissionLabel]}>{label}</Text>
+          <Text style={[[styles.permissionLabel, pageStyles.sectionTitle, { color: theme.text }], nativeLayout && ambientVisual.permissionLabel]}>{label}</Text>
           {!ambient ? <Text style={[styles.permissionBody, pageStyles.compactCaption, { color: theme.subtle }]} numberOfLines={1}>{body}</Text> : null}
         </View>
         {!wideCopy ? statusPill : null}
@@ -189,13 +191,13 @@ function PermissionCard({
         <Text style={[ambientVisual.permissionBody, { color: theme.text }]}>{body}</Text>
         <Text style={[ambientVisual.permissionHelper, { color: theme.muted }]}>{helper}</Text>
       </View> : <Text style={[styles.permissionHelper, pageStyles.compactCaption, { color: theme.muted }]} numberOfLines={1}>{helper}</Text>}
-      <View style={[[styles.permissionActions, { gap: actionGap }], Platform.OS === "ios" && ambientVisual.permissionActions]}>
+      <View style={[[styles.permissionActions, { gap: actionGap }], nativeLayout && ambientVisual.permissionActions]}>
         <Pressable accessibilityLabel={`${label} ${primaryLabel}`} accessibilityRole="button" accessibilityState={{ disabled: primaryDisabled }} disabled={primaryDisabled} onPress={onPrimaryPress} style={({ pressed }) => [styles.primaryAction, { backgroundColor: ambient ? "#26514F" : `${color}22`, opacity: primaryDisabled ? 0.55 : ambient && pressed ? 0.72 : 1 }, ambient && ambientVisual.primaryAction]}>
-          <Text style={[[styles.primaryActionText, { color }], Platform.OS === "ios" && [ambientVisual.primaryActionText, { color: "#E3FFF5" }]]}>{primaryLabel}</Text>
+          <Text style={[[styles.primaryActionText, { color }], nativeLayout && [ambientVisual.primaryActionText, { color: "#E3FFF5" }]]}>{primaryLabel}</Text>
         </Pressable>
         {secondaryLabel ? (
           <Pressable accessibilityLabel={`${label} ${secondaryLabel}`} accessibilityRole="button" onPress={onSecondaryPress} style={({ pressed }) => [styles.secondaryAction, { backgroundColor: theme.cardStrong, borderColor: theme.border }, ambient && [ambientVisual.secondaryAction, { opacity: pressed ? 0.72 : 1 }]]}>
-            <Text style={[[styles.secondaryActionText, { color: theme.text }], Platform.OS === "ios" && ambientVisual.secondaryActionText]}>{secondaryLabel}</Text>
+            <Text style={[[styles.secondaryActionText, { color: theme.text }], nativeLayout && ambientVisual.secondaryActionText]}>{secondaryLabel}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -480,7 +482,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// Approved iOS Ambient hierarchy; Android retains its existing presentation.
+// Native reading layout.
 const ambientVisual = StyleSheet.create({
   title: { flex: 1, minWidth: 0, fontSize: 26, lineHeight: 34, fontWeight: "700" },
   permissionHeader: { flexWrap: "wrap", columnGap: 12, rowGap: 8 },

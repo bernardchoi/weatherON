@@ -21,6 +21,8 @@ import { radius, spacing } from "../theme/tokens";
 import { formatOutfitTags, getWardrobeCategoryLabel } from "../utils/outfitLabels";
 import type { WardrobeItem } from "@weatheron/shared";
 
+const nativeLayout = Platform.OS === "ios" || Platform.OS === "android";
+
 const wardrobeCategories = ["outer", "top", "bottom", "shoes", "accessory"] as const;
 
 type WardrobeCategory = (typeof wardrobeCategories)[number];
@@ -98,19 +100,19 @@ export function WardrobePresetScreen({
   return (
     <AppScreen
       title="아이템 추가"
-      subtitle={Platform.OS === "ios" ? undefined : "프리셋에서 골라 내 옷장에 추가"}
-      badge={Platform.OS === "ios" ? undefined : `${ownedCount}/${presetItems.length}`}
+      subtitle={nativeLayout ? undefined : "프리셋에서 골라 내 옷장에 추가"}
+      badge={nativeLayout ? undefined : `${ownedCount}/${presetItems.length}`}
       onBack={onGoBack}
       showWordmark={false}
       compactHeader
       contentPaddingTop={layout.weatherTopPadding}
-      contentGap={Platform.OS === "ios" ? 12 : layout.destinationContentGap}
+      contentGap={nativeLayout ? 12 : layout.destinationContentGap}
     >
-      <Section compact={Platform.OS === "ios"} title="내 옷 사진" caption={Platform.OS === "ios" ? undefined : "내 옷으로 완성하는 오늘의 코디"} accent="clear">
-        <View style={[[styles.photoEntryCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.photoEntryCard, Platform.OS === "ios" && (fontScale > 1.3 || layout.width < 360) && { flexDirection: "column", alignItems: "stretch" }]}>
+      <Section compact={nativeLayout} title="내 옷 사진" caption={nativeLayout ? undefined : "내 옷으로 완성하는 오늘의 코디"} accent="clear">
+        <View style={[[styles.photoEntryCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], nativeLayout && ambientVisual.photoEntryCard, nativeLayout && (fontScale > 1.3 || layout.width < 360) && { flexDirection: "column", alignItems: "stretch" }]}>
           <View style={styles.copy}>
-            <Text style={[[styles.title, { color: theme.text }], Platform.OS === "ios" && ambientVisual.title]}>사진 한 장으로 옷장에 쏙</Text>
-            {Platform.OS !== "ios" ? <Text style={[styles.copyText, { color: theme.muted }]}>
+            <Text style={[[styles.title, { color: theme.text }], nativeLayout && ambientVisual.title]}>사진 한 장으로 옷장에 쏙</Text>
+            {!nativeLayout ? <Text style={[styles.copyText, { color: theme.muted }]}>
               {accountLinked ? "옷 정보는 확인하고 바꿀 수 있어요" : "로그인하고 내 옷을 추가해 보세요"}
             </Text> : null}
           </View>
@@ -118,13 +120,13 @@ export function WardrobePresetScreen({
         </View>
       </Section>
 
-      <View style={[[styles.searchBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.searchBox]}>
+      <View style={[[styles.searchBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], nativeLayout && ambientVisual.searchBox]}>
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder="아이템 이름 검색"
           placeholderTextColor={theme.subtle}
-          style={[[styles.searchInput, { color: theme.text }], Platform.OS === "ios" && ambientVisual.searchInput]}
+          style={[[styles.searchInput, { color: theme.text }], nativeLayout && ambientVisual.searchInput]}
           accessibilityLabel="아이템 이름 검색"
           returnKeyType="search"
         />
@@ -178,7 +180,7 @@ export function WardrobePresetScreen({
         </View>}
       </BottomSheet>
 
-      <Section compact={Platform.OS === "ios"} title="빠른 이동" caption="옷장 반영은 코디 추천과 상세에도 반영됨">
+      <Section compact={nativeLayout} title="빠른 이동" caption="옷장 반영은 코디 추천과 상세에도 반영됨">
         <View style={styles.actions}>
           <AppButton label="코디 보기" onPress={() => onNavigate("C1")} tone="secondary" />
           <AppButton label="내 옷장" onPress={() => onNavigate("C2")} tone="secondary" />
@@ -302,7 +304,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// iOS Ambient image-led wardrobe; original Android layout is retained.
+// Shared image-led wardrobe layout.
 const ambientVisual = StyleSheet.create({
   "photoEntryCard": {
     "backgroundColor": "transparent",

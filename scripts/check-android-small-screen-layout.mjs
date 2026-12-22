@@ -122,7 +122,7 @@ try {
   const puppeteer = await import("puppeteer");
   browser = await puppeteer.default.launch({
     headless: "new",
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--lang=ko-KR"],
   });
 
   for (const viewport of viewports) {
@@ -185,8 +185,8 @@ try {
     console.log(`small-screen: ${viewport.name}/alert-settings`);
     await clickAriaIncludes(page, "알림 설정");
     await assertText(page, "스마트 알림 설정", viewport, "alert-settings");
-    await assertText(page, "비·특보 미리보기", viewport, "alert-settings");
-    await assertText(page, "출발 타이밍", viewport, "alert-settings");
+    await assertText(page, "비와 위험한 날씨를 알려드려요", viewport, "alert-settings");
+    await assertText(page, "출발 알림", viewport, "alert-settings");
     await checkLayout(page, viewport, "alert-settings");
     await screenshot(page, viewport, "alert-settings");
 
@@ -252,10 +252,17 @@ console.log(`android small screen layout check passed: ${evidence.length} screen
 
 async function loadSeededApp(page, state) {
   await page.evaluateOnNewDocument((nextState) => {
+    Object.defineProperty(navigator, "language", { get: () => "ko-KR" });
+    Object.defineProperty(navigator, "languages", { get: () => ["ko-KR", "ko"] });
     localStorage.setItem("weatheron.appState.v1", JSON.stringify(nextState));
     localStorage.setItem("weatheron.notificationState.v1", JSON.stringify({ readNotificationIds: [], notificationHistory: [] }));
   }, state);
-  await page.goto(withCacheBust(previewUrl), { waitUntil: "domcontentloaded", timeout: 25000 });
+  await page.goto(withCacheBust(previewUrl), { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForFunction(
+    (onboarded) => document.body.innerText.includes(onboarded ? "오늘의 코디" : "건너뛰기"),
+    { timeout: 60000 },
+    state.onboardingCompleted,
+  );
   await waitForUi();
 }
 

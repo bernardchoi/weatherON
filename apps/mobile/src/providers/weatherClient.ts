@@ -226,6 +226,7 @@ export function createProxyWeatherClient(options: ProxyWeatherClientOptions): We
     },
     async fetchOpenMeteoForecast(params) {
       const url = new URL("/weather/openmeteo", normalizeBaseUrl(options.weatherApiBaseUrl));
+      url.searchParams.set("forecastDays", "7");
       url.searchParams.set("latitude", String(params.latitude));
       url.searchParams.set("longitude", String(params.longitude));
       url.searchParams.set("timezone", params.timezone ?? "auto");

@@ -70,7 +70,7 @@ export function AppListRow({
   const { fontScale } = useWindowDimensions();
   const { width } = useResponsiveLayout();
   // Opt-in for M1/M3 only; other reading routes keep their current geometry.
-  const editorial = Platform.OS === "ios" && ambient && ambientLayout !== undefined;
+  const editorial = ambient && ambientLayout !== undefined;
   const stackControl = editorial && ambientLayout === "setting" && right !== undefined
     && accessibilityRole !== "switch" && (width < 390 || fontScale > 1.15);
   const color = getToneColor(theme, tone);

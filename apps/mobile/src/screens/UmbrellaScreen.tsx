@@ -1,7 +1,7 @@
 import { AppleWeatherFooter } from "../components/ProviderAttribution";
-import { ambientScreenIconOverrides, ambientUiIcons } from "../ambientAssets";
+import { ambientScreenIconOverrides } from "../ambientAssets";
 import React, { useEffect } from "react";
-import { Platform, Image, Pressable, ScrollView, StyleSheet, Text, View } from "../localization/react-native";
+import { Platform, Image, LocalizedView, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import { uiIconAssets } from "../assets";
 import { BackButton } from "../components/BackButton";
 import type { P0ScreenProps } from "../navigation/types";
@@ -17,10 +17,15 @@ import {
   type UmbrellaRainSignal,
 } from "../utils/umbrellaRainSignals";
 
+const native = Platform.OS === "ios" || Platform.OS === "android";
+
 export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGoBack, onOpenAlertSettings }: P0ScreenProps) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
+  const { fontScale } = useWindowDimensions();
+  const stacked = native && (layout.width < 360 || fontScale > 1.3);
   const umbrella = state.umbrella;
+  const unavailable = state.weather.source === "fallback" || state.weather.locationUnverified;
   const rainBars = buildUmbrellaRainSignals(state.weather);
   const peakWindow = getPeakRainWindow(rainBars);
   const peakRainProbability = getUmbrellaPeakRainProbability(rainBars);
@@ -34,7 +39,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
   }, [umbrellaReviewed, onReviewUmbrella]);
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: native ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -48,11 +53,11 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], Platform.OS === "ios" && ambientVisual.atmosphere]} />
+        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], native && ambientVisual.atmosphere]} />
 
         <View style={styles.header}>
           <BackButton onPress={onGoBack} />
-          <Text style={[[styles.title, { color: theme.text }], Platform.OS === "ios" && ambientVisual.title]}>우산 추천</Text>
+          <Text style={[[styles.title, { color: theme.text }], native && ambientVisual.title]}>우산 추천</Text>
         </View>
 
         <View
@@ -65,14 +70,14 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
               borderColor: getUmbrellaTone(umbrella.level, theme),
             },
             cardShadow(theme),
-          ], Platform.OS === "ios" && ambientVisual.heroCard]}
+          ], native && ambientVisual.heroCard, stacked && styles.stacked]}
         >
-          <View style={[[styles.heroIconFrame, { backgroundColor: `${getUmbrellaTone(umbrella.level, theme)}18` }], Platform.OS === "ios" && ambientVisual.heroIconFrame]}>
+          <View style={[[styles.heroIconFrame, { backgroundColor: `${getUmbrellaTone(umbrella.level, theme)}18` }], native && ambientVisual.heroIconFrame]}>
             <Image source={screenIcons.umbrella} style={[styles.umbrellaIcon, { tintColor: getUmbrellaTone(umbrella.level, theme) }]} resizeMode="contain" />
           </View>
-          <View style={styles.heroCopy}>
+          <View style={[styles.heroCopy, stacked && styles.fullWidth]}>
             <View style={styles.heroTopRow}>
-              <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{getUmbrellaLevelLabel(umbrella.level)}</Text>
+              <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{unavailable ? "—" : getUmbrellaLevelLabel(umbrella.level)}</Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => onOpenAlertSettings("H4", "umbrella")}
@@ -89,83 +94,79 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
                 <Text style={[styles.alertLinkText, { color: theme.muted }]}>알림 기준</Text>
               </Pressable>
             </View>
-            <Text style={[[styles.heroTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTitle]} numberOfLines={2}>{umbrella.title}</Text>
-            <Text style={[[styles.heroMeta, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroMeta]} numberOfLines={1}>{prioritizeShelter ? `${peakWindow} · 실외 이동 보류` : `${peakWindow} · ${recommendedOption?.title}`}</Text>
+            <Text style={[[styles.heroTitle, { color: theme.text }], native && ambientVisual.heroTitle]} numberOfLines={native ? undefined : 2}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text>
+            <Text style={[[styles.heroMeta, { color: theme.muted }], native && ambientVisual.heroMeta]} numberOfLines={native ? undefined : 1}>{unavailable ? "날씨를 다시 확인해 주세요" : prioritizeShelter ? `${peakWindow} · 실외 이동 보류` : `${peakWindow} · ${recommendedOption?.title}`}</Text>
           </View>
         </View>
 
-        <View style={styles.metricRow}>
-          <MetricTile icon="clock" label="피크" value={peakWindow} theme={theme} tone={theme.sky} />
-          <MetricTile icon="drop" label="확률" value={`${peakRainProbability}%`} theme={theme} tone={theme.sky} />
-          <MetricTile icon="wind" label="최대 바람" value={`초속 ${windSpeed.toFixed(0)}m`} theme={theme} tone={getWindTone(windSpeed, theme)} />
-        </View>
+        {!unavailable ? (
+          <>
+            <View style={[styles.metricRow, stacked && styles.stacked]}>
+              <MetricTile icon="clock" label="피크" value={peakWindow} theme={theme} tone={theme.sky} />
+              <MetricTile icon="drop" label="확률" value={`${peakRainProbability}%`} theme={theme} tone={theme.sky} />
+              <MetricTile icon="wind" label="최대 바람" value={`초속 ${windSpeed.toFixed(0)}m`} theme={theme} tone={getWindTone(windSpeed, theme)} />
+            </View>
 
-        <Panel title="비 신호" theme={theme}>
-          <View style={styles.chart}>
-            <View style={styles.chartBars}>
-              {rainBars.map((hour) => {
-                const rainAmount = formatUmbrellaRainAmount(hour.precipitationMm);
-                return (
-                  <View key={hour.time} style={styles.barColumn}>
-                    <View style={[styles.barTrack, { backgroundColor: theme.cardStrong }]}>
-                      <View
-                        style={[
-                          styles.barFill,
-                          {
-                            height: `${hour.signalPercent}%`,
-                            backgroundColor: hour.signalPercent >= 70 ? theme.sky : theme.cardSoft,
-                          },
-                        ]}
+            <Panel title="비 신호" theme={theme}>
+              <ScrollView horizontal contentContainerStyle={styles.chartBars}>
+                {rainBars.map((hour) => {
+                  const amount = formatUmbrellaRainAmount(hour.precipitationMm);
+                  const probability = hour.available?.rainProbability === false || !Number.isFinite(hour.rainProbabilityPct)
+                    ? "—" : `${hour.rainProbabilityPct}%`;
+                  return (
+                    <View key={hour.time} accessible accessibilityRole="text"
+                      style={[styles.barColumn, { minWidth: Math.ceil(48 * Math.max(1, fontScale)) }]}>
+                      <View style={[styles.barTrack, { backgroundColor: theme.cardStrong }]}>
+                        <View style={[styles.barFill, {
+                          height: `${Number.isFinite(hour.signalPercent) ? hour.signalPercent : 0}%`,
+                          backgroundColor: theme.sky,
+                        }]} />
+                      </View>
+                      <Text style={[styles.timeLabel, { color: theme.subtle }, native && ambientVisual.timeLabel]}>{formatHour(hour.time)}</Text>
+                      <Text style={[styles.barValue, { color: theme.text }, native && ambientVisual.barValue]}>{probability}</Text>
+                      {amount && Number.isFinite(hour.precipitationMm) ? (
+                        <Text style={[styles.barValue, { color: theme.muted }, native && ambientVisual.barValue]}>{amount}</Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </Panel>
+
+            {prioritizeShelter ? <Panel title="실외 이동 안내" theme={theme}><LocalizedView accessible testID="umbrella-shelter-priority" accessibilityLabel="우박 신호로 실외 이동 보류" style={[styles.shelterCard, { backgroundColor: `${theme.gold}12`, borderColor: `${theme.gold}55` }]}><Text style={[styles.shelterTitle, { color: theme.gold }]}>우산 종류 선택 보류</Text><Text style={[styles.shelterReason, { color: theme.text }]}>{umbrella.reason}</Text></LocalizedView></Panel> : <Panel title="우산 종류 비교" theme={theme}>
+              <View style={styles.optionGrid}>
+                {umbrellaOptions.map((item) => (
+                  <View
+                    key={item.title}
+                    accessible accessibilityRole="text" accessibilityState={{ selected: item.recommended }}
+                    style={[
+                      styles.optionCard,
+                      stacked && { width: fontScale > 1.6 ? "100%" : "48%" },
+                      {
+                        backgroundColor: item.recommended ? theme.cardStrong : semanticColor(theme, "surfacePassive"),
+                        borderColor: item.recommended ? theme.sky : theme.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.optionIcon}>
+                      <Image
+                        source={screenIcons.umbrella}
+                        style={[styles.smallUmbrellaIcon, { tintColor: item.recommended ? theme.sky : theme.subtle }]}
+                        resizeMode="contain"
                       />
                     </View>
-                    <Text
-                      style={[[styles.barValue, { color: hour.signalPercent >= 70 ? theme.sky : theme.subtle }], Platform.OS === "ios" && ambientVisual.barValue]}
-                      numberOfLines={2}
-                    >
-                      {hour.rainProbabilityPct}%{rainAmount ? `\n${rainAmount}` : ""}
-                    </Text>
+                    <View style={styles.optionCopy}>
+                      <View style={styles.optionTitleRow}>
+                        <Text style={[[styles.optionTitle, { color: theme.text }], native && ambientVisual.optionTitle]}>{item.title}</Text>
+                      </View>
+                      <View style={[[styles.optionSignal, { backgroundColor: item.recommended ? theme.sky : theme.border }], native && ambientVisual.optionSignal]} />
+                    </View>
                   </View>
-                );
-              })}
-            </View>
-            <View style={styles.chartTimes}>
-              <Text style={[[styles.timeLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.timeLabel]}>{formatHourLabel(rainBars[0]?.time ?? "15:00")}</Text>
-              <Text style={[[styles.timeLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.timeLabel]}>{formatHourLabel(rainBars[rainBars.length - 1]?.time ?? "21:00")}</Text>
-            </View>
-          </View>
-        </Panel>
-
-        {prioritizeShelter ? <Panel title="실외 이동 안내" theme={theme}><View testID="umbrella-shelter-priority" accessibilityLabel="우박 신호로 실외 이동 보류" style={[styles.shelterCard, { backgroundColor: `${theme.gold}12`, borderColor: `${theme.gold}55` }]}><Text style={[styles.shelterTitle, { color: theme.gold }]}>우산 종류 선택 보류</Text><Text style={[styles.shelterReason, { color: theme.text }]}>{umbrella.reason}</Text></View></Panel> : <Panel title="우산 종류 비교" theme={theme}>
-          <View style={styles.optionGrid}>
-            {umbrellaOptions.map((item) => (
-              <View
-                key={item.title}
-                style={[
-                  styles.optionCard,
-                  {
-                    backgroundColor: item.recommended ? theme.cardStrong : semanticColor(theme, "surfacePassive"),
-                    borderColor: item.recommended ? theme.sky : theme.border,
-                  },
-                ]}
-              >
-                <View style={styles.optionIcon}>
-                  <Image
-                    source={screenIcons.umbrella}
-                    style={[styles.smallUmbrellaIcon, { tintColor: item.recommended ? theme.sky : theme.subtle }]}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={styles.optionCopy}>
-                  <View style={styles.optionTitleRow}>
-                    <Text style={[[styles.optionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.optionTitle]}>{item.title}</Text>
-                  </View>
-                  <View style={[[styles.optionSignal, { backgroundColor: item.recommended ? theme.sky : theme.border }], Platform.OS === "ios" && ambientVisual.optionSignal]} />
-                </View>
+                ))}
               </View>
-            ))}
-          </View>
-        </Panel>}
-
+            </Panel>}
+          </>
+        ) : null}
         <AppleWeatherFooter modified source={state.weather.source} />
       </ScrollView>
     </View>
@@ -175,8 +176,8 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
 function Panel({ title, theme, children }: { title: string; theme: AppTheme; children: React.ReactNode }) {
   const layout = useResponsiveLayout();
   return (
-    <View style={[[styles.panel, { backgroundColor: theme.card, padding: layout.weatherPanelPadding }, cardShadow(theme)], Platform.OS === "ios" && ambientVisual.panel]}>
-      <Text style={[[styles.panelTitle, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.panelTitle]}>{title}</Text>
+    <View style={[[styles.panel, { backgroundColor: theme.card, padding: layout.weatherPanelPadding }, cardShadow(theme)], native && ambientVisual.panel]}>
+      <Text style={[[styles.panelTitle, { color: theme.muted }], native && ambientVisual.panelTitle]}>{title}</Text>
       {children}
     </View>
   );
@@ -184,10 +185,10 @@ function Panel({ title, theme, children }: { title: string; theme: AppTheme; chi
 
 function MetricTile({ icon, label, value, theme, tone }: { icon: "clock" | "drop" | "wind"; label: string; value: string; theme: AppTheme; tone: string }) {
   return (
-    <View style={[[styles.metricTile, { backgroundColor: theme.card, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.metricTile]}>
+    <View accessible accessibilityRole="text" style={[[styles.metricTile, { backgroundColor: theme.card, borderColor: theme.border }], native && ambientVisual.metricTile]}>
       <ReasonGlyph type={icon} color={tone} />
-      <Text style={[[styles.metricLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.metricLabel]}>{label}</Text>
-      <Text style={[styles.metricValue, { color: theme.text }]} numberOfLines={1}>{value}</Text>
+      <Text style={[[styles.metricLabel, { color: theme.subtle }], native && ambientVisual.metricLabel]}>{label}</Text>
+      <Text style={[styles.metricValue, { color: theme.text }]} numberOfLines={native ? undefined : 1}>{value}</Text>
     </View>
   );
 }
@@ -278,11 +279,9 @@ function formatHour(value: string) {
   return match ? `${Number(match[1])}시` : `${Number(value.slice(0, 2))}시`;
 }
 
-function formatHourLabel(value: string) {
-  return formatHour(value);
-}
-
 const styles = StyleSheet.create({
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  fullWidth: { width: "100%", flex: 0 },
   shell: {
     flex: 1,
   },
@@ -342,6 +341,7 @@ const styles = StyleSheet.create({
   },
   heroTopRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.xs,
@@ -353,7 +353,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   alertLink: {
-    minHeight: 26,
+    minHeight: native ? 44 : 26,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 10,
@@ -383,7 +383,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   metricTile: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     minHeight: 70,
     alignItems: "center",
     justifyContent: "center",
@@ -497,14 +498,12 @@ const styles = StyleSheet.create({
     width: 11,
     top: 11,
   },
-  chart: {
-    gap: spacing.xs,
-  },
   chartBars: {
-    height: 70,
     flexDirection: "row",
-    alignItems: "flex-end",
-    gap: spacing.xs,
+    flexGrow: 1,
+    alignItems: "flex-start",
+    columnGap: spacing.xs,
+    paddingBottom: 6,
   },
   barColumn: {
     flex: 1,
@@ -527,10 +526,6 @@ const styles = StyleSheet.create({
     lineHeight: 10,
     fontWeight: "900",
     letterSpacing: 0,
-  },
-  chartTimes: {
-    flexDirection: "row",
-    justifyContent: "space-between",
   },
   timeLabel: {
     fontSize: 10,
@@ -587,9 +582,9 @@ const styles = StyleSheet.create({
   },
 });
 
-const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = native ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
-// Approved Ambient reading hierarchy; Android retains its original styles.
+// Native Ambient surfaces share the same reading hierarchy.
 const ambientVisual = StyleSheet.create({
   "atmosphere": {
     "display": "none"
@@ -599,6 +594,7 @@ const ambientVisual = StyleSheet.create({
     "borderWidth": 0,
     "borderRadius": 0,
     "shadowOpacity": 0,
+    "elevation": 0,
     "paddingHorizontal": 0,
     "paddingVertical": 18,
     "gap": 16
@@ -616,6 +612,7 @@ const ambientVisual = StyleSheet.create({
     "borderWidth": 0,
     "borderRadius": 0,
     "shadowOpacity": 0,
+    "elevation": 0,
     "paddingHorizontal": 0,
     "paddingVertical": 18,
     "gap": 16

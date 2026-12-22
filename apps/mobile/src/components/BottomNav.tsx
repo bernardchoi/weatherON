@@ -18,7 +18,7 @@ import { filledV3Tabs } from "../filledV3Assets";
 import { ambientPalette } from "../theme/ambientSurface";
 import { bottomNavRoutes, type P0RouteId } from "../navigation/routes";
 import { useAppTheme } from "../theme/AppThemeContext";
-import { androidMaterialColor, androidMaterialRipple, androidMaterialSurface } from "../theme/androidMaterial";
+import { androidMaterialColor, androidMaterialRipple, androidMaterialSurface, isAndroidDynamicColorAvailable } from "../theme/androidMaterial";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { iosGlassSurface } from "../theme/iosGlass";
 import { colorWithAlpha, type AppTheme } from "../theme/tokens";
@@ -67,7 +67,8 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
   const draggedIndexRef = useRef(activeIndex);
   const didSwitchTabRef = useRef(false);
   const iosColors = getIosTabColors(theme);
-  const activeColor = ambientPalette(theme).accent;
+  const dynamic = isAndroidDynamicColorAvailable() && theme.dynamicColorEnabled;
+  const activeColor = dynamic ? androidMaterialColor(theme, "onSecondaryContainer") : ambientPalette(theme).accent;
   const navigationBackground = isIos
     ? iosGlassSurface(theme, "dock", { nativeBackdrop: useNativeSurface })
     : androidMaterialSurface(theme, "navigation");
@@ -163,12 +164,12 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
   };
 
   return (
-    <View style={[styles.dockWrap, sideRail && styles.railWrap, { backgroundColor: isIos && transparentBackground ? "transparent" : activeTabRoute === "H1" ? ambientPalette(theme).background : theme.background }]}>
+    <View style={[styles.dockWrap, sideRail && styles.railWrap, { backgroundColor: transparentBackground ? "transparent" : activeTabRoute === "H1" ? ambientPalette(theme).background : theme.background }]}>
       <View
         style={[
           styles.dockFrame,
           sideRail && styles.railFrame,
-          isIos ? sideRail ? styles.railIosDockFrame : styles.iosDockFrame : styles.androidDockFrame,
+          isIos ? sideRail ? styles.railIosDockFrame : styles.iosDockFrame : !sideRail && styles.androidDockFrame,
           {
             maxWidth: layout.bottomNavMaxWidth,
             paddingHorizontal: sideRail ? 8 : layout.bottomNavHorizontalPadding,
@@ -206,7 +207,7 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
             const active = route.id === activeTabRoute;
             const label = translateText(route.label, language);
             const iconColor = active ? activeColor : ambientPalette(theme).muted;
-            const labelColor = active ? ambientPalette(theme).accentLabel : ambientPalette(theme).muted;
+            const labelColor = active ? dynamic ? androidMaterialColor(theme, "primary") : ambientPalette(theme).accentLabel : ambientPalette(theme).muted;
             return (
               <TabButton
                 key={route.id}
@@ -297,7 +298,7 @@ function TabContent({
   const labelMotion = {
     opacity: transition.interpolate({
       inputRange: [0, 1],
-      outputRange: [isIos ? 1 : 0.78, 1],
+      outputRange: [Platform.OS === "web" ? 0.78 : 1, 1],
     }),
     transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }],
   };
@@ -309,7 +310,7 @@ function TabContent({
           styles.iconContainer,
           isIos ? { height: 34 } : null,
           !isIos ? styles.androidIconContainer : null,
-          active && !isIos ? { backgroundColor: ambientPalette(theme).selected } : null,
+          active && !isIos ? { backgroundColor: isAndroidDynamicColorAvailable() && theme.dynamicColorEnabled ? androidMaterialColor(theme, "secondaryContainer") : ambientPalette(theme).selected } : null,
           iconMotion,
         ]}
       >
@@ -405,7 +406,7 @@ function TabIcon({
   return (
     <Image
       source={source}
-      style={[styles.iconImage, useHighContrastSize ? styles.iosDarkIconImage : null, { tintColor: filledSource ? undefined : color }]}
+      style={[styles.iconImage, useHighContrastSize ? styles.iosDarkIconImage : null, { tintColor: filledSource && !(active && isAndroidDynamicColorAvailable() && theme.dynamicColorEnabled) ? undefined : color }]}
       resizeMode="contain"
     />
   );
@@ -502,6 +503,7 @@ const styles = StyleSheet.create({
   },
   androidIconContainer: {
     width: 64,
+    maxWidth: "90%",
     height: 32,
     borderRadius: 16,
   },
@@ -536,6 +538,8 @@ const styles = StyleSheet.create({
   },
   androidLabel: {
     marginTop: 2,
+    maxWidth: "100%",
+    lineHeight: 16,
     fontSize: 12,
     fontWeight: "700",
   },

@@ -1,7 +1,6 @@
 import React, { useState } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
+import { Image, LocalizedView, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import type { WeatherSnapshot } from "@weatheron/shared";
-import { uiIconAssets } from "../assets";
 import { ambientUiIcons } from "../ambientAssets";
 import { FeedbackPressable } from "../components/FeedbackPressable";
 import { useAppTheme } from "../theme/AppThemeContext";
@@ -41,7 +40,7 @@ export function IosRainForecastChart({ weather, context, now, forecast }: { weat
   if (!slots.length) return null;
   const selected = slots.find(slot => slot.at === selectedAt) ?? slots[0];
   const ceiling = rainAmountCeiling(Math.max(0, ...forecast.bars.map(h => h.precipitationMm)));
-  const minimumWidth = Math.max(44, Math.ceil(44 * fontScale));
+  const minimumWidth = Math.max(Platform.OS === "android" ? 48 : 44, Math.ceil(44 * fontScale));
   const visibleColumns = Math.max(1, Math.floor(plotWidth / minimumWidth));
   const columnWidth = plotWidth > 0 ? Math.max(minimumWidth, plotWidth / Math.min(slots.length, visibleColumns)) : minimumWidth;
   const amountHeight = Math.max(120, 80 * fontScale);
@@ -55,7 +54,7 @@ export function IosRainForecastChart({ weather, context, now, forecast }: { weat
     : `${forecastTime(slot.at, weather)}–${forecastTime(slot.end, weather)}, 예보 미확인`;
   return <View style={styles.section}>
     <View style={styles.heading}>
-      <Image source={Platform.OS === "ios" ? ambientUiIcons.droplet : uiIconAssets.drop} style={[styles.icon, { tintColor: theme.text }]} accessibilityElementsHidden importantForAccessibility="no" />
+      <Image source={ambientUiIcons.droplet} style={[styles.icon, { tintColor: theme.text }]} accessibilityElementsHidden importantForAccessibility="no" />
       <Text style={[styles.sectionTitle, { color: theme.text }]}>시간별 강수량</Text>
       <Text style={{ color: theme.muted }}>mm · 1시간</Text>
     </View>
@@ -101,20 +100,20 @@ export function IosRainForecastChart({ weather, context, now, forecast }: { weat
       <Text style={{ color: theme.muted, fontSize: 12 }}>아래: 강수확률 · 0–100%</Text>
       {slots.some(s => !s.hour) ? <Text style={{ color: theme.muted, fontSize: 12 }}>╱ ? 예보 미확인 · ⋯ 시간 간격</Text> : null}
     </View>
-    <View testID="rain-selected-detail" accessible accessibilityLiveRegion="polite" accessibilityLabel={label(selected)} style={[styles.selection, { borderColor: theme.border }]}>
+    <LocalizedView testID="rain-selected-detail" accessible accessibilityLiveRegion="polite" accessibilityLabel={label(selected)} style={[styles.selection, { borderColor: theme.border }]}>
       <Text style={{ color: theme.muted }}>{forecastTime(selected.at, weather)}{selected.end - selected.at > HOUR ? `–${forecastTime(selected.end, weather)}` : ""}</Text>
       {selected.hour ? <View style={styles.values}>
         <Text style={[styles.value, { color: theme.text }]}>{selected.hour.precipitationMm}<Text style={styles.unit}> mm / 1시간</Text></Text>
         <Text style={[styles.value, { color: theme.text }]}>{selected.hour.rainProbabilityPct}<Text style={styles.unit}> % 확률</Text></Text>
       </View> : <Text style={{ color: theme.text }}>예보 미확인 · 강수 없음이 아니에요</Text>}
-    </View>
+    </LocalizedView>
     <FeedbackPressable testID="rain-details-toggle" accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.disclosure}>
       <Text style={{ color: theme.text }}>{expanded ? "시간별 수치 접기 −" : "시간별 수치 펼치기 +"}</Text>
     </FeedbackPressable>
-    {expanded ? <View testID="rain-details-table" style={{ gap: 12 }}>{slots.map(slot => <View key={slot.at} accessible accessibilityLabel={label(slot)} style={[styles.detailRow, { borderBottomColor: theme.border }]}>
+    {expanded ? <View testID="rain-details-table" style={{ gap: 12 }}>{slots.map(slot => <LocalizedView key={slot.at} accessible accessibilityLabel={label(slot)} style={[styles.detailRow, { borderBottomColor: theme.border }]}>
       <Text style={{ color: theme.muted }}>{forecastTime(slot.at, weather)}{slot.end - slot.at > HOUR ? `–${forecastTime(slot.end, weather)}` : ""}</Text>
       <Text style={{ color: theme.text }}>{slot.hour ? `${slot.hour.rainProbabilityPct}% · ${slot.hour.precipitationMm}mm` : "예보 미확인"}</Text>
-    </View>)}</View> : null}
+    </LocalizedView>)}</View> : null}
   </View>;
 }
 
@@ -126,5 +125,5 @@ const styles = StyleSheet.create({
   legend: { gap: 4, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   selection: { gap: 6, paddingVertical: 6 }, values: { flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "baseline" },
   value: { fontSize: 26, fontWeight: "600" }, unit: { fontSize: 13, fontWeight: "400" },
-  disclosure: { minHeight: 44, justifyContent: "center" }, detailRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  disclosure: { minHeight: Platform.OS === "android" ? 48 : 44, justifyContent: "center" }, detailRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
 });

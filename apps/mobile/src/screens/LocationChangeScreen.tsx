@@ -61,12 +61,19 @@ export function LocationChangeScreen({
         <SearchGlyph color={theme.subtle} />
         <TextInput
           accessibilityLabel="동 읍 면 검색"
+          returnKeyType="search"
           value={placeSearchQuery}
           onChangeText={onSearchPlaces}
           placeholder="동/읍/면 또는 장소 검색"
           placeholderTextColor={theme.subtle}
           style={[[styles.searchInput, { color: theme.text }], Platform.OS === "ios" && ambientVisual.searchInput]}
         />
+        {Platform.OS === "android" && placeSearchQuery.length > 0 && !showShortQueryHint && !canClearSearch ? (
+          <Pressable accessibilityLabel="위치 검색어 지우기" accessibilityRole="button" onPress={() => onSearchPlaces("")}
+            style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: theme.text, fontSize: 24 }}>×</Text>
+          </Pressable>
+        ) : null}
       </View>
       {showShortQueryHint ? (
         <View style={[styles.searchHint, { backgroundColor: theme.cardStrong, borderColor: theme.border }, cardShadow(theme)]}>

@@ -26,12 +26,13 @@ const declarationIndex = name => statements.findIndex(node =>
   ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration =>
     ts.isIdentifier(declaration.name) && declaration.name.text === name));
 const androidHomeIndex = declarationIndex("androidHome");
+const nativeHomeIndex = declarationIndex("nativeHome");
 const start = declarationIndex("compactSameDestination");
 const end = declarationIndex("refreshMessage");
-assert.ok(androidHomeIndex >= 0 && androidHomeIndex < start && end > start,
+assert.ok(androidHomeIndex >= 0 && nativeHomeIndex > androidHomeIndex && nativeHomeIndex < start && end > start,
   "Expected the production Android platform flag before the departure declarations.");
 // The departure slice reads this flag when calculating its Android layout.
-const declarations = [statements[androidHomeIndex], ...statements.slice(start, end)]
+const declarations = [statements[androidHomeIndex], statements[nativeHomeIndex], ...statements.slice(start, end)]
   .map(node => node.getText(ast)).join("\n");
 let control, explanation;
 function visit(node) {
@@ -126,14 +127,14 @@ for (const destinationReady of [true, false]) {
     } else assert.doesNotMatch(text, /최신 조회|이전 조회 기준 참고|조회 2026/, label);
   } else {
     assert.doesNotMatch(text, /지금 출발|최신 조회|이전 조회 기준 참고/, label);
-    if (platform !== "ios" || past || travelStatus !== "ready") assert.ok(text.includes(body), label);
+    if (platform === "web" || past || travelStatus !== "ready") assert.ok(text.includes(body), label);
     else assert.equal(all.some(n => n.props.testID === "home-departure-explanation"), false, label);
   }
   const button = all.find(n => n.type === "Pressable");
   if (description) assert.ok(button.props.accessibilityLabel.includes(description), label);
   if (!past && travelStatus === "ready") {
     assert.match(button.props.accessibilityLabel, timeBasis === "arrival" ? /^추천 출발 10:00.*목표 도착 10:40.*예상 소요 40분/ : /^도착 예상 10:40.*예상 소요 40분/, label);
-    if (platform === "ios") assert.match(text, timeBasis === "arrival" ? /^추천 출발 10:00$/ : /^도착 예상 10:40$/, label);
+    if (platform !== "web") assert.match(text, timeBasis === "arrival" ? /^추천 출발 10:00$/ : /^도착 예상 10:40$/, label);
   }
   const iosExplanation = all.find(n => n.props.testID === "home-departure-explanation");
   if (iosExplanation) {

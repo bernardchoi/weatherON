@@ -20,13 +20,13 @@ console.log('PASS actual HomeValueTransition lifecycle: mount/query/unchanged/va
 // Execute the real persistent stack and Home's viewport binding across tab remounts.
 const stackSource=fs.readFileSync('apps/mobile/src/components/NavigationStack.tsx','utf8');
 const stackAst=ts.createSourceFile('stack.tsx',stackSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
-const stackCode=stackAst.statements.filter(n=>ts.isFunctionDeclaration(n)&&['IosStack','reconcileScreenStack'].includes(n.name?.text)).map(n=>n.getText(stackAst).replace(/^export /,'')).join('\n');
+const stackCode=stackAst.statements.filter(n=>ts.isFunctionDeclaration(n)&&['NativeStack','reconcileScreenStack'].includes(n.name?.text)).map(n=>n.getText(stackAst).replace(/^export /,'')).join('\n');
 let slot=0;const slots=[];
-const stackContext={useSafeAreaInsets:()=>({top:62,bottom:34}),useWindowDimensions:()=>({height:956,width:440}),ambientReadingRouteIds:['C1','M1'],AmbientReadingSurface:'AmbientReadingSurface',React:{createElement:(type,props,...children)=>({type,props,children})},useState:v=>{const i=slot++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return[slots[i],v=>{slots[i]=v}]},useRef:v=>{const i=slot++;return slots[i]??(slots[i]={current:v})},useAppTheme:()=>({background:'#000'}),useReducedMotion:()=>false,HomeViewportContext:{Provider:'ViewportProvider'},View:'View',ScreenStack:'ScreenStack',ScreenStackItem:'ScreenStackItem',styles:{fill:{}},StyleSheet:{absoluteFill:{}}};
+const stackContext={Platform:{OS:"ios"},useSafeAreaInsets:()=>({top:62,bottom:34}),useWindowDimensions:()=>({height:956,width:440}),ambientReadingRouteIds:['C1','M1'],AmbientReadingSurface:'AmbientReadingSurface',React:{createElement:(type,props,...children)=>({type,props,children})},useState:v=>{const i=slot++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return[slots[i],v=>{slots[i]=v}]},useRef:v=>{const i=slot++;return slots[i]??(slots[i]={current:v})},useAppTheme:()=>({background:'#000'}),useReducedMotion:()=>false,HomeViewportContext:{Provider:'ViewportProvider'},View:'View',ScreenStack:'ScreenStack',ScreenStackItem:'ScreenStackItem',styles:{fill:{}},StyleSheet:{absoluteFill:{}}};
 stackContext.OutfitMotionContext={Provider:'OutfitProvider'};stackContext.useOutfitTransitionHost=()=>({root:{current:null},context:{},onLayout(){},overlay:null});
 stackContext.useEffect=()=>{};stackContext.AppState={currentState:'active',addEventListener:()=>({remove(){}})};stackContext.AmbientMotionContext={Provider:'MotionProvider'};
 vm.createContext(stackContext);vm.runInContext(ts.transpileModule(stackCode,{compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText,stackContext);
-function stackRender(route,backRoute){slot=0;return stackContext.IosStack({route,backRoute,onGoBack(){},renderScreen:()=>null})}
+function stackRender(route,backRoute){slot=0;return stackContext.NativeStack({route,backRoute,onGoBack(){},renderScreen:()=>null})}
 let frame=stackRender('H1');assert.equal(typeof frame.props.onLayout,'function','Measure viewport at persistent stack, not remounted Home');
 frame.props.onLayout({nativeEvent:{layout:{height:757}}});
 for(const route of ['H1','C1','H1','D1','H1']){
@@ -42,3 +42,24 @@ const visit=policies.find(p=>p.active).visit;frame=stackRender('M1');assert.equa
 frame=stackRender('A4','M1');policies=motionValues(frame);assert.equal(policies.filter(p=>p.active).length,1);assert.equal(policies.find(p=>p.active).enabled,true,'Fresh detail content can overlap the native push');
 frame=stackRender('M1');assert.equal(motionValues(frame).find(p=>p.active).enabled,false,'A retained screen must not replay entrance after an interactive pop');
 console.log('PASS actual stack entrance policy: primary tab visits, unchanged data, detail push and retained native-pop return.');
+
+slots.length=0;
+stackContext.Platform.OS='android';
+frame=stackRender('H1');
+frame.props.onLayout({nativeEvent:{layout:{height:710}}});
+for(const [route,back] of [['C1'],['H1'],['H5','H1'],['H1']]) {
+ frame=stackRender(route,back);
+ assert.equal(frame.children[0].props.value,710);
+ const policy=motionValues(frame);
+ assert.equal(policy.length,1,'Android mounts only the current page');
+ assert.equal(policy[0].scene,route);
+ assert.equal(policy[0].active,true);
+ assert.equal(policy[0].motionAllowed,true);
+ if(route==='C1')assert.equal(policy[0].enabled,true);
+}
+frame.props.onLayout({nativeEvent:{layout:{height:432}}});
+stackContext.useReducedMotion=()=>true;
+frame=stackRender('M1');
+assert.equal(frame.children[0].props.value,432);
+assert.equal(motionValues(frame)[0].enabled,false);
+console.log('PASS Android tab return, system back, resized viewport and reduced motion');

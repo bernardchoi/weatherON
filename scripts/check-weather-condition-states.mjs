@@ -29,9 +29,9 @@ for (const [code, expected] of [["Hail", "hail"], ["Sleet", "sleet"], ["WintryMi
   assert.equal(conditionFromWeatherKit(code, "ambient-v3"), expected, `iOS WeatherKit ${code}`);
 }
 
-for (const [pty, sky, expected] of [["2", "4", "rain"], ["6", "3", "rain"], [undefined, undefined, "clear"]]) assert.equal(conditionFromKma(pty, sky), expected, `Android legacy KMA ${pty}/${sky}`);
-for (const [code, expected] of [[96, "storm"], [99, "storm"], [undefined, "clear"], [98, "storm"]]) assert.equal(conditionFromOpenMeteo(code), expected, `Android legacy Open-Meteo ${code}`);
-for (const [code, expected] of [["Sleet", "snow"], ["Hail", "clear"], ["WintryMix", "clear"], ["", "clear"]]) assert.equal(conditionFromWeatherKit(code), expected, `Android legacy WeatherKit ${code}`);
+for (const [pty, sky, expected] of [["2", "4", "rain"], ["6", "3", "rain"], [undefined, undefined, "clear"]]) assert.equal(conditionFromKma(pty, sky), expected, `Legacy KMA ${pty}/${sky}`);
+for (const [code, expected] of [[96, "storm"], [99, "storm"], [undefined, "clear"], [98, "storm"]]) assert.equal(conditionFromOpenMeteo(code), expected, `Legacy Open-Meteo ${code}`);
+for (const [code, expected] of [["Sleet", "snow"], ["Hail", "clear"], ["WintryMix", "clear"], ["", "clear"]]) assert.equal(conditionFromWeatherKit(code), expected, `Legacy WeatherKit ${code}`);
 
 const weatherKit = load("packages/shared/src/weather/weatherKitAdapter.ts", { "./condition": conditions, "./timezone": { isValidIanaTimeZone: () => true } });
 const normalized = weatherKit.normalizeWeatherKitWeather({
@@ -50,9 +50,9 @@ const openMeteoHail = openMeteo.normalizeOpenMeteoWeather({
 assert.equal(openMeteoHail.current.condition, "storm-hail"); assert.equal(openMeteoHail.current.atmosphere?.kind, "thunder");
 assert.equal(openMeteoHail.hourly[0].condition, "storm-hail"); assert.equal(openMeteoHail.daily[0].condition, "storm-hail");
 assert.equal(openMeteo.normalizeOpenMeteoWeather({ current: { temperature_2m: 7 } }, { locationId: "test", locationName: "test", countryCode: "GLOBAL", timezone: "UTC", conditionProfile: "ambient-v3" }).current.condition, "unknown");
-assert.equal(openMeteo.normalizeOpenMeteoWeather({ current: { weather_code: 96, temperature_2m: 7 } }, { locationId: "test", locationName: "test", countryCode: "GLOBAL", timezone: "UTC" }).current.condition, "storm", "Android keeps the prior Open-Meteo result");
+assert.equal(openMeteo.normalizeOpenMeteoWeather({ current: { weather_code: 96, temperature_2m: 7 } }, { locationId: "test", locationName: "test", countryCode: "GLOBAL", timezone: "UTC" }).current.condition, "storm", "Default mapping stays compatible for legacy clients");
 
-const androidLocation = { locationId: "legacy-android", locationName: "Legacy Android", countryCode: "GLOBAL", timezone: "America/Los_Angeles", coordinate: { latitude: 37, longitude: -122 } };
+const androidLocation = { locationId: "android", locationName: "Android", countryCode: "GLOBAL", timezone: "America/Los_Angeles", coordinate: { latitude: 37, longitude: -122 } };
 const japanAlerts = load("apps/mobile/src/providers/japanWeatherAlerts.ts");
 const zones = load("apps/mobile/src/providers/kmaAlertZones.ts", {
   "./kmaAlertZoneDirectory": load("apps/mobile/src/providers/kmaAlertZoneDirectory.ts"),
@@ -73,9 +73,18 @@ const androidResult = await weatherProvider.createWeatherProvider({
     daily: { time: ["2026-10-18"], temperature_2m_min: [2], temperature_2m_max: [9], weather_code: [96] },
   }),
 }, { platform: "android", preferKma: false }).getSnapshots("ready", { currentLocation: androidLocation, destinationLocation: androidLocation, destinationLocations: [] });
-assert.equal(androidResult.current.current.condition, "storm");
-assert.equal(androidResult.current.hourly[0].condition, "storm");
-assert.equal(androidResult.current.daily[0].condition, "storm");
+assert.equal(androidResult.current.current.condition, "storm-hail");
+assert.equal(androidResult.current.hourly[0].condition, "storm-hail");
+assert.equal(androidResult.current.daily[0].condition, "storm-hail");
+
+let indexRequests = 0;
+const busan = { ...androidLocation, locationName: "부산", countryCode: "KR", timezone: "Asia/Seoul", coordinate: { latitude: 35.18, longitude: 129.08 } };
+const busanResult = await weatherProvider.createWeatherProvider({
+  fetchOpenMeteoForecast: async () => ({ current: { weather_code: 0, uv_index: 5 } }),
+  fetchLifestyleIndex: async () => { indexRequests++; return { current: { uv_index: 9 } }; },
+}, { platform: "android" }).getSnapshots("ready", { currentLocation: busan, destinationLocation: busan });
+assert.equal(indexRequests, 0, "do not request a default Seoul UV reading in an unresolved area");
+assert.equal(busanResult.current.current.uvIndex, 5);
 
 const androidPersistence = load("apps/mobile/src/state/persistedAppState.ts", {
   "@weatheron/shared": { presetWardrobe: [] },
@@ -89,21 +98,39 @@ const stagedSnapshot = {
   hourly: [{ time: "2026-10-17T02:00", tempC: 6, rainProbabilityPct: 0, precipitationMm: 0, windMs: 0, condition: "sleet" }],
   daily: [{ date: "2026-10-18", minTempC: 2, maxTempC: 9, rainProbabilityPct: 0, precipitationMm: 0, windMs: 0, condition: "mixed" }],
 };
-const remappedPersisted = androidPersistence.normalizePersistedWeatherProviderResult({ current: stagedSnapshot, destination: stagedSnapshot, destinationSnapshots: [stagedSnapshot], status: "ready", message: "", retryable: false, fallbackUsed: false });
-assert.equal(remappedPersisted.current.current.condition, "storm");
-assert.equal(remappedPersisted.current.hourly[0].condition, "snow");
-assert.equal(remappedPersisted.current.daily[0].condition, "rain");
+const restored = androidPersistence.normalizePersistedWeatherProviderResult({ current: stagedSnapshot, destination: stagedSnapshot, destinationSnapshots: [stagedSnapshot], status: "ready", message: "", retryable: false, fallbackUsed: false });
+assert.equal(restored.current.current.condition, "storm-hail");
+assert.equal(restored.current.hourly[0].condition, "sleet");
+assert.equal(restored.current.daily[0].condition, "mixed");
 
 const persistence = readFileSync("apps/mobile/src/state/persistedAppState.ts", "utf8");
 for (const state of ["sleet", "hail", "storm-hail", "mixed", "unknown"]) assert.match(persistence, new RegExp(`record\\.condition === "${state}"`));
-const storage = readFileSync("apps/mobile/src/providers/appStorage.ts", "utf8");
-assert.match(storage, /return Platform\.OS === "ios" \? "unknown" : "clear"/, "Android keeps the prior storage fallback");
-assert.equal((storage.match(/textValue\((?:current|hourly|daily)\.condition\) \?\? defaultStoredCondition\(\)/g) ?? []).length, 3, "storage fallback is platform-scoped");
-const provider = readFileSync("apps/mobile/src/providers/weatherProvider.ts", "utf8");
-assert.match(provider, /const conditionProfile = ios \? "ambient-v3" : "legacy"/);
-assert.match(provider, /conditionProfile: Platform\.OS === "ios" \? "ambient-v3" : "legacy"/);
-assert.match(persistence, /if \(Platform\.OS !== "android"\) return snapshot/);
-assert.match(persistence, /if \(condition === "storm-hail"\) return "storm"/);
+assert.equal(restored.destinationSnapshots[0].current.condition, "storm-hail");
+assert.equal(restored.current.stale, true);
+const meteo = openMeteo.normalizeOpenMeteoWeather({
+  utc_offset_seconds: -7 * 3600,
+  current: { time: "2026-10-17T13:15", temperature_2m: 19 },
+  hourly: { time: ["2026-10-17T00:00", "2026-10-17T13:00", "2026-10-17T14:00"],
+    precipitation_probability: [99, 0, 25], uv_index: [0, 7, 6], relative_humidity_2m: [80, 41, 40] },
+}, { ...androidLocation, conditionProfile: "ambient-v3" });
+assert.equal(Date.parse(meteo.observedAt), Date.parse("2026-10-17T20:15Z"));
+assert.equal(meteo.current.rainProbabilityPct, 0);
+assert.equal(meteo.current.rainProbabilityAvailable, true);
+assert.equal(meteo.current.uvIndex, 7);
+assert.equal(meteo.current.humidityPct, 41);
+assert.equal(meteo.hourly[0].time, "2026-10-17T13:00");
+assert.equal(meteo.hourly[0].condition, "unknown");
+const kma = load("packages/shared/src/weather/kmaAdapter.ts", { "./condition": conditions });
+const korean = kma.normalizeKmaWeather(["0900", "1000", "1100"].flatMap((fcstTime, i) =>
+  Object.entries({ TMP: i + 10, POP: i * 10, PTY: i === 1 ? 2 : 0, SKY: 1, REH: i + 30 }).map(
+    ([category, fcstValue]) => ({ fcstTime, fcstDate: "20261017", category, fcstValue }))),
+  { countryCode: "KR", conditionProfile: "ambient-v3", nowMs: Date.parse("2026-10-17T01:45Z") });
+assert.equal(korean.current.condition, "mixed");
+assert.equal(korean.current.tempC, 11);
+assert.equal(korean.current.humidityPct, 31);
+assert.equal(korean.observedAt, "2026-10-17T10:00:00+09:00");
+assert.equal(korean.hourly.length, 2);
+assert.equal(korean.daily[0].minTempC, 10, "the full supplied day contributes to the daily range");
 const presentation = readFileSync("apps/mobile/src/utils/weatherPresentation.ts", "utf8");
 assert.match(presentation, /return "날씨 확인 중"/); assert.match(presentation, /condition === "unknown" \? uiIconAssets\.cloud/);
-console.log("PASS weather states: iOS retains provider-specific hail/sleet/mixed values and unknown fallbacks; Android keeps its previous provider, persistence, display-input, and guidance conditions.");
+console.log("PASS native hail/sleet/mixed precipitation, unknown weather, persisted forecasts, current KMA and Open-Meteo hours, and legacy defaults.");

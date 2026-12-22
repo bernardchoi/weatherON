@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 const moduleConfig = JSON.parse(read("apps/mobile/modules/weatheron-widget-data/expo-module.config.json"));
-const detail = read("apps/mobile/src/screens/WeatherDetailScreen.tsx");
 const appState = read("apps/mobile/src/state/useWeatherOnAppState.ts");
 const provider = read("apps/mobile/modules/weatheron-widget-data/android/src/main/java/com/weatheron/widgetdata/WeatherONWidgetProvider.kt");
 const manifest = read("apps/mobile/modules/weatheron-widget-data/android/src/main/AndroidManifest.xml");
@@ -12,14 +11,45 @@ const widgetInfo = read("apps/mobile/modules/weatheron-widget-data/android/src/m
 
 assert.ok(moduleConfig.platforms.includes("android"));
 assert.deepEqual(moduleConfig.android.modules, ["com.weatheron.widgetdata.WeatheronWidgetDataModule"]);
-assert.match(detail, /Platform\.OS === "android" \? null : getUvIndexSummary/u);
 assert.match(appState, /Platform\.OS !== "ios" && Platform\.OS !== "android"/u);
 assert.match(provider, /selectedDestinationId/u);
 assert.match(provider, /WeatherONWidgetProvider::class\.java/u);
 assert.match(manifest, /android\.appwidget\.action\.APPWIDGET_UPDATE/u);
 assert.match(widgetInfo, /android:updatePeriodMillis="1800000"/u);
 
-console.log("Android widget wiring and Android-only UV cleanup checks passed.");
+// Execute the actual delivery effect. A slow alert or unrelated destination
+// should not hold up the location the user sees on their home screen.
+const marker = appState.indexOf("if (widgetSnapshotContentKeyRef.current ===");
+const start = appState.lastIndexOf("  useEffect(() => {", marker);
+const end = appState.indexOf("\n  }, [", marker);
+assert.ok(start >= 0 && end > start);
+const body = appState.slice(start + "  useEffect(() => {".length, end);
+const deliveries = [];
+const context = {
+  appStateHydrated: true, Platform: { OS: "android" }, isWeatherLoading: true,
+  weatherProviderResult: { current: { locationId: "origin", source: "kma" }, pendingLocationIds: ["destination"] },
+  activeWeatherLocation: { locationId: "origin" },
+  widgetSnapshotContentKeyRef: { current: "" }, widgetSnapshotContentKey: "first",
+  widgetStoreSnapshot: { selectedDestinationId: "destination" },
+  saveWeatheronWidgetSnapshot: snapshot => { deliveries.push(snapshot); return true; },
+};
+const deliver = () => new Function(...Object.keys(context), body)(...Object.values(context));
+deliver();
+assert.equal(deliveries.length, 0, "wait for the selected location");
+context.weatherProviderResult.pendingLocationIds = ["other"];
+deliver();
+deliver();
+assert.equal(deliveries.length, 1, "deliver a ready selection once while another request is pending");
+context.weatherProviderResult.current.locationId = "old";
+context.widgetSnapshotContentKey = "switch-location";
+context.isWeatherLoading = false;
+deliver();
+assert.equal(deliveries.length, 1, "do not attach old observations to the new location");
+assert.match(appState, /snapshot\.selectedDestinationId = selectedSavedDestination\.place\.id/u);
+assert.match(provider, /selectedId\.isNotBlank\(\) && selected == null[\s\S]*WidgetViewData\.placeholder[\s\S]*Uri\.encode\(selectedId\)/u);
+assert.match(provider, /isCachedObservation\([\s\S]*weatherSource/u);
+assert.doesNotMatch(provider, /import java\.time\./u);
+console.log("Android widget wiring, selection and delivery checks passed.");
 
 const res = "apps/mobile/modules/weatheron-widget-data/android/src/main/res";
 const compact = read(res + "/layout/weatheron_widget_compact.xml");
@@ -48,7 +78,10 @@ assert.doesNotMatch(provider, /store\.optString\("updatedAt"\)/u);
 assert.match(provider, /temperatureC = null[\s\S]+rainProbabilityPct = null/u);
 assert.match(provider, /weatheron_widget_root, pendingIntent/u);
 
-const palette = read("apps/mobile/src/theme/ambientSurface.ts");
+const { stripTypeScriptTypes } = await import("node:module");
+const { brandPalettes } = await import("data:text/javascript;base64," + Buffer.from(
+  stripTypeScriptTypes(read("apps/mobile/src/theme/brandPalette.ts"))
+).toString("base64"));
 function luminance(hex) {
   const channels = hex.match(/.{2}/g).map(x => parseInt(x, 16) / 255)
     .map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -57,14 +90,16 @@ function luminance(hex) {
 for (const folder of ["values", "values-night"]) {
   const colors = Object.fromEntries([...read(res + "/" + folder + "/colors.xml")
     .matchAll(/name="weatheron_widget_(\w+)">#([0-9A-F]{6})</gu)].map(([, name, hex]) => [name, hex]));
-  for (const hex of Object.values(colors)) assert.ok(palette.includes("#" + hex));
+  const palette = folder === "values" ? brandPalettes.light : brandPalettes.dark;
+  for (const [key, token] of Object.entries({ background: "surface", text: "text", subtle: "muted", accent: "actionLabel", border: "border" })) {
+    assert.equal("#" + colors[key], palette[token], folder + " " + key);
+  }
   for (const key of ["text", "subtle", "accent"]) {
     const light = [luminance(colors.background), luminance(colors[key])].sort((a, b) => b - a);
     assert.ok((light[0] + 0.05) / (light[1] + 0.05) >= 4.5, folder + " " + key);
   }
 }
 
-const { stripTypeScriptTypes } = await import("node:module");
 const snapshotSource = read("apps/mobile/src/providers/widgetSnapshot.shared.ts").replace(/^import[\s\S]*?;\n/gmu, "");
 const helpers = "const resolveWeatherTimeZone=()=> 'Asia/Seoul', getConditionLabel=x=>x, translateText=x=>x;";
 const { createWeatheronWidgetLocationSnapshot, widgetWeatherValidInstant } = await import(
@@ -91,6 +126,8 @@ assert.equal(tokyo.observedAt, "2026-12-15T22:15");
 assert.equal(tokyo.weatherValidInstant, "2026-12-15T13:15:00.000Z");
 assert.equal(tokyo.weatherValidTimeZone, "Asia/Tokyo");
 assert.equal(tokyo.weatherStale, true);
+assert.equal(actual.weatherSource, "kma");
+assert.equal(make({ ...weather, source: "cache" }).weatherStale, true);
 assert.equal(make({ ...weather, source: "fallback", observedAt: "2026-12-15T13:15:00Z" }).weatherValidInstant, undefined);
 assert.equal(actual.temperatureC, 0);
 assert.equal(actual.rainProbabilityPct, 0);

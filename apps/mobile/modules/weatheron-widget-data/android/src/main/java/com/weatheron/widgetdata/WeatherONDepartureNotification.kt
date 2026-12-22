@@ -10,21 +10,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import org.json.JSONObject
-import java.time.Instant
-import kotlin.math.ceil
 
 class WeatherONDepartureReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
-      ACTION_START -> WeatherONDepartureNotification.startStored(context)
-      ACTION_END -> WeatherONDepartureNotification.end(context)
-      ACTION_STOP -> WeatherONDepartureNotification.end(context, dismissed = true)
-      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> WeatherONDepartureNotification.restore(context)
+      ACTION_START, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
+        WeatherONDepartureNotification.restore(context)
+      ACTION_END -> WeatherONDepartureNotification.endIfDue(context)
+      ACTION_STOP -> WeatherONDepartureNotification.dismiss(context, intent.data?.schemeSpecificPart)
     }
   }
 }
@@ -41,99 +38,116 @@ internal object WeatherONDepartureNotification {
 
   fun unavailableStatus() = statusJson(supported = false, enabled = false)
 
+  // The Expo module and broadcast receiver run on different threads.
+  @Synchronized
   fun startOrSchedule(context: Context, raw: String): String {
     val payload = DeparturePayload.parse(raw) ?: throw IllegalArgumentException("Invalid departure payload")
     val now = System.currentTimeMillis()
-    if (payload.departureAtMs <= now) {
+    val enabled = notificationsEnabled(context)
+    if (!enabled || payload.departureAtMs <= now) {
       end(context)
-      return status(context)
+      return statusJson(enabled = enabled)
     }
     val preferences = preferences(context)
-    val dismissedPlan = preferences.getString(DISMISSED_KEY, null)
-    if (dismissedPlan == payload.planKey) return statusJson(enabled = notificationsEnabled(context))
-    preferences.edit().putString(PAYLOAD_KEY, raw).remove(DISMISSED_KEY).apply()
-    return if (payload.departureAtMs - LEAD_MILLIS <= now) {
-      post(context, payload)
-      schedule(context, ACTION_END, payload.departureAtMs, END_REQUEST_CODE)
-      preferences.edit().putBoolean(ACTIVE_KEY, true).apply()
-      statusJson(enabled = notificationsEnabled(context), active = true, payload = payload)
+    if (preferences.getString(DISMISSED_KEY, null) == payload.planKey) return statusJson()
+    val active = payload.departureAtMs - LEAD_MILLIS <= now
+    if (active) {
+      cancelAlarm(context, ACTION_START, START_REQUEST_CODE)
+      try {
+        post(context, payload)
+      } catch (_: SecurityException) {
+        // Permission may have changed between the initial check and notify().
+        end(context)
+        return statusJson(enabled = false)
+      }
     } else {
-      // ponytail: 일반 알람은 절전 모드에서 늦어질 수 있음. 실제 지연이 문제일 때만 exact-alarm 권한을 추가한다.
+      // A later replacement must immediately retire the previous countdown.
+      context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
       schedule(context, ACTION_START, payload.departureAtMs - LEAD_MILLIS, START_REQUEST_CODE)
-      schedule(context, ACTION_END, payload.departureAtMs, END_REQUEST_CODE)
-      preferences.edit().putBoolean(ACTIVE_KEY, false).apply()
-      statusJson(enabled = notificationsEnabled(context), scheduled = true, payload = payload)
     }
+    schedule(context, ACTION_END, payload.departureAtMs, END_REQUEST_CODE)
+    preferences.edit().putString(PAYLOAD_KEY, raw).putBoolean(ACTIVE_KEY, active).remove(DISMISSED_KEY).apply()
+    return statusJson(active = active, scheduled = !active, payload = payload)
   }
 
+  @Synchronized
   fun status(context: Context): String {
     val enabled = notificationsEnabled(context)
-    if (!enabled) return statusJson(enabled = false)
-    val raw = preferences(context).getString(PAYLOAD_KEY, null) ?: return statusJson(enabled = notificationsEnabled(context))
-    val payload = DeparturePayload.parse(raw) ?: run {
+    val preferences = preferences(context)
+    val raw = preferences.getString(PAYLOAD_KEY, null) ?: return statusJson(enabled = enabled)
+    val payload = DeparturePayload.parse(raw)
+    if (!enabled || payload == null || payload.departureAtMs <= System.currentTimeMillis()) {
       end(context)
-      return statusJson(enabled = notificationsEnabled(context))
+      return statusJson(enabled = enabled)
     }
-    if (payload.departureAtMs <= System.currentTimeMillis()) {
-      end(context)
-      return statusJson(enabled = notificationsEnabled(context))
-    }
-    if (preferences(context).getString(DISMISSED_KEY, null) == payload.planKey) {
-      return statusJson(enabled = notificationsEnabled(context))
-    }
-    val active = preferences(context).getBoolean(ACTIVE_KEY, false)
-    return statusJson(
-      enabled = notificationsEnabled(context),
-      active = active,
-      scheduled = !active,
-      payload = payload,
-    )
+    val active = preferences.getBoolean(ACTIVE_KEY, false)
+    return statusJson(active = active, scheduled = !active, payload = payload)
   }
 
-  fun startStored(context: Context) {
-    val raw = preferences(context).getString(PAYLOAD_KEY, null) ?: return
-    startOrSchedule(context, raw)
-  }
-
+  @Synchronized
   fun restore(context: Context) {
     val raw = preferences(context).getString(PAYLOAD_KEY, null) ?: return
+    if (DeparturePayload.parse(raw) == null) return end(context)
     startOrSchedule(context, raw)
   }
 
-  fun end(context: Context, dismissed: Boolean = false, clearDismissal: Boolean = false) {
+  @Synchronized
+  fun endIfDue(context: Context) {
+    // An alarm already in the receiver queue can belong to a replaced plan.
+    val payload = preferences(context).getString(PAYLOAD_KEY, null)?.let(DeparturePayload::parse)
+    if (payload == null || payload.departureAtMs <= System.currentTimeMillis()) end(context)
+  }
+
+  @Synchronized
+  fun dismiss(context: Context, planKey: String?) {
+    val payload = preferences(context).getString(PAYLOAD_KEY, null)?.let(DeparturePayload::parse)
+    if (payload != null && payload.planKey == planKey) end(context, dismissedPlanKey = planKey)
+  }
+
+  @Synchronized
+  fun end(context: Context, dismissedPlanKey: String? = null, clearDismissal: Boolean = false) {
     val preferences = preferences(context)
-    val payload = preferences.getString(PAYLOAD_KEY, null)?.let(DeparturePayload::parse)
     cancelAlarm(context, ACTION_START, START_REQUEST_CODE)
     cancelAlarm(context, ACTION_END, END_REQUEST_CODE)
     context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
     val editor = preferences.edit().remove(PAYLOAD_KEY).remove(ACTIVE_KEY)
-    if (dismissed && payload != null) editor.putString(DISMISSED_KEY, payload.planKey)
+    if (dismissedPlanKey != null) editor.putString(DISMISSED_KEY, dismissedPlanKey)
     if (clearDismissal) editor.remove(DISMISSED_KEY)
     editor.apply()
   }
 
   private fun post(context: Context, payload: DeparturePayload) {
-    if (!notificationsEnabled(context)) return
     val manager = context.getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel(
-      CHANNEL_ID,
-      context.getString(R.string.weatheron_departure_channel),
-      NotificationManager.IMPORTANCE_DEFAULT,
-    ).apply {
-      description = context.getString(R.string.weatheron_departure_channel_description)
-      setSound(null, null)
-      enableVibration(false)
-    })
+    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      manager.createNotificationChannel(NotificationChannel(
+        CHANNEL_ID,
+        context.getString(R.string.weatheron_departure_channel),
+        NotificationManager.IMPORTANCE_DEFAULT,
+      ).apply {
+        description = context.getString(R.string.weatheron_departure_channel_description)
+        setSound(null, null)
+        enableVibration(false)
+      })
+      // The end alarm can be delayed by Doze; the system can expire the UI itself.
+      Notification.Builder(context, CHANNEL_ID)
+        .setTimeoutAfter((payload.departureAtMs - System.currentTimeMillis()).coerceAtLeast(1L))
+    } else {
+      @Suppress("DEPRECATION")
+      Notification.Builder(context)
+    }
 
     val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(payload.deepLink)).setPackage(context.packageName)
     val stopIntent = Intent(context, WeatherONDepartureReceiver::class.java).setAction(ACTION_STOP)
-    val builder = Notification.Builder(context, CHANNEL_ID)
+      .setData(Uri.fromParts("weatheron-stop", payload.planKey, null))
+    val stop = pendingBroadcast(context, STOP_REQUEST_CODE, stopIntent)
+    builder
       .setSmallIcon(R.drawable.weatheron_status_icon)
       .setContentTitle(context.getString(R.string.weatheron_departure_title, payload.destinationName))
       .setContentText(payload.localizedGuidance(context))
       .setSubText(context.getString(R.string.weatheron_departure_subtext, payload.departureTimeLabel))
       .setContentIntent(PendingIntent.getActivity(context, OPEN_REQUEST_CODE, openIntent, immutableFlags()))
-      .addAction(Notification.Action.Builder(null, context.getString(R.string.weatheron_departure_stop), pendingBroadcast(context, STOP_REQUEST_CODE, stopIntent)).build())
+      .setDeleteIntent(stop)
+      .addAction(Notification.Action.Builder(null, context.getString(R.string.weatheron_departure_stop), stop).build())
       .setCategory(Notification.CATEGORY_NAVIGATION)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
@@ -143,13 +157,11 @@ internal object WeatherONDepartureNotification {
       .setChronometerCountDown(true)
 
     if (Build.VERSION.SDK_INT >= 36) {
-      val remainingMinutes = ceil((payload.departureAtMs - System.currentTimeMillis()) / 60_000.0).toInt().coerceIn(0, 60)
+      // Only the system chronometer ticks while the app sleeps. A fixed
+      // progress value would stay frozen at the time of the last post.
       builder
         .setShortCriticalText(payload.departureTimeLabel)
-        .setStyle(Notification.ProgressStyle()
-          .setProgress(60 - remainingMinutes)
-          .setProgressSegments(listOf(Notification.ProgressStyle.Segment(60).setColor(Color.rgb(78, 157, 255))))
-          .setStyledByProgress(true))
+        .setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
         .addExtras(Bundle().apply { putBoolean(PROMOTED_EXTRA, true) })
     } else {
       builder.setStyle(Notification.BigTextStyle().bigText(context.getString(R.string.weatheron_departure_big_text, payload.localizedGuidance(context), payload.departureTimeLabel)))
@@ -157,9 +169,13 @@ internal object WeatherONDepartureNotification {
     manager.notify(NOTIFICATION_ID, builder.build())
   }
 
-  private fun notificationsEnabled(context: Context): Boolean =
-    (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
-      context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+  private fun notificationsEnabled(context: Context): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+    if (!manager.areNotificationsEnabled()) return false
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+      manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+  }
 
   private fun schedule(context: Context, action: String, at: Long, requestCode: Int) {
     val alarm = context.getSystemService(AlarmManager::class.java)
@@ -251,7 +267,7 @@ private data class DeparturePayload(
         destinationId = json.getString("destinationId"),
         destinationName = json.getString("destinationName"),
         departureAt = departureAt,
-        departureAtMs = Instant.parse(departureAt).toEpochMilli(),
+        departureAtMs = requireNotNull(parseWidgetInstant(departureAt)),
         departureTimeLabel = json.getString("departureTimeLabel"),
         guidance = json.getString("guidance"),
         guidanceKind = json.optString("guidanceKind").ifBlank { null },

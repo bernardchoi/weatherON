@@ -26,7 +26,7 @@ const layout = { width: 400, contentMaxWidth: 420, screenHorizontalPadding: 16, 
 let fontScale = 1;
 const native = {
   Platform: { OS: "android" },
-  Image: "Image", RawText: "RawText", ScrollView: "ScrollView", Text: "Text", View: "View",
+  Image: "Image", LocalizedView: "LocalizedView", RawText: "RawText", ScrollView: "ScrollView", Text: "Text", View: "View",
   StyleSheet: { create: (v) => v },
   useWindowDimensions: () => ({ width: layout.width, fontScale }),
 };
@@ -36,21 +36,26 @@ const columns = load("apps/mobile/src/theme/adaptiveColumns.ts");
 const grid = load("apps/mobile/src/components/AdaptiveFactGrid.tsx", {
   react, "../localization/react-native": native, "../theme/adaptiveColumns": columns, "../theme/tokens": { spacing: { xs: gap } },
 });
-const { WeatherDetailScreen } = load("apps/mobile/src/screens/WeatherDetailScreen.tsx", {
-  react, "../localization/react-native": native, "../components/AdaptiveFactGrid": grid,
-  "../utils/homeOuting": { forecastTime: () => "", snapshotReliable: () => false },
+const weatherDisplay = {
+  react, "../localization/react-native": native,
   "../ambientAssets": { ambientScreenIconOverrides: {}, ambientUiIcons: {}, ambientWeatherIcon: () => undefined },
-  "../assets": { uiIconAssets: {} }, "../utils/iosDailyForecast": daily,
-  "../components/IosDailyForecastRow": { IosDailyForecastRow: "IosDailyForecastRow" },
+  "../utils/iosDailyForecast": daily,
+  "../utils/units": { formatTemperature: (value) => value + "°" },
+  "../utils/weatherPresentation": { getConditionColor: () => "", getConditionIcon: () => 1, getConditionLabel: (v) => v },
+};
+const { WeatherDetailScreen } = load("apps/mobile/src/screens/WeatherDetailScreen.tsx", {
+  ...weatherDisplay, "../components/AdaptiveFactGrid": grid,
+  "../utils/zonedDateTime": load("apps/mobile/src/utils/zonedDateTime.ts"),
+  "../utils/homeOuting": { forecastTime: () => "", snapshotReliable: () => false },
+  "../assets": { uiIconAssets: {} },
+  "../components/IosDailyForecastRow": load("apps/mobile/src/components/IosDailyForecastRow.tsx", weatherDisplay),
   "../components/BackButton": { BackButton: "BackButton" },
   "../components/ProviderAttribution": { WeatherAttributionFooter: "WeatherAttributionFooter" },
   "../theme/AppThemeContext": { useAppTheme: () => ({}) },
   "../theme/responsiveLayout": { useResponsiveLayout: () => layout },
   "../theme/tokens": { cardShadow: () => ({}), spacing: {}, radius: {} },
   "../utils/locationDisplay": { getDisplayLocationName: (v) => v },
-  "../utils/units": { formatTemperature: (value) => value + "°" },
   "../utils/weatherDaylight": { isNightAtForecastTime: () => false, isNightAtWeatherTime: () => false, resolveWeatherTimeZone: () => "" },
-  "../utils/weatherPresentation": { getConditionColor: () => "", getConditionIcon: () => 1, getConditionLabel: (v) => v },
 });
 
 const base = {
@@ -69,6 +74,16 @@ assert.deepEqual(factCopy({ ...base, current: { ...base.current, rainProbability
 assert.deepEqual(factCopy({ ...base, source: "fallback" }), ["—", "—", "—"]);
 assert.deepEqual(factCopy({ ...base, locationUnverified: true }), ["—", "—", "—"]);
 
+const uvBadge = (weather) => walk(render(weather)).find(node => node.props?.testID === "weather-uv-index");
+const observedIndex = (patch) => ({ ...base, current: { ...base.current, ...patch } });
+assert.match(uvBadge(observedIndex({ uvIndex: 0 })).props.accessibilityLabel, /0, 낮음/);
+assert.match(uvBadge(observedIndex({ uvIndex: 8 })).props.accessibilityLabel, /8, 매우 높음/);
+for (const uvIndex of [undefined, -1, NaN, Infinity]) assert.equal(uvBadge(observedIndex({ uvIndex })), undefined);
+assert.equal(uvBadge({ ...observedIndex({ uvIndex: 8 }), source: "fallback" }), undefined);
+assert.ok(copy(render(observedIndex({ pm25: 0, pm10: 154 }))).includes("미세먼지 매우 나쁨"));
+assert.ok(copy(render(observedIndex({ pm25: 0 }))).includes("관측값 확인 중"));
+assert.ok(!copy(render(observedIndex({ pm25: Infinity, pm10: -1 }))).includes("외출 부담 낮음"));
+assert.ok(copy(render(base)).includes("최근 자료 · 최신 확인 필요"));
 const unavailable = { temp: false, rainProbability: false, precipitation: false, wind: false };
 const hour = { time: base.observedAt, tempC: 0, rainProbabilityPct: 0, precipitationMm: 0, windMs: 0, condition: "clear", available: unavailable };
 const forecastCopy = copy(render({ ...base, hourly: [hour] }));
@@ -89,6 +104,11 @@ const longWeek = Array.from({ length: 8 }, (_, index) => ({
 }));
 assert.ok(!copy(render({ ...base, daily: longWeek })).some((line) => line.includes("99%")), "do not advertise an eighth-day forecast outside the seven displayed days");
 
+
+const weekly = walk(render({ ...base, daily: longWeek }));
+assert.equal(weekly.filter(node => node.props?.testID === "daily-temperature-range").length, 7);
+assert.equal(weekly.filter(node => node.props?.accessibilityLabel?.includes("최저 0°, 최고 5°, 강수 확률 0%")).length, 7);
+assert.equal(walk(render({ ...base, daily: longWeek, locationUnverified: true })).some(node => node.props?.testID === "daily-temperature-track"), false);
 
 function slots(width, scale) {
   layout.width = width;

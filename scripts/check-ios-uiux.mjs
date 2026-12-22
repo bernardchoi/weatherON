@@ -32,11 +32,14 @@ const outing={exports:{}};new Function('module','exports',buildSync({entryPoints
 const listFile='apps/mobile/src/screens/DestinationListScreen.tsx';const listAst=ts.createSourceFile(listFile,fs.readFileSync(listFile,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const model=listAst.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='buildDestinationCards');
 const target=new Date(Date.now()+3600000).toISOString();
-const bindings={...outing.exports,Platform:{OS:'ios'},getTravelMinutesForTransport:()=>30,getRouteArrivalTimeIso:()=>target,getDestinationTiming:()=>({arrivalAt:target}),buildDestinationWarning:()=>'',getDestinationSchedule:()=>({}),recommendOutfit:()=>({items:{}}),getDestinationWeatherPresentation:()=>({}),getAreaLabel:()=>'',formatTemperature:String,formatTemperatureDelta:String,getRepeatLabel:()=>'',getOutfitVariantLabel:()=>''};
+const bindings={...outing.exports,Platform:{OS:'ios'},getTravelMinutesForTransport:()=>30,getRouteArrivalTimeIso:()=>target,getDestinationTiming:()=>({arrivalAt:target}),buildDestinationWarning:()=>'',getDestinationSchedule:()=>({}),recommendOutfit:()=>({items:{}}),getDestinationWeatherPresentation:()=>({}),getAreaLabel:()=>'',formatTemperature:(v,u,{suffix}={})=>v+'°'+(suffix?'C':''),formatTemperatureDelta:String,getRepeatLabel:()=>'',getOutfitVariantLabel:()=>''};
 const cards=new Function(...Object.keys(bindings),ts.transpile(model.getText(listAst))+';return buildDestinationCards;')(...Object.values(bindings));
-const w={...weather,source:'openmeteo',observedAt:new Date().toISOString(),current:{...weather.current,tempC:23},hourly:[{time:target,tempC:23,windMs:2,rainProbabilityPct:51,precipitationMm:0,condition:'cloud'},{time:new Date(Date.parse(target)+3600000).toISOString(),tempC:23,windMs:2,rainProbabilityPct:82,precipitationMm:0,condition:'rain'}]};
+const w={...weather,locationId:base.id,source:'openmeteo',observedAt:new Date().toISOString(),current:{...weather.current,tempC:23},hourly:[{time:target,tempC:23,windMs:2,rainProbabilityPct:51,precipitationMm:0,condition:'cloud'},{time:new Date(Date.parse(target)+3600000).toISOString(),tempC:23,windMs:2,rainProbabilityPct:82,precipitationMm:0,condition:'rain'}]};
 const d={place:base,travelEstimate:{provider:"fallback"},schedulePreference:{timeBasis:'arrival',targetArrivalTime:'10:00',repeatEnabled:false,repeatDays:[]},alertCondition:{rainThresholdPct:50,windThresholdMs:8}};
+for (const os of ['ios','android']) {
+bindings.Platform.OS=os;
 for (const [probability, expectedEvidence] of [
+  [0, /기온 23°C/],
   [49, /기온 23°C/],
   [50, /강수확률 50%/],
   [51, /강수확률 51%/],
@@ -52,7 +55,16 @@ for (const [probability, expectedEvidence] of [
   assert.doesNotMatch(card.actionText, /82%/);
 }
 assert.match(cards([d],{originWeather:w,destinationWeather:w},{},'c',[],{},true)[0].actionText,/확인 필요/);
-console.log('PASS actual iOS destination model uses arrival probability, never full-horizon maximum or another place fallback');
+for(const invalid of [
+  {...w,locationId:'other'}, {...w,stale:true}, {...w,source:'fallback'},
+  ...[{wind:false},{rainProbability:false}].map(available=>({...w,hourly:[{...w.hourly[0],available}]}))
+]) {
+  const [card] = cards([d], {originWeather:w,destinationWeather:w}, {[base.id]:invalid}, 'c', [], {}, true);
+  assert.equal(card.rainPct,'—');
+  assert.match(card.actionText,/확인 필요/);
+}
+}
+console.log('PASS iOS and Android destination models use arrival probability, distinguish zero from missing and reject other locations');
 const zero=m.exports.normalizeWeatherKitWeather({currentWeather:{asOf:new Date().toISOString(),temperature:0,temperatureApparent:0,humidity:0,windSpeed:0},forecastHourly:{hours:[{forecastStart:new Date().toISOString(),temperature:0,precipitationChance:0,precipitationAmount:0,windSpeed:0,conditionCode:'Clear'}]}},{locationId:'audit',locationName:'서울',countryCode:'KR',timezone:'Asia/Seoul'});
 assert.equal(zero.current.tempAvailable,true);assert.equal(zero.current.tempC,0);assert.equal(zero.current.humidityAvailable,true);assert.equal(zero.current.humidityPct,0);assert.equal(zero.current.rainProbabilityAvailable,true);
 console.log('PASS genuine zero temperature, humidity and probability remain available');

@@ -13,10 +13,10 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 class WeatherONWidgetProvider : AppWidgetProvider() {
@@ -63,7 +63,8 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, if (wide) R.layout.weatheron_widget else R.layout.weatheron_widget_compact)
         val missing = context.getString(R.string.weatheron_widget_missing)
         val displayedTemperature = temperature(snapshot.temperatureC, snapshot.temperatureUnit) ?: missing
-        val condition = conditionLabel(context, snapshot.condition)
+        val weather = conditionLabel(context, snapshot.condition)
+        val condition = if (!wide && snapshot.cached) context.getString(R.string.weatheron_widget_cached_condition, weather) else weather
         val compactLargeText = !wide && fontScale >= 1.5f
         views.setTextViewText(R.id.weatheron_widget_location, snapshot.locationName)
         views.setTextViewText(R.id.weatheron_widget_temperature, displayedTemperature)
@@ -112,7 +113,6 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
       location.optDouble(key).takeIf { location.optBoolean(flag, true) && it.isFinite() }?.roundToInt()
 
     private fun readSnapshot(context: Context): WidgetViewData {
-      // ponytail: 앱이 저장한 스냅샷만 사용함. 앱 미실행 중 독립 갱신이 필요하면 WorkManager에 기존 weather provider를 연결한다.
       val raw = context.getSharedPreferences(WIDGET_PREFERENCES, Context.MODE_PRIVATE)
         .getString(WIDGET_SNAPSHOT_KEY, null)
         ?: return WidgetViewData.placeholder(context)
@@ -123,24 +123,36 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
         val selected = (0 until (destinations?.length() ?: 0))
           .mapNotNull { destinations?.optJSONObject(it) }
           .firstOrNull { selectedId.isNotEmpty() && it.optString("id") == selectedId }
+        if (selectedId.isNotBlank() && selected == null) {
+          return@runCatching WidgetViewData.placeholder(context).copy(
+            locationName = store.optString("selectedDestinationName").ifBlank { "WeatherON" },
+            deepLink = "weatheron://destination?id=${Uri.encode(selectedId)}",
+          )
+        }
         val location = selected ?: store.getJSONObject("current")
         val temperatureUnit = store.optJSONObject("localization")?.optString("temperatureUnit", "celsius") ?: "celsius"
         val temperature = measure(location, "temperatureC", "temperatureAvailable")
         val feelsLike = measure(location, "feelsLikeC", "feelsLikeAvailable")
         val rain = measure(location, "rainProbabilityPct", "rainProbabilityAvailable")?.takeIf { it in 0..100 }
         val conditionAvailable = location.optBoolean("conditionAvailable", true)
+        val observed = parseWidgetInstant(location.optString("weatherValidInstant"))
+        val now = System.currentTimeMillis()
+        val cached = isCachedObservation(
+          observed, now, location.optBoolean("weatherStale"), location.optString("weatherSource"),
+        )
         WidgetViewData(
-          locationName = location.optString("locationName", "WeatherON"),
+          locationName = store.optString("selectedDestinationName").takeIf { selected != null && it.isNotBlank() }
+            ?: location.optString("locationName", "WeatherON"),
           temperatureC = temperature,
           feelsLikeC = feelsLike,
           condition = if (conditionAvailable) location.optString("condition", "checking") else "checking",
           rainProbabilityPct = rain,
-          preparation = if (conditionAvailable) preparation(context, location, temperature != null && rain != null)
-            else context.getString(R.string.weatheron_widget_open_prep),
-          updatedLabel = formatWeatherValidTime(
-            context, location.optString("weatherValidInstant"),
-            location.optString("weatherValidTimeZone"), location.optBoolean("weatherStale"),
-          ),
+          cached = cached && (temperature != null || conditionAvailable),
+          preparation = if (cached || !conditionAvailable) context.getString(R.string.weatheron_widget_open_app)
+            else preparation(context, location, temperature != null && rain != null),
+          updatedLabel = if (observed != null) formatWeatherValidTime(
+            context, observed, now, location.optString("weatherValidTimeZone"), cached,
+          ) else "",
           deepLink = location.optString("deepLink", "weatheron://home"),
           temperatureUnit = temperatureUnit,
         )
@@ -160,19 +172,21 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
       }
     }
 
-    private fun formatWeatherValidTime(context: Context, value: String, sourceZone: String, stale: Boolean): String = runCatching {
-      val instant = Instant.parse(value)
-      val zone = if (sourceZone.isBlank()) ZoneOffset.UTC else ZoneId.of(sourceZone)
-      val local = instant.atZone(zone)
-      val priorDay = local.toLocalDate() != Instant.now().atZone(zone).toLocalDate()
+    private fun formatWeatherValidTime(context: Context, observed: Long, now: Long, sourceZone: String, stale: Boolean): String = runCatching {
+      // KMA may supply a numeric offset. TimeZone expects a GMT prefix and
+      // silently returns GMT for unknown IDs, which must be labelled explicitly.
+      val zoneId = if (sourceZone.startsWith("+") || sourceZone.startsWith("-")) "GMT$sourceZone" else sourceZone
+      val zone = TimeZone.getTimeZone(zoneId)
+      val zoneSuffix = if (zone.id == "GMT" && zoneId != "GMT") " UTC" else ""
+      val day = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = zone }
+      val priorDay = day.format(Date(observed)) != day.format(Date(now))
       val locale = context.resources.configuration.locales[0] ?: Locale.ENGLISH
       val timeSkeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "Hm" else "hma"
       val skeleton = if (stale || priorDay) "Md$timeSkeleton" else timeSkeleton
       val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
-      val formatter = java.time.format.DateTimeFormatter.ofPattern(pattern, locale)
-      val zoneSuffix = if (sourceZone.isBlank()) " UTC" else ""
+      val formatter = SimpleDateFormat(pattern, locale).apply { timeZone = zone }
       val label = if (stale) R.string.weatheron_widget_cached_weather else R.string.weatheron_widget_updated
-      context.getString(label, formatter.format(local) + zoneSuffix)
+      context.getString(label, formatter.format(Date(observed)) + zoneSuffix)
     }.getOrDefault("")
 
     private fun temperature(valueC: Int?, unit: String): String? = valueC?.let {
@@ -203,6 +217,7 @@ private data class WidgetViewData(
   val rainProbabilityPct: Int?,
   val preparation: String,
   val updatedLabel: String,
+  val cached: Boolean,
   val deepLink: String,
   val temperatureUnit: String,
 ) {
@@ -213,8 +228,9 @@ private data class WidgetViewData(
       feelsLikeC = null,
       condition = "checking",
       rainProbabilityPct = null,
-      preparation = context.getString(R.string.weatheron_widget_open_prep),
+      preparation = context.getString(R.string.weatheron_widget_open_app),
       updatedLabel = "",
+      cached = false,
       deepLink = "weatheron://home",
       temperatureUnit = "celsius",
     )

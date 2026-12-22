@@ -37,8 +37,12 @@ for (const [name, asset] of Object.entries(android.uiIconAssets)) {
 }
 const distinct = Object.entries(android.uiIconAssets).filter(([name]) => name.startsWith("place"));
 assert.equal(new Set(distinct.map(([, asset]) => asset)).size, distinct.length);
-assert.match(source("navigation/AppNavigator.tsx"), /readingAmbient \|\| androidAmbient \? ambientReadingTheme/);
-assert.match(source("navigation/AppNavigator.tsx"), /enabled=\{Platform.OS === "ios" && !launchVisible\}/);
+const navigator = source("navigation/AppNavigator.tsx");
+assert.ok(navigator.includes('const native = Platform.OS === "ios" || Platform.OS === "android"'));
+assert.ok(navigator.includes('const readingAmbient = native && ambientReadingRouteIds.includes(route)'));
+assert.ok(navigator.includes('fullHomeAmbient && Platform.OS === "android") ? ambientReadingTheme'));
+assert.ok(navigator.includes('enabled={native && !launchVisible}'));
+assert.ok(navigator.includes('useSideNavigation = native && navigationContainer.useSideNavigation && showPrimaryNavigation'));
 assert.match(source("components/AmbientSurfaceBackground.tsx"), /android && moving && !scrolling && !theme.reducedTransparency/);
 const destinationList = source("screens/DestinationListScreen.tsx");
 assert.match(destinationList, /const visibleCards = ambient && selectedCard/);

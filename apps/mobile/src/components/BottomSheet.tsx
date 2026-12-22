@@ -2,17 +2,13 @@ import { ambientMotion } from "../theme/ambientMotion";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "../localization/react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppTheme } from "../theme/AppThemeContext";
 import { androidMaterialColor, androidMaterialSurface } from "../theme/androidMaterial";
 import { iosGlassSurface } from "../theme/iosGlass";
 import { radius, spacing } from "../theme/tokens";
 import { IosSelectionSheet } from "./IosSelectionSheet";
 import { IosGlassBackdrop } from "./IosGlassBackdrop";
-
-// 이 화면들의 안드로이드 실기기는 제스처 내비게이션 바가 하단 화면을 60~80px 정도 가린다.
-// safe-area-context 없이도 시트 콘텐츠(특히 맨 아래 확인 버튼)가 항상 손닿는 범위에 오도록
-// 넉넉한 하단 여백을 고정값으로 둔다.
-const GESTURE_BAR_CLEARANCE = 72;
 
 type BottomSheetProps = {
   visible: boolean;
@@ -31,6 +27,10 @@ function LegacyBottomSheet({ visible, onClose, accessibilityLabel, children }: B
   const generation = useRef(0);
   const previousVisible = useRef(visible);
   const { height: windowHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const android = Platform.OS === "android";
+  const maxHeight = android ? Math.min(windowHeight * 0.9, windowHeight - insets.top - 12) : windowHeight * 0.82;
+  const bottomClearance = android ? Math.max(16, insets.bottom) : 72;
   const [mounted, setMounted] = useState(visible);
   const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const content = useRef({ children, accessibilityLabel });
@@ -61,7 +61,7 @@ function LegacyBottomSheet({ visible, onClose, accessibilityLabel, children }: B
 
   if (!mounted) return null;
 
-  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [360, 0] });
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [android ? maxHeight : 360, 0] });
   const sheetGlassSurface = iosGlassSurface(theme, "sheet", { nativeBackdrop: true });
   const sheetHeaderGlassSurface = iosGlassSurface(theme, "sheetHeader", { nativeBackdrop: true });
   const grabberGlassSurface = iosGlassSurface(theme, "grabber");
@@ -70,7 +70,7 @@ function LegacyBottomSheet({ visible, onClose, accessibilityLabel, children }: B
 
   return (
     <Modal animationType="none" transparent visible={mounted} onRequestClose={onClose}>
-      <View style={styles.layer}>
+      <View style={[styles.layer, android && { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <Animated.View style={[styles.scrim, { backgroundColor: androidMaterialColor(theme, "scrim"), opacity: progress }]}>
           <Pressable
             accessible={false}
@@ -88,7 +88,8 @@ function LegacyBottomSheet({ visible, onClose, accessibilityLabel, children }: B
           collapsable={false}
           style={[
             styles.panel,
-            { maxHeight: windowHeight * 0.82 },
+            { maxHeight },
+            android && { alignSelf: "center", width: "100%", maxWidth: 560 },
             { backgroundColor: theme.cardStrong, borderColor: theme.border, shadowColor: theme.shadow },
             androidMaterialSurface(theme, "sheet"),
             sheetGlassSurface,
@@ -111,7 +112,12 @@ function LegacyBottomSheet({ visible, onClose, accessibilityLabel, children }: B
           ) : (
             <View style={[styles.grabber, styles.grabberDefault, { backgroundColor: androidMaterialColor(theme, "outlineVariant") }]} />
           )}
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: spacing.xl + bottomClearance }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          >
             {content.current.children}
           </ScrollView>
         </Animated.View>
@@ -176,6 +182,5 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     gap: spacing.md,
-    paddingBottom: spacing.xl + GESTURE_BAR_CLEARANCE,
   },
 });

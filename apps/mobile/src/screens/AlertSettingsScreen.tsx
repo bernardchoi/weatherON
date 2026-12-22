@@ -75,7 +75,7 @@ export function AlertSettingsScreen({
   };
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: Platform.OS === "web" ? theme.background : "transparent" }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -104,11 +104,11 @@ export function AlertSettingsScreen({
                 },
                 pageStyles.title,
               ], Platform.OS === "ios" && ambientVisual.title]}
-              numberOfLines={Platform.OS === "ios" ? undefined : 1}
+              numberOfLines={Platform.OS === "web" ? 1 : undefined}
             >
               스마트 알림 설정
             </Text>
-            <Text style={[styles.subtitle, pageStyles.compactCaption, { color: theme.subtle }]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>필요한 순간만 알아서 챙겨드려요</Text>
+            <Text style={[styles.subtitle, pageStyles.compactCaption, { color: theme.subtle }]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>필요한 순간만 알아서 챙겨드려요</Text>
           </View>
         </View>
 
@@ -148,8 +148,8 @@ export function AlertSettingsScreen({
             </View>
             <View style={styles.heroCopy}>
               <Text style={[styles.heroKicker, { color: theme.gold }]}>내 일상에 맞춰</Text>
-              <Text style={[[styles.heroTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTitle]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{alertReadiness.title}</Text>
-              <Text style={[[styles.heroBody, pageStyles.compactCaption, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroBody]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{alertReadiness.body}</Text>
+              <Text style={[[styles.heroTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTitle]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{alertReadiness.title}</Text>
+              <Text style={[[styles.heroBody, pageStyles.compactCaption, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroBody]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{alertReadiness.body}</Text>
             </View>
             <View style={[styles.switchTrack, { backgroundColor: smartCareEnabled ? theme.gold : theme.cardMuted }]}>
               <View style={[styles.switchKnob, { backgroundColor: smartCareEnabled ? theme.onAccent : theme.text }, smartCareEnabled ? styles.switchKnobOn : null]} />
@@ -263,7 +263,7 @@ function DeliveryLine({ label, value, tone, theme }: { label: string; value: str
   return (
     <View style={styles.deliveryLine}>
       <Text style={[styles.deliveryLineLabel, { color: theme.subtle }]}>{label}</Text>
-      <Text style={[styles.deliveryLineValue, { color: theme.text }]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{value}</Text>
+      <Text style={[styles.deliveryLineValue, { color: theme.text }]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{value}</Text>
       <View style={[styles.deliveryDot, { backgroundColor: color }]} />
     </View>
   );
@@ -301,7 +301,7 @@ function AlertSummaryRow({
       </View>
       <View style={styles.alertSummaryCopy}>
         <Text style={[[styles.alertSummaryTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.alertSummaryTitle]}>{title}</Text>
-        <Text style={[[styles.alertSummaryBody, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.alertSummaryBody]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{body}</Text>
+        <Text style={[[styles.alertSummaryBody, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.alertSummaryBody]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{body}</Text>
       </View>
       <View style={[[styles.alertSummaryStatus, { backgroundColor: `${color}20` }], Platform.OS === "ios" && ambientVisual.alertSummaryStatus]}>
         <Text style={[styles.statusPillText, { color }]}>{status}</Text>
@@ -341,8 +341,8 @@ function AdvancedToggleRow({
       style={[styles.advancedLine, { borderBottomColor: theme.border, opacity: disabled ? 0.5 : 1 }]}
     >
       <View style={styles.advancedCopy}>
-        <Text style={[styles.advancedLineTitle, { color: theme.text }]}>{title}{mixed ? <Text style={{ fontSize: 13, color: theme.subtle }}> · 일부 켜짐</Text> : null}{disabledReason && Platform.OS === "ios" ? <Text style={{ fontSize: 12, fontWeight: "400", color: theme.muted }}>{` · ${disabledReason}`}</Text> : null}</Text>
-        <Text style={[[styles.advancedLineBody, pageStyles.compactCaption, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.advancedLineBody]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>{body}</Text>
+        <Text style={[styles.advancedLineTitle, { color: theme.text }]}>{title}{mixed ? <Text style={{ fontSize: 13, color: theme.subtle }}> · 일부 켜짐</Text> : null}{disabledReason && Platform.OS !== "web" ? <Text style={{ fontSize: 12, fontWeight: "400", color: theme.muted }}>{` · ${disabledReason}`}</Text> : null}</Text>
+        <Text style={[[styles.advancedLineBody, pageStyles.compactCaption, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.advancedLineBody]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{body}</Text>
       </View>
       <View style={[styles.smallSwitchTrack, { backgroundColor: checked ? theme.gold : theme.cardMuted }]}>
         <View style={[styles.smallSwitchKnob, { backgroundColor: checked ? theme.onAccent : theme.text }, mixed ? { alignSelf: "center" } : checked ? styles.smallSwitchKnobOn : null]} />
@@ -352,7 +352,7 @@ function AdvancedToggleRow({
 }
 
 function AlertIcon({ type, color }: { type: "bell" | "rain" | "sun" | "route"; color: string }) {
-  if (Platform.OS === "ios") return <Image source={type === "rain" ? ambientUiIcons.umbrella : type === "sun" ? ambientUiIcons.tabOutfit : type === "route" ? ambientUiIcons.tabDepart : ambientUiIcons.notifications} style={{ width: 28, height: 28, tintColor: color }} resizeMode="contain" accessibilityElementsHidden />;
+  if (Platform.OS !== "web") return <Image source={type === "rain" ? ambientUiIcons.umbrella : type === "sun" ? ambientUiIcons.tabOutfit : type === "route" ? ambientUiIcons.tabDepart : ambientUiIcons.notifications} style={{ width: 28, height: 28, tintColor: color }} resizeMode="contain" accessibilityElementsHidden />;
   if (type === "rain") return <RainGlyph color={color} />;
   if (type === "sun") return <SunGlyph color={color} />;
   if (type === "route") return <RouteGlyph color={color} />;

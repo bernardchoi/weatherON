@@ -14,6 +14,14 @@ vm.runInNewContext(compile(readFileSync("apps/mobile/src/utils/homeOutfitSummary
 });
 const find = (name) => ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(ast);
 const render = (name) => compile(find(name) + "\n" + name + "(input);", true);
+const densityHelpers = {};
+vm.runInNewContext(compile(readFileSync("apps/mobile/src/theme/homeViewport.ts", "utf8")), { exports: densityHelpers });
+const daily = {};
+vm.runInNewContext(compile(readFileSync("apps/mobile/src/utils/iosDailyForecast.ts", "utf8")), { exports: daily });
+const minMax = weather => vm.runInNewContext(render("getTodayMinMax"), { input: weather, ...daily });
+assert.equal(minMax({daily: [{minTempC: 0, maxTempC: 1, available: {minTemp: false}}]}), null);
+assert.equal(minMax({hourly: [{tempC: NaN}, {tempC: 0, available: {temp: false}}]}), null);
+assert.equal(minMax({hourly: [{tempC: 0}, {tempC: 7}, {tempC: NaN}]}).minTempC, 0);
 const hero = render("HomeDecisionHero");
 const outfit = render("HomeOutfitPreviewCard");
 const nodes = value => value && typeof value === "object"
@@ -28,6 +36,7 @@ let count = 0;
 for (const width of layouts) for (const fontScale of scales) for (const mode of ["light", "dark"]) {
   const layout = { width, isShort: width < 390, screenHorizontalPadding: 20, homePanelPadding: 12 };
   const size = vm.runInNewContext(expr, { androidHome: true, fontScale, layout });
+  const density = densityHelpers.resolveHomeCardDensity(layout.isShort ? 580 : 810, width, fontScale);
   const common = {
     React: { use: () => ({ language: "ko" }), Fragment: "Fragment",
       createElement: (type, props, ...children) => ({ type, props, children }) },
@@ -37,7 +46,7 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
     ambientWeatherIcon: () => ({ source: "condition-icon" }), formatTemperature: v => `${v}°`,
     getConditionLabel: x => x, getHeroTemperatureRange: () => "최고 9° · 최저 −2°",
     styles: { iosWeatherMain: { flexDirection: "row" }, iosWeatherCopy: { flex: 1 } },
-    View: "View", Text: "Text", Image: "Image", HomeValueTransition: "Transition",
+    View: "View", Text: "Text", RawText: "RawText", Image: "Image", ambientUiIcons: { expand: "expand" }, HomeValueTransition: "Transition",
     FeedbackPressable: "Button", OutfitMotionImage: "OutfitImage", OutfitPrecipitationRow: "Forecast",
     buildOutfitPreview: preview.exports.buildOutfitPreview, getDisplayLocationName: x => x,
     getOutfitImageSource: x => x,
@@ -45,14 +54,30 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
   const theme = { name: mode };
   const mascot = size ? { type: "Mascot", props: { size }, children: [] } : null;
   const h = vm.runInNewContext(hero, { ...common, input: {
-    density: {}, theme, current: { tempC: 5, feelsLikeC: 2, condition: "비", rainProbabilityPct: 80 },
+    density, mascotSize: size, theme, current: { tempC: 5, feelsLikeC: 2, condition: "비", rainProbabilityPct: 80 },
     onOpenForecast() {}, mascot, isNight: false, todayMinMax: {}, currentLocationName: "서울",
   } });
   const reading = has(h, "home-weather-main");
   const summary = has(h, "home-weather-summary");
   const slot = has(h, "home-android-weather-character-slot");
   assert.equal(Boolean(slot), width >= 320 && fontScale <= 1.3);
-  assert.ok(has(h, "home-current-temperature"));
+  const temp=has(h, "home-current-temperature");
+  assert.equal(temp.props.maxFontSizeMultiplier,1.3);
+  const {fontSize,lineHeight}=flatStyle(temp.props.style);
+  assert.ok(fontSize > 0 && lineHeight > fontSize && fontSize <= density.heroTemperature);
+  assert.equal(copy(has(h,"home-feels-like")),"체감 2° · 강수 80%");
+  assert.match(reading.props.accessibilityLabel, /강수 80%/);
+  const absent = vm.runInNewContext(hero, { ...common, input: {
+    density, mascotSize: size, theme, mascot, currentLocationName: "서울", weatherStatus: "최근 정보",
+    current: { tempC: 0, tempAvailable: false, feelsLikeC: NaN, condition: "clear",
+      atmosphere: { conditionAvailable: false }, rainProbabilityPct: 0, rainProbabilityAvailable: false },
+    feelsLikeAvailable: false,
+  } });
+  assert.equal(copy(has(absent, "home-current-temperature")), "—");
+  assert.equal(copy(has(absent, "home-feels-like")), "체감 정보 없음 · 최근 정보");
+  const unavailable = has(absent, "home-weather-main").props.accessibilityLabel;
+  assert.match(unavailable, /온도 정보 없음.*unknown.*체감 정보 없음.*최근 정보.*강수 확률 확인 중/);
+  assert.doesNotMatch(unavailable, /0°|0%|NaN|undefined/);
   assert.match(copy(summary), /비.*최고 9°/);
   assert.equal(nodes(h).filter(n => n.props?.source === "condition-icon").length, 1);
   if (slot) {
@@ -66,8 +91,8 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
     const summary = ["겉옷을 챙겨요", "얼음·혼합 강수에 조심해요", precipitation].filter(Boolean).join(" · ");
     let navigated = false;
     const card = vm.runInNewContext(outfit, { ...common, input: {
-      density: {}, viewportSpacing: {}, theme, summary, forecastStatus: "오늘 예보 일부 미확인",
-      outfit: { decisionText: summary, items: { top: { id: "shirt", imageUrl: "shirt" }, shoes: { id: "shoes", imageUrl: "shoes" } } },
+      density, viewportSpacing: {}, theme, summary, forecastStatus: "오늘 예보 일부 미확인",
+      outfit: { decisionText: summary, items: { top: { id: "shirt", imageUrl: "shirt" }, outer: { id: "outer", imageUrl: "outer" }, shoes: { id: "shoes", imageUrl: "shoes" } } },
       locationName: "서울", weatherBasis: "현재 위치", onPress: () => { navigated = true; },
     } });
     const advice = has(card, "home-android-outfit-advice");
@@ -76,7 +101,9 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
     assert.equal(has(card, "home-android-outfit-precipitation").props.forecast, precipitation);
     assert.ok(!precipitation || card.props.accessibilityLabel.includes(precipitation));
     assert.ok(!precipitation || !copy(advice).includes(precipitation));
-    assert.equal(nodes(card).filter(n => n.type === "OutfitImage").length, 2);
+    assert.deepEqual(nodes(card).filter(n => n.type === "OutfitImage").map(n => n.props.source), ["outer", "shoes"]);
+    assert.equal(flatStyle(has(card,"home-outfit-layout").props.style).flexDirection, density.stackOutfit ? "column" : "row");
+    assert.equal(typeof advice.props.onTextLayout, "undefined", "Measurement waits until the first real copy width");
     assert.ok(nodes(card).filter(n => n.type === "OutfitImage").every(n => flatStyle(n.props.style).height <= 82));
     card.props.onPress();
     assert.ok(navigated);
@@ -84,6 +111,7 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
   }
 }
 assert.match(home, /androidHome \? currentWeather : state\.outfitContext\?\.weather/);
+assert.match(home, /<HomeAmbientPortal enabled=\{nativeHome\}[^>]*scrolling: ambientScrolling/);
 assert.match(home, /reducedMotion=\{reducedMotion\}/);
 assert.match(home, /scrolling=\{ambientScrolling\}/);
 assert.ok(home.indexOf("<HomeOutfitPreviewCard") < home.indexOf('testID="home-plan-card"'));

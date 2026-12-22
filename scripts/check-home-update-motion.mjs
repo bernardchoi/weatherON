@@ -42,7 +42,9 @@ assert.equal(routeVisible('경로 확인 실패 · 다시 시도해 주세요'),
 assert.equal(routeVisible('이전 조회 기준 · 다시 확인 필요'), true);
 assert.equal(routeVisible('조회한 경로 기준', { routePending: true }), true);
 assert.equal(routeVisible('조회한 경로 기준', { destinationReady: false }), false);
-assert.equal(routeVisible('조회한 경로 기준', { Platform: { OS: 'android' } }), true);
+assert.equal(routeVisible('조회한 경로 기준', { Platform: { OS: 'android' } }), false);
+assert.equal(routeVisible('이전 조회 기준 · 다시 확인 필요', { Platform: { OS: 'android' } }), true);
+assert.equal(routeVisible('조회한 경로 기준', { Platform: { OS: 'web' } }), true);
 assert.equal(routeVisible('조회한 경로 기준', { routePending: true, compactRoutePendingHere: true }), false, 'Inline busy slot replaces duplicate region');
 assert.equal(routeVisible('경로 확인 실패', { compactRouteRetriesHere: true }), false);
 assert.equal(busyPolicies.length, 3);

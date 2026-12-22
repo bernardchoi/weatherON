@@ -28,6 +28,8 @@ export function ambientHomeTheme(theme: AppTheme, iosReadingSurface = false): Ap
     return { ...theme, background: brand.background, backgroundAlt: brand.backgroundAlt,
       card: brand.surface, cardSoft: brand.surface, cardMuted: brand.elevated, cardStrong: brand.elevated,
       text: brand.text, muted: brand.muted, subtle: brand.muted, border: brand.border,
+      clear: theme.name === "dark" ? brand.action : brand.actionLabel, gold: brand.actionLabel,
+      actionFill: brand.action, onAccent: theme.name === "dark" ? brand.background : "#FFFFFF",
       materialTint: brand.materialTint, wordmarkOn: brand.wordmarkOn };
   }
   return { ...theme, success: p.accent, actionFill: p.accent, wordmarkOn: p.wordmarkOn, materialTint: theme.skyLite, background: p.background, card: p.surface, cardStrong: p.surface,

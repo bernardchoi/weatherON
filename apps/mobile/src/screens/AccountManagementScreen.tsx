@@ -13,7 +13,8 @@ import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { radius, spacing } from "../theme/tokens";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 
-const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const ambient = Platform.OS === "ios" || Platform.OS === "android";
+const screenIcons = ambient ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 export function AccountManagementScreen({
   accountLinked,
@@ -29,14 +30,13 @@ export function AccountManagementScreen({
 }: P0ScreenProps) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
-  const ambient = Platform.OS === "ios";
   const reducedMotion = useReducedMotion();
   const { fontScale } = useWindowDimensions();
   const [dangerConfirm, setDangerConfirm] = useState<"logout" | "delete" | null>(null);
   const accountReady = accountLinked && termsRequiredAccepted;
   const needsTerms = accountLinked && !termsRequiredAccepted;
-  const provider = accountProfile?.provider ?? "apple";
-  const profileTitle = accountCleanupPending ? "계정 정리 필요" : accountReady ? getProviderConnectedTitle(provider) : needsTerms ? "약관 동의가 필요해요" : "게스트 모드";
+  const provider = accountProfile?.provider;
+  const profileTitle = accountCleanupPending ? "계정 정리 필요" : accountReady ? (provider ? getProviderConnectedTitle(provider) : "연결된 계정") : needsTerms ? "약관 동의가 필요해요" : "게스트 모드";
   const profileMeta = accountReady ? "이 기기의 계정 연결과 저장 상태를 관리해요" : needsTerms ? "필수 약관 확인 후 계정 연결을 완료해요" : "계정을 연결하면 저장 기능을 사용할 수 있어요";
   const statusLabel = accountCleanupPending ? "확인 필요" : accountAuthStatus === "offline" ? "오프라인" : accountReady ? "연결 완료" : needsTerms ? "확인 필요" : "게스트";
   const primaryLabel = needsTerms ? "약관 동의" : "계정 연결";
@@ -44,6 +44,7 @@ export function AccountManagementScreen({
   const primaryTone = accountReady ? theme.success : needsTerms ? theme.gold : theme.sky;
   const showPrimaryAction = accountLinked && !accountReady && !accountCleanupPending;
   const ConfirmationContent = ambient ? ScrollView : React.Fragment;
+  const stackActions = ambient && (fontScale > 1.15 || layout.width < 360);
   const isProcessing = accountAuthStatus === "signing-out" || accountAuthStatus === "signing-in";
 
   const requestConnect = () => onRequireAccount("account-connect", "A4");
@@ -79,24 +80,24 @@ export function AccountManagementScreen({
               backgroundColor: theme.card,
               borderColor: accountReady ? theme.success : needsTerms ? theme.gold : theme.border,
             },
-          ], Platform.OS === "ios" && ambientVisual.profileCard]}
+          ], ambient && ambientVisual.profileCard]}
         >
           <View style={[[styles.profileVisual, { backgroundColor: theme.cardStrong }], ambient && [ambientVisual.profileVisual, { backgroundColor: accountReady ? "transparent" : theme.card, borderColor: theme.border, borderWidth: accountReady ? 0 : StyleSheet.hairlineWidth }]]}>
-            {ambient && accountReady ? (
+            {ambient && accountReady && provider ? (
               provider === "apple" ? <Image source={require("../../assets/providers/apple-logo-official.png")} accessible={false} accessibilityElementsHidden style={{ width: 54, height: 54 }} resizeMode="contain" />
                 : <View style={{ alignItems: "center", justifyContent: "center", width: 54, height: 54, borderRadius: 16, backgroundColor: provider === "kakao" ? "#FEE500" : provider === "naver" ? "#03A94D" : "transparent" }}><ProviderBrandIcon provider={provider} size={provider === "kakao" ? 30 : 36} /></View>
             ) : <Image source={screenIcons.tabMy} style={[[styles.accountIcon, { tintColor: theme.sky }], ambient && ambientVisual.accountIcon]} resizeMode="contain" accessibilityElementsHidden importantForAccessibility="no" />}
             {!(ambient && accountReady) && <View style={[styles.statusDot, { backgroundColor: primaryTone }]} />}
           </View>
-          <View style={[styles.profileCopy, Platform.OS === "ios" && ambientVisual.profileCopy]}>
-            <View style={[styles.profileTitleRow, Platform.OS === "ios" && ambientVisual.profileTitleRow]}>
-              <Text style={[[styles.profileTitle, pageStyles.sectionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.profileTitle]} numberOfLines={ambient ? undefined : 1}>{profileTitle}</Text>
-              {!(ambient && accountReady && !accountCleanupPending && accountAuthStatus !== "offline") && <View style={[[styles.statusPill, { borderColor: primaryTone, backgroundColor: `${primaryTone}18` }], Platform.OS === "ios" && ambientVisual.statusPill]}>
-                <Text style={[[styles.statusPillText, { color: primaryTone }], Platform.OS === "ios" && ambientVisual.statusPillText]}>{statusLabel}</Text>
+          <View style={[styles.profileCopy, ambient && ambientVisual.profileCopy]}>
+            <View style={[styles.profileTitleRow, ambient && ambientVisual.profileTitleRow]}>
+              <Text style={[[styles.profileTitle, pageStyles.sectionTitle, { color: theme.text }], ambient && ambientVisual.profileTitle]} numberOfLines={ambient ? undefined : 1}>{profileTitle}</Text>
+              {!(ambient && accountReady && !accountCleanupPending && accountAuthStatus !== "offline") && <View style={[[styles.statusPill, { borderColor: primaryTone, backgroundColor: `${primaryTone}18` }], ambient && ambientVisual.statusPill]}>
+                <Text style={[[styles.statusPillText, { color: primaryTone }], ambient && ambientVisual.statusPillText]}>{statusLabel}</Text>
               </View>}
             </View>
-            <Text style={[[styles.profileMeta, pageStyles.caption, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.profileMeta]} numberOfLines={ambient ? undefined : 2}>{profileMeta}</Text>
-            {accountAuthMessage ? <Text accessibilityLiveRegion="polite" selectable style={[[styles.profileMeta, pageStyles.caption, { color: accountAuthStatus === "error" ? theme.alert : theme.subtle }], Platform.OS === "ios" && ambientVisual.profileMeta]} numberOfLines={ambient ? undefined : 2}>{accountAuthMessage}</Text> : null}
+            <Text style={[[styles.profileMeta, pageStyles.caption, { color: theme.subtle }], ambient && ambientVisual.profileMeta]} numberOfLines={ambient ? undefined : 2}>{profileMeta}</Text>
+            {accountAuthMessage ? <Text accessibilityLiveRegion="polite" selectable style={[[styles.profileMeta, pageStyles.caption, { color: accountAuthStatus === "error" ? theme.alert : theme.subtle }], ambient && ambientVisual.profileMeta]} numberOfLines={ambient ? undefined : 2}>{accountAuthMessage}</Text> : null}
           </View>
         </View>
 
@@ -105,12 +106,12 @@ export function AccountManagementScreen({
             accessibilityLabel={primaryAccessibilityLabel}
             accessibilityRole="button"
             onPress={handlePrimaryAccountAction}
-            style={({ pressed }) => [[styles.primaryRow, pageStyles.card, { backgroundColor: theme.cardStrong, borderColor: theme.border, opacity: pressed ? 0.72 : 1 }], Platform.OS === "ios" && ambientVisual.primaryRow]}
+            style={({ pressed }) => [[styles.primaryRow, pageStyles.card, { backgroundColor: theme.cardStrong, borderColor: theme.border, opacity: pressed ? 0.72 : 1 }], ambient && ambientVisual.primaryRow]}
           >
-            <View style={[[styles.actionIcon, { backgroundColor: `${primaryTone}18` }], Platform.OS === "ios" && ambientVisual.actionIcon]}>
+            <View style={[[styles.actionIcon, { backgroundColor: `${primaryTone}18` }], ambient && ambientVisual.actionIcon]}>
               <Image source={ambient ? ambientUiIcons.policyDocument : screenIcons.policyTerms} style={[styles.actionIconImage, { tintColor: primaryTone }, ambient && ambientVisual.policyIcon]} resizeMode="contain" accessible={false} />
             </View>
-            <Text style={[[styles.primaryText, pageStyles.sectionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.primaryText]}>{primaryLabel}</Text>
+            <Text style={[[styles.primaryText, pageStyles.sectionTitle, { color: theme.text }], ambient && ambientVisual.primaryText]}>{primaryLabel}</Text>
             <ChevronRight color={theme.subtle} />
           </Pressable>
         ) : null}
@@ -122,9 +123,9 @@ export function AccountManagementScreen({
             onPress={() => onNavigate("R1")}
             style={({ pressed }) => [[styles.policyRow, { opacity: pressed ? 0.72 : 1 }], ambient && [ambientVisual.policyRow, { borderColor: theme.border }]]}
           >
-            <Image source={ambient ? ambientUiIcons.policyDocument : screenIcons.myPolicy} style={[[styles.policyIcon, { tintColor: ambient ? theme.text : theme.sky }], Platform.OS === "ios" && ambientVisual.policyIcon]} resizeMode="contain" accessible={false} />
+            <Image source={ambient ? ambientUiIcons.policyDocument : screenIcons.myPolicy} style={[[styles.policyIcon, { tintColor: ambient ? theme.text : theme.sky }], ambient && ambientVisual.policyIcon]} resizeMode="contain" accessible={false} />
             {ambient ? <View style={{ flex: 1, gap: 4 }}>
-              <Text style={[[styles.policyText, { color: ambient ? theme.text : theme.muted }], Platform.OS === "ios" && ambientVisual.policyText]}>정책 및 법적 고지</Text>
+              <Text style={[[styles.policyText, { color: ambient ? theme.text : theme.muted }], ambient && ambientVisual.policyText]}>정책 및 법적 고지</Text>
               <Text style={[ambientVisual.policySubtitle, { color: theme.muted }]}>개인정보 · 약관 · 오픈소스</Text>
             </View> : <Text style={[styles.policyText, { color: theme.muted }]}>정책 및 법적 고지</Text>}
             <ChevronRight color={theme.subtle} />
@@ -136,12 +137,12 @@ export function AccountManagementScreen({
             {!accountCleanupPending ? <FeedbackPressable
               accessibilityLabel="로그아웃"
               accessibilityRole="button"
-              hapticFeedback={ambient ? "none" : "automatic"}
+              hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"}
               disabled={isProcessing}
               onPress={() => setDangerConfirm("logout")}
               style={({ pressed }) => [styles.logoutButton, { backgroundColor: theme.cardMuted, borderColor: theme.border, opacity: isProcessing ? 0.55 : ambient && pressed ? 0.72 : 1 }, ambient && [ambientVisual.logoutButton, { backgroundColor: theme.cardStrong }]]}
             >
-              <Text style={[[styles.smallButtonText, { color: theme.text }], Platform.OS === "ios" && ambientVisual.smallButtonText]}>로그아웃</Text>
+              <Text style={[[styles.smallButtonText, { color: theme.text }], ambient && ambientVisual.smallButtonText]}>로그아웃</Text>
             </FeedbackPressable> : null}
             <Pressable
               accessibilityLabel={accountCleanupPending ? "계정 정리 다시 시도" : "회원 탈퇴"}
@@ -150,7 +151,7 @@ export function AccountManagementScreen({
               onPress={() => setDangerConfirm("delete")}
               style={({ pressed }) => [styles.deleteButton, { opacity: isProcessing ? 0.55 : pressed ? 0.72 : 1 }, ambient && ambientVisual.deleteButton]}
             >
-              <Text style={[[styles.deleteButtonText, { color: theme.alert }], Platform.OS === "ios" && ambientVisual.deleteButtonText]}>{accountCleanupPending ? "계정 정리 다시 시도" : "회원 탈퇴"}</Text>
+              <Text style={[[styles.deleteButtonText, { color: theme.alert }], ambient && ambientVisual.deleteButtonText]}>{accountCleanupPending ? "계정 정리 다시 시도" : "회원 탈퇴"}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -159,22 +160,22 @@ export function AccountManagementScreen({
 
         <Modal visible={dangerConfirm !== null} transparent animationType={ambient && reducedMotion !== false ? "none" : "fade"} onRequestClose={() => { if (!isProcessing) setDangerConfirm(null); }}>
           <View style={styles.modalBackdrop}>
-            <View accessibilityViewIsModal style={[styles.confirmDialog, pageStyles.card, { backgroundColor: theme.cardStrong, borderColor: theme.border }, ambient && { maxHeight: "100%", padding: 0 }]}>
+            <View accessibilityViewIsModal style={[styles.confirmDialog, pageStyles.card, { backgroundColor: theme.cardStrong, borderColor: theme.border }, ambient && { maxHeight: "100%", padding: 0 }, Platform.OS === "android" && { width: "100%", maxWidth: 480, alignSelf: "center" }]}>
               <ConfirmationContent {...(ambient ? { style: { flexShrink: 1 }, contentContainerStyle: { padding: spacing.lg, gap: spacing.md } } : {})}>
-                <Text style={[[styles.confirmTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.confirmTitle]}>{dangerConfirm === "delete" ? "회원 탈퇴" : "로그아웃"}</Text>
-                <Text selectable style={[[styles.confirmBody, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.confirmBody]}>
+                <Text style={[[styles.confirmTitle, { color: theme.text }], ambient && ambientVisual.confirmTitle]}>{dangerConfirm === "delete" ? "회원 탈퇴" : "로그아웃"}</Text>
+                <Text selectable style={[[styles.confirmBody, { color: theme.muted }], ambient && ambientVisual.confirmBody]}>
                   {dangerConfirm === "delete"
                     ? "서버 계정 데이터와 이 기기의 저장 목적지·코디 상태·옷장 사진이 삭제돼요. 되돌릴 수 없어요."
                     : "이 기기의 목적지·코디 상태·옷장 사진은 삭제돼요. 계정은 유지돼요."}
                 </Text>
                 {accountAuthMessage ? (
-                  <Text accessibilityLiveRegion="polite" selectable style={[[styles.confirmError, { color: theme.alert }], Platform.OS === "ios" && ambientVisual.confirmError]}>{accountAuthMessage}</Text>
+                  <Text accessibilityLiveRegion="polite" selectable style={[[styles.confirmError, { color: theme.alert }], ambient && ambientVisual.confirmError]}>{accountAuthMessage}</Text>
                 ) : null}
-                <View style={[styles.confirmActions, ambient && fontScale > 1.15 && { flexDirection: "column" }]}>
-                  <Pressable accessibilityRole="button" disabled={isProcessing} onPress={() => setDangerConfirm(null)} style={[styles.dialogButton, ambient && [ambientVisual.dialogButton, fontScale > 1.15 && { flexGrow: 0, flexShrink: 0 }], { borderColor: theme.border, opacity: isProcessing ? 0.5 : 1 }]}>
-                    <Text style={[[styles.dialogButtonText, { color: theme.text }], Platform.OS === "ios" && ambientVisual.dialogButtonText]}>취소</Text>
+                <View style={[styles.confirmActions, stackActions && { flexDirection: "column" }]}>
+                  <Pressable accessibilityRole="button" disabled={isProcessing} onPress={() => setDangerConfirm(null)} style={[styles.dialogButton, ambient && [ambientVisual.dialogButton, stackActions && { flexGrow: 0, flexShrink: 0 }], { borderColor: theme.border, opacity: isProcessing ? 0.5 : 1 }]}>
+                    <Text style={[[styles.dialogButtonText, { color: theme.text }], ambient && ambientVisual.dialogButtonText]}>취소</Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityState={{ busy: isProcessing, disabled: isProcessing }} disabled={isProcessing} onPress={() => void confirmDangerAction()} style={[styles.dialogButton, ambient && [ambientVisual.dialogButton, fontScale > 1.15 && { flexGrow: 0, flexShrink: 0 }], { backgroundColor: theme.alert, borderColor: theme.alert }]}>
+                  <Pressable accessibilityRole="button" accessibilityState={{ busy: isProcessing, disabled: isProcessing }} disabled={isProcessing} onPress={() => void confirmDangerAction()} style={[styles.dialogButton, ambient && [ambientVisual.dialogButton, stackActions && { flexGrow: 0, flexShrink: 0 }], { backgroundColor: theme.alert, borderColor: theme.alert }]}>
                     {isProcessing ? <ActivityIndicator color={theme.onAlert} /> : <Text style={[styles.confirmButtonText, { color: theme.onAlert }, ambient && ambientVisual.dialogButtonText]}>{dangerConfirm === "delete" ? "탈퇴하기" : "로그아웃"}</Text>}
                   </Pressable>
                 </View>
@@ -201,7 +202,7 @@ function getProviderConnectedTitle(provider: AccountProvider) {
 
 function ChevronRight({ color }: { color: string }) {
   return (
-    <View style={[styles.chevronRight, Platform.OS === "ios" && ambientVisual.chevronRight]} accessibilityElementsHidden>
+    <View style={[styles.chevronRight, ambient && ambientVisual.chevronRight]} accessibilityElementsHidden>
       <View style={[styles.chevronRightTop, { backgroundColor: color }]} />
       <View style={[styles.chevronRightBottom, { backgroundColor: color }]} />
     </View>

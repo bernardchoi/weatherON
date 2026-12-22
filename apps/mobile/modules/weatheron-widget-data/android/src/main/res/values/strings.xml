@@ -32,4 +32,5 @@
   <string name="weatheron_condition_hail">Hail</string>
   <string name="weatheron_condition_mixed">Mixed precipitation</string>
   <string name="weatheron_widget_compact_summary">%1$s, %2$s</string>
+  <string name="weatheron_widget_cached_condition">Saved · %1$s</string>
 </resources>

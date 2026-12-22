@@ -144,8 +144,9 @@ assert.equal(hides(scheduledTrip,{...live,state:{...live.state,result:{...nowTri
 console.log('PASS Home update-state: actual estimate projection, request-key/ownership races, TTL/offline/failure basis, actual busy component fast/slow timers, stable slot, Reduce Motion, wrapping and privacy. Native/device layout remains unverified.');
 
 assert.match(home, /const canComparePlaces = \(Platform\.OS === "ios" \|\| Platform\.OS === "android"\) && destinationReady && locationReady/);
-assert.match(home, /Platform\.OS !== "ios" && !compactSameDestination/);
-assert.match(home, /androidHome && useOriginForSamePlace \? \(\s*<FeedbackPressable[^\n]+onNavigate\("H6"\)/);
+assert.match(home, /!nativeHome && !compactSameDestination/);
+assert.match(home, /const outingWeather = destinationReady && !useOriginForSamePlace \? state\.destinationCare\.destinationWeather : currentWeather/);
+assert.match(home, /nativeHome \? <AmbientChange[^>]*home-outing-check[\s\S]*?onOpenRainForecast\?\.\(rainContext\)/);
 assert.match(home, /\(Platform\.OS === "ios" \|\| androidHome\) && placeSearchOrigin\?\.countryCode === "JP" && state\.japanWeatherAlerts[\s\S]*?locationId === placeSearchOrigin\.locationId/);
 const care = fs.readFileSync("apps/mobile/src/screens/DestinationCareScreen.tsx", "utf8");
 assert.match(care, /\(ios \|\| android\) && selectedDestinationPlace\.countryCode !== "KR"[\s\S]*?시간은 목적지 현지 시각 기준이에요/);

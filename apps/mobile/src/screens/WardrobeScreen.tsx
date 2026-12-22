@@ -21,6 +21,8 @@ import { radius, semanticColor, spacing, type AppTheme } from "../theme/tokens";
 import { getWardrobeCategoryLabel } from "../utils/outfitLabels";
 import type { WardrobeItem } from "@weatheron/shared";
 
+const nativeLayout = Platform.OS === "ios" || Platform.OS === "android";
+
 export function WardrobeScreen({
   wardrobeItems,
   selectedStyles,
@@ -60,18 +62,18 @@ export function WardrobeScreen({
     return categoryMatch && seasonMatch && purposeMatch;
   });
   const { fontScale } = useWindowDimensions();
-  const wardrobeItemWidth = Platform.OS === "ios" && fontScale > 1.8 ? "100%" : Platform.OS === "ios" && (layout.width < 350 || fontScale > 1.3) ? "47%" : layout.isTablet ? layout.wardrobeGridItemWidth : "30.8%";
+  const wardrobeItemWidth = getWardrobeItemWidth(layout, fontScale);
 
   return (
     <AppScreen
       title="내 옷장"
-      subtitle={Platform.OS === "ios" ? `${ownedItems.length}개 보유 · 보유한 옷을 확인하고 정리` : "보유한 옷을 확인하고 정리"}
-      badge={Platform.OS === "ios" ? undefined : `${ownedItems.length}개 보유`}
+      subtitle={nativeLayout ? `${ownedItems.length}개 보유 · 보유한 옷을 확인하고 정리` : "보유한 옷을 확인하고 정리"}
+      badge={nativeLayout ? undefined : `${ownedItems.length}개 보유`}
       onBack={onGoBack}
       showWordmark={false}
       compactHeader
       contentPaddingTop={layout.weatherTopPadding}
-      contentGap={Platform.OS === "ios" ? 12 : layout.destinationContentGap}
+      contentGap={nativeLayout ? 12 : layout.destinationContentGap}
     >
       {removedItem ? (
         <RemovedItemBanner itemName={removedItem.name} onRestore={() => changeWardrobe(onRestoreRemovedWardrobeItem)} theme={theme} />
@@ -81,17 +83,17 @@ export function WardrobeScreen({
         <View
           style={[[
             styles.infoCard,
-            Platform.OS !== "ios" && (layout.isShort || layout.isNarrow) ? styles.infoCardShort : null,
+            !nativeLayout && (layout.isShort || layout.isNarrow) ? styles.infoCardShort : null,
             { backgroundColor: theme.cardMuted, borderColor: theme.border },
-          ], Platform.OS === "ios" && ambientVisual.infoCard, Platform.OS === "ios" && fontScale > 1.3 && styles.infoCardShort]}
+          ], nativeLayout && ambientVisual.infoCard, nativeLayout && fontScale > 1.3 && styles.infoCardShort]}
         >
           <View style={styles.copy}>
-            {Platform.OS !== "ios" ? <Text style={[styles.title, { color: theme.clear }]}>{ownedItems.length}개 보유 중</Text> : null}
-            <Text style={[[styles.itemMeta, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.itemMeta]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>
+            {!nativeLayout ? <Text style={[styles.title, { color: theme.clear }]}>{ownedItems.length}개 보유 중</Text> : null}
+            <Text style={[[styles.itemMeta, { color: theme.muted }], nativeLayout && ambientVisual.itemMeta]} numberOfLines={nativeLayout ? undefined : 1}>
               {accountLinked ? "계정 연결됨 · 코디 추천에 반영" : "계정 연결 전 · 프리셋 추가 가능"}
             </Text>
           </View>
-          {Platform.OS === "ios" ? <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 보기" onPress={() => onNavigate("C1")} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}><Text style={{ color: theme.clear, fontSize: 16 }}>코디 보기 ›</Text></FeedbackPressable> : <AppButton label="코디 보기" onPress={() => onNavigate("C1")} tone="secondary" size="sm" />}
+          {nativeLayout ? <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 보기" onPress={() => onNavigate("C1")} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}><Text style={{ color: theme.clear, fontSize: 16 }}>코디 보기 ›</Text></FeedbackPressable> : <AppButton label="코디 보기" onPress={() => onNavigate("C1")} tone="secondary" size="sm" />}
         </View>
 
         <WardrobeFilterControls
@@ -103,8 +105,8 @@ export function WardrobeScreen({
           onPurposeChange={setPurposeFilter}
         />
         {ownedItems.length === 0 ? (
-          <View style={[styles.emptyState, Platform.OS === "ios" && ambientVisual.emptyState]}>
-            {Platform.OS === "ios" ? <>
+          <View style={[styles.emptyState, nativeLayout && ambientVisual.emptyState]}>
+            {nativeLayout ? <>
               <Image source={ambientUiIcons.wardrobeEmpty} resizeMode="contain" accessibilityElementsHidden style={{ width: 96, height: 96, tintColor: theme.border, alignSelf: "center", marginVertical: 8 }} />
               <View style={{ alignItems: "center", gap: 6 }}>
                 <Text style={{ fontSize: 20, lineHeight: 28, fontWeight: "600", color: theme.text }}>아직 추가한 옷이 없음</Text>
@@ -114,9 +116,9 @@ export function WardrobeScreen({
             <AppButton label="내 옷장에 추가" onPress={onOpenWardrobeAdd} tone="warning" />
           </View>
         ) : filteredItems.length === 0 ? (
-          <Text style={[[styles.emptyText, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.emptyText]}>조건에 맞는 옷이 없음 · 필터를 초기화해줘</Text>
+          <Text style={[[styles.emptyText, { color: theme.muted }], nativeLayout && ambientVisual.emptyText]}>조건에 맞는 옷이 없음 · 필터를 초기화해줘</Text>
         ) : (
-          <View style={[[styles.grid, { gap: layout.outfitCardGap }], Platform.OS === "ios" && ambientVisual.grid]}>
+          <View style={[[styles.grid, { gap: layout.outfitCardGap }], nativeLayout && ambientVisual.grid]}>
             {filteredItems.map((item) => (
               <AmbientMotionContext.Provider key={item.id} value={{ ...motion, enabled: motion.motionAllowed && arriving.has(item.id) }}>
               <WardrobeItemCard
@@ -134,13 +136,13 @@ export function WardrobeScreen({
                 styles.addTile,
                 {
                   width: wardrobeItemWidth,
-                  minHeight: Platform.OS === "ios" ? 0 : layout.wardrobeCardMinHeight,
+                  minHeight: nativeLayout ? 0 : layout.wardrobeCardMinHeight,
                   borderColor: theme.border,
                 },
               ]}
             >
               <Text style={[styles.addMark, { color: theme.subtle }]}>+</Text>
-              <Text style={[[styles.itemMeta, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.itemMeta]}>추가</Text>
+              <Text style={[[styles.itemMeta, { color: theme.subtle }], nativeLayout && ambientVisual.itemMeta]}>추가</Text>
             </Pressable>
           </View>
         )}
@@ -150,7 +152,13 @@ export function WardrobeScreen({
 }
 
 function WardrobeSection({ children, ...props }: React.ComponentProps<typeof Section>) {
-  return Platform.OS === "ios" ? <View style={{ gap: 12 }}>{children}</View> : <Section {...props}>{children}</Section>;
+  return nativeLayout ? <View style={{ gap: 12 }}>{children}</View> : <Section {...props}>{children}</Section>;
+}
+
+function getWardrobeItemWidth(layout: ReturnType<typeof useResponsiveLayout>, fontScale: number) {
+  if (nativeLayout && fontScale > 1.8) return "100%";
+  if (nativeLayout && (layout.width < 350 || fontScale > 1.3)) return "47%";
+  return layout.isTablet ? layout.wardrobeGridItemWidth : "30.8%";
 }
 
 function WardrobeItemCard({
@@ -166,17 +174,17 @@ function WardrobeItemCard({
   const layout = useResponsiveLayout();
   const imageSource = getOutfitImageSource(item.imageUrl);
   const { fontScale } = useWindowDimensions();
-  const wardrobeItemWidth = Platform.OS === "ios" && fontScale > 1.8 ? "100%" : Platform.OS === "ios" && (layout.width < 350 || fontScale > 1.3) ? "47%" : layout.isTablet ? layout.wardrobeGridItemWidth : "30.8%";
+  const wardrobeItemWidth = getWardrobeItemWidth(layout, fontScale);
   const deleteControl = (
       <FeedbackPressable
         accessibilityLabel={`${item.name} 내 옷장에서 삭제`}
         accessibilityRole="button"
         onPress={onRemove}
         hitSlop={2}
-        style={[styles.deleteButton, Platform.OS === "ios" && ambientVisual.deleteButton]}
+        style={[styles.deleteButton, nativeLayout && ambientVisual.deleteButton, Platform.OS === "android" && { width: 48, height: 48 }]}
       >
-        <View style={[[styles.deleteButtonSurface, { backgroundColor: theme.cardStrong, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.deleteButtonSurface]}>
-          <Image source={Platform.OS === "ios" ? ambientUiIcons.delete : uiIconAssets.trash} style={[[styles.deleteIcon, { tintColor: theme.warm }], Platform.OS === "ios" && ambientVisual.deleteIcon]} resizeMode="contain" />
+        <View style={[[styles.deleteButtonSurface, { backgroundColor: theme.cardStrong, borderColor: theme.border }], nativeLayout && ambientVisual.deleteButtonSurface]}>
+          <Image source={nativeLayout ? ambientUiIcons.delete : uiIconAssets.trash} style={[[styles.deleteIcon, { tintColor: theme.warm }], nativeLayout && ambientVisual.deleteIcon]} resizeMode="contain" />
         </View>
       </FeedbackPressable>
   );
@@ -186,20 +194,20 @@ function WardrobeItemCard({
         styles.card,
         {
           width: wardrobeItemWidth,
-          minHeight: Platform.OS === "ios" ? 0 : layout.wardrobeCardMinHeight,
+          minHeight: nativeLayout ? 0 : layout.wardrobeCardMinHeight,
           backgroundColor: theme.cardMuted,
           borderColor: theme.clear,
         },
-      ], Platform.OS === "ios" && ambientVisual.card]}
+      ], nativeLayout && ambientVisual.card]}
     >
-      <FeedbackPressable accessibilityLabel={`${item.name} 상세 보기`} accessibilityRole="button" onPress={onOpen} style={[styles.cardMain, Platform.OS === "ios" && ambientVisual.cardMain]}>
-        <View style={[[styles.imageWell, { height: layout.wardrobeImageHeight, backgroundColor: theme.cardStrong }], Platform.OS === "ios" && ambientVisual.imageWell, { backgroundColor: semanticColor(theme, "outfitImageSurface"), borderRadius: radius.md }]}>
-          {imageSource ? <Image source={imageSource} style={[styles.itemImage, Platform.OS === "ios" && ambientVisual.itemImage]} resizeMode="contain" /> : item.source === "photo" ? <RawText style={[[styles.itemName, { color: theme.text }], Platform.OS === "ios" && ambientVisual.itemName]}>{item.name}</RawText> : <Text style={[[styles.itemName, { color: theme.text }], Platform.OS === "ios" && ambientVisual.itemName]}>{item.name}</Text>}
+      <FeedbackPressable accessibilityLabel={`${item.name} 상세 보기`} accessibilityRole="button" onPress={onOpen} style={[styles.cardMain, nativeLayout && ambientVisual.cardMain]}>
+        <View style={[[styles.imageWell, { height: layout.wardrobeImageHeight, backgroundColor: theme.cardStrong }], nativeLayout && ambientVisual.imageWell, { backgroundColor: semanticColor(theme, "outfitImageSurface"), borderRadius: radius.md }]}>
+          {imageSource ? <Image source={imageSource} style={[styles.itemImage, nativeLayout && ambientVisual.itemImage]} resizeMode="contain" /> : item.source === "photo" ? <RawText style={[[styles.itemName, { color: theme.text }], nativeLayout && ambientVisual.itemName]}>{item.name}</RawText> : <Text style={[[styles.itemName, { color: theme.text }], nativeLayout && ambientVisual.itemName]}>{item.name}</Text>}
         </View>
-        {item.source === "photo" ? <RawText style={[[styles.itemName, { color: theme.text }], Platform.OS === "ios" && [ambientVisual.itemName, { minHeight: 0 }]]} numberOfLines={Platform.OS === "ios" ? undefined : 2}>{item.name}</RawText> : <Text style={[[styles.itemName, { color: theme.text }], Platform.OS === "ios" && [ambientVisual.itemName, { minHeight: 0 }]]} numberOfLines={Platform.OS === "ios" ? undefined : 2}>{item.name}</Text>}
-        {Platform.OS !== "ios" ? <Text style={[styles.itemMeta, styles.cardMeta, { color: theme.muted }]} numberOfLines={1}>{getWardrobeCategoryLabel(item.category)}</Text> : null}
+        {item.source === "photo" ? <RawText style={[[styles.itemName, { color: theme.text }], nativeLayout && [ambientVisual.itemName, { minHeight: 0 }]]} numberOfLines={nativeLayout ? undefined : 2}>{item.name}</RawText> : <Text style={[[styles.itemName, { color: theme.text }], nativeLayout && [ambientVisual.itemName, { minHeight: 0 }]]} numberOfLines={nativeLayout ? undefined : 2}>{item.name}</Text>}
+        {!nativeLayout ? <Text style={[styles.itemMeta, styles.cardMeta, { color: theme.muted }]} numberOfLines={1}>{getWardrobeCategoryLabel(item.category)}</Text> : null}
       </FeedbackPressable>
-      {Platform.OS === "ios" ? <View style={ambientVisual.cardFooter}>
+      {nativeLayout ? <View style={ambientVisual.cardFooter}>
         <Text style={[ambientVisual.itemMeta, { color: theme.muted, flex: 1 }]}>{getWardrobeCategoryLabel(item.category)}</Text>
         {deleteControl}
       </View> : deleteControl}
@@ -218,10 +226,10 @@ function RemovedItemBanner({
   theme: AppTheme;
 }) {
   return (
-    <View style={[[styles.removedBanner, { backgroundColor: theme.cardStrong, borderColor: theme.warm }], Platform.OS === "ios" && ambientVisual.removedBanner]}>
+    <View style={[[styles.removedBanner, { backgroundColor: theme.cardStrong, borderColor: theme.warm }], nativeLayout && ambientVisual.removedBanner]}>
       <View style={styles.removedCopy}>
-        <Text style={[[styles.removedTitle, { color: theme.warm }], Platform.OS === "ios" && ambientVisual.removedTitle]}>옷 삭제됨</Text>
-        <Text style={[[styles.itemMeta, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.itemMeta]}>{itemName}을 다시 복구할 수 있어요</Text>
+        <Text style={[[styles.removedTitle, { color: theme.warm }], nativeLayout && ambientVisual.removedTitle]}>옷 삭제됨</Text>
+        <Text style={[[styles.itemMeta, { color: theme.muted }], nativeLayout && ambientVisual.itemMeta]}>{itemName}을 다시 복구할 수 있어요</Text>
       </View>
       <Pressable
         accessibilityLabel={`${itemName} 복구`}
@@ -229,7 +237,7 @@ function RemovedItemBanner({
         onPress={onRestore}
         style={[styles.restoreButton, { backgroundColor: theme.gold }]}
       >
-        <Text style={[[styles.restoreButtonText, { color: theme.onAccent }], Platform.OS === "ios" && ambientVisual.restoreButtonText]}>복구</Text>
+        <Text style={[[styles.restoreButtonText, { color: theme.onAccent }], nativeLayout && ambientVisual.restoreButtonText]}>복구</Text>
       </Pressable>
     </View>
   );
@@ -371,7 +379,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// iOS Ambient image-led wardrobe; original Android layout is retained.
+// Shared image-led wardrobe layout.
 const ambientVisual = StyleSheet.create({
   "infoCard": {
     "minHeight": 44,

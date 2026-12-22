@@ -32,7 +32,7 @@ export function NotificationCenterScreen({
   const kmaStatus = state.kmaAlertFeed?.status;
   const conditions = state.notifications.filter((item) => item.active && !item.scheduledAt);
 
-  return <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+  return <View style={[styles.shell, { backgroundColor: Platform.OS === "web" ? theme.background : "transparent" }]}>
     <ScrollView contentContainerStyle={[styles.content, { maxWidth: layout.contentMaxWidth, paddingHorizontal: layout.screenHorizontalPadding, paddingTop: layout.weatherTopPadding }]} showsVerticalScrollIndicator={false}>
       <View style={[styles.header, pageStyles.header]}>
         <BackButton onPress={onGoBack} accessibilityLabel="알림센터 닫기" />

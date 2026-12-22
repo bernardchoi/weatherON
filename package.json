@@ -67,6 +67,7 @@
     "check:android-release": "node scripts/check-android-release-config.mjs",
     "check:platform-versions": "node scripts/check-platform-versions.mjs",
     "check:android-build-ready": "node scripts/check-android-build-ready.mjs",
+    "check:android-parity": "node --no-warnings scripts/check-android-parity.mjs",
     "check:android-product-quality": "node scripts/check-android-product-quality.mjs",
     "check:android-preview-preflight": "node scripts/check-android-preview-preflight.mjs",
     "check:android-core-flow": "node scripts/check-android-core-flow.mjs",

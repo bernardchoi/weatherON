@@ -36,10 +36,10 @@ export function GlobalSettingsScreen({
 }: P0ScreenProps) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
-  const ambient = Platform.OS === "ios";
+  const ambient = Platform.OS === "ios" || Platform.OS === "android";
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: ambient ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -73,7 +73,7 @@ export function GlobalSettingsScreen({
           </Text>
         </View>
 
-        <Text style={[[styles.groupLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.groupLabel]}>기본 표시</Text>
+        <Text style={[[styles.groupLabel, { color: theme.subtle }], ambient && ambientVisual.groupLabel]}>기본 표시</Text>
 
         <AppListGroup>
           <AppListRow
@@ -145,7 +145,7 @@ export function GlobalSettingsScreen({
           />
         </View> : null}
 
-        <Text style={[[styles.groupLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.groupLabel]}>화면</Text>
+        <Text style={[[styles.groupLabel, { color: theme.subtle }], ambient && ambientVisual.groupLabel]}>화면</Text>
 
         <AppListGroup>
           <AppListRow
@@ -164,6 +164,7 @@ export function GlobalSettingsScreen({
           />
           {isAndroidDynamicColorAvailable() ? (
             <AppListRow
+              ambientLayout="setting"
               icon={screenIcons.myDisplay}
               title="기기 색상 사용"
               subtitle="탭·선택·스위치에 시스템 강조색 적용"
@@ -182,7 +183,7 @@ export function GlobalSettingsScreen({
           accessibilityLabel="표시 설정 버전 정보"
           style={[styles.footerLinks, ambient && ambientVisual.footerLinks]}
         >
-          <Text style={[[styles.footerText, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.footerText]}>WeatherON v1.0.0</Text>
+          <Text style={[[styles.footerText, { color: theme.subtle }], ambient && ambientVisual.footerText]}>WeatherON v1.0.0</Text>
         </View>
 
         {!ambient ? <View style={styles.bottomSpacer} /> : null}
@@ -205,15 +206,16 @@ function SegmentControl({
   const { fontScale } = useWindowDimensions();
   const ambient = Platform.OS === "ios";
   const [controlWidth, setControlWidth] = React.useState(0);
-  const stacked = ambient && (layout.width < 390 || fontScale > 1.15);
+  const adaptive = ambient || Platform.OS === "android";
+  const stacked = adaptive && (layout.width < 390 || fontScale > 1.15);
   const defaultWidth = options.length > 2 ? 192 : 160;
   const availableWidth = controlWidth || (stacked ? Math.max(0, layout.width - 2 * layout.screenHorizontalPadding - 64) : defaultWidth);
   // Give localized labels room. Where the whole control fits, keep actions on one row.
-  const verticalOptions = ambient && availableWidth < 6 + options.length * (16 + 44 * Math.max(1, fontScale));
+  const verticalOptions = adaptive && availableWidth < 6 + options.length * (16 + 44 * Math.max(1, fontScale));
   const feedback = useConfirmedOptionFeedback(options.find(option => option.active)?.label ?? "");
   return (
     <View
-      onLayout={ambient ? ({ nativeEvent }) => setControlWidth(nativeEvent.layout.width) : undefined}
+      onLayout={adaptive ? ({ nativeEvent }) => setControlWidth(nativeEvent.layout.width) : undefined}
       style={[
         styles.segmentControl,
         Platform.OS === "android" ? styles.materialBorder : null,
@@ -221,8 +223,8 @@ function SegmentControl({
         layout.isShort && !fullWidth ? styles.segmentControlShort : null,
         { backgroundColor: theme.nav, borderColor: theme.border },
         androidMaterialSurface(theme, "surfaceContainer"),
-        ambient && { width: defaultWidth, minHeight: 48, padding: 2, borderWidth: StyleSheet.hairlineWidth, backgroundColor: theme.card },
-        ambient && (fullWidth || stacked) && { width: "100%" },
+        adaptive && { width: defaultWidth, minHeight: 48, padding: 2, borderWidth: StyleSheet.hairlineWidth, backgroundColor: theme.card },
+        adaptive && (fullWidth || stacked) && { width: "100%" },
         verticalOptions && { flexDirection: "column", alignItems: "stretch" },
       ]}
     >
@@ -247,11 +249,11 @@ function SegmentControl({
             style={[[
               styles.segmentText,
               { color: option.active ? androidMaterialColor(theme, "onSecondaryContainer") : theme.subtle },
-            ], ambient && ambientVisual.segmentText, ambient && { color: option.active ? "#20333B" : theme.subtle }]}
+            ], adaptive && ambientVisual.segmentText, ambient && { color: option.active ? "#20333B" : theme.subtle }]}
           >
             {option.label}
           </Text>
-          {verticalOptions && option.active ? <Image source={ambientUiIcons.check} accessible={false} style={{ width: 16, height: 16, tintColor: "#20333B" }} /> : null}
+          {verticalOptions && option.active ? <Image source={ambientUiIcons.check} accessible={false} style={{ width: 16, height: 16, tintColor: ambient ? "#20333B" : androidMaterialColor(theme, "onSecondaryContainer") }} /> : null}
         </FeedbackPressable>
       ))}
     </View>
@@ -262,10 +264,9 @@ function MaterialSwitch({ enabled }: { enabled: boolean }) {
   const theme = useAppTheme();
   const progress = React.useRef(new Animated.Value(enabled ? 1 : 0)).current;
   const reducedMotion = useReducedMotion();
-  const iosReducedMotion = Platform.OS === "ios" ? reducedMotion : false;
 
   React.useEffect(() => {
-    if (iosReducedMotion !== false) {
+    if (reducedMotion !== false) {
       progress.stopAnimation();
       progress.setValue(enabled ? 1 : 0);
       return;
@@ -278,7 +279,7 @@ function MaterialSwitch({ enabled }: { enabled: boolean }) {
     });
     animation.start();
     return () => animation.stop();
-  }, [enabled, progress, iosReducedMotion]);
+  }, [enabled, progress, reducedMotion]);
 
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, Platform.OS === "android" ? 18 : 20] });
   return (
@@ -418,7 +419,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// Approved iOS Ambient hierarchy; Android retains its existing presentation.
+// Native reading layout.
 const ambientVisual = StyleSheet.create({
   title: { fontSize: 26, lineHeight: 34 },
   footerLinks: { alignItems: "flex-start", marginTop: 24 },

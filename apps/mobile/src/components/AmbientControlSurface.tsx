@@ -6,6 +6,9 @@ import { HomePlanMaterial } from "./HomePlanMaterial";
 // One native material per functional group. The material never owns touches or focus.
 export function AmbientControlSurface({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const theme = useAppTheme();
+  if (Platform.OS === "android") {
+    return <View style={[styles.surface, { backgroundColor: theme.cardStrong }, style]}>{children}</View>;
+  }
   if (Platform.OS !== "ios") return <>{children}</>;
   return <View style={[styles.surface, style]}>
     <HomePlanMaterial theme={theme} />

@@ -19,16 +19,25 @@ function load(file, platform, baseline=false, cache=new Map()) {
 }
 const old=load("apps/mobile/src/theme/tokens.ts","android",true);
 const next=load("apps/mobile/src/theme/tokens.ts","android");
-const oldAmbient=load("apps/mobile/src/theme/ambientSurface.ts","android",true);
+const iosAmbient=load("apps/mobile/src/theme/ambientSurface.ts","ios");
+const ios=load("apps/mobile/src/theme/tokens.ts","ios");
 const nextAmbient=load("apps/mobile/src/theme/ambientSurface.ts","android");
 function sameOldFields(a,b,label){for(const [key,value]of Object.entries(a))assert.deepEqual(b[key],value,label+"."+key);}
 for(const mode of ["light","dark"])for(const reduce of [false,true])for(const dynamic of [false,true]){
   const a=old.resolveAppTheme(mode,null,reduce,dynamic),b=next.resolveAppTheme(mode,null,reduce,dynamic);
   sameOldFields(a,b,"Android "+mode+" reduce="+reduce+" dynamic="+dynamic);
-  assert.deepEqual(nextAmbient.ambientPalette(b),oldAmbient.ambientPalette(a));
-  for(const reading of [false,true])sameOldFields(oldAmbient.ambientHomeTheme(a,reading),nextAmbient.ambientHomeTheme(b,reading),"Android Home");
-  sameOldFields(oldAmbient.ambientReadingTheme(a),nextAmbient.ambientReadingTheme(b),"Android reading");
-  assert.equal(nextAmbient.ambientBaseGradient(b),oldAmbient.ambientBaseGradient(a));
+  const iosTheme=ios.resolveAppTheme(mode,null,reduce,dynamic);
+  assert.deepEqual(nextAmbient.ambientPalette(b),iosAmbient.ambientPalette(iosTheme));
+  assert.equal(nextAmbient.ambientBaseGradient(b),iosAmbient.ambientBaseGradient(iosTheme));
+  for(const screen of [nextAmbient.ambientHomeTheme(b),nextAmbient.ambientReadingTheme(b)]) {
+    const palette=nextAmbient.ambientPalette(b);
+    for(const key of ['background','text','muted','border','actionFill','clear','gold','onAccent'])
+      assert.equal(screen[key],iosTheme[key],"Native brand "+mode+" "+key);
+    assert.equal(screen.card,palette.surface);
+    assert.equal(screen.wordmarkOn,palette.wordmarkOn);
+    assert.equal(screen.reducedTransparency,b.reducedTransparency);
+    assert.equal(screen.dynamicColorEnabled,b.dynamicColorEnabled);
+  }
   for(const role of ["surfacePassive","surfaceSelected","accentTint","accentBorder","infoTint","successTint","outlineSoft","outlineStrong","imagePlaceholder","scrim","glassHighlight","glassBorder","glassBorderStrong"])
     assert.equal(next.semanticColor(b,role),old.semanticColor(a,role),"Android semantic "+role);
 }
@@ -44,7 +53,7 @@ const preserved=[
 "apps/mobile/src/theme/responsiveLayout.ts","apps/mobile/src/navigation/AppNavigator.tsx",
 "apps/mobile/src/state/useWeatherOnAppState.ts","apps/mobile/src/theme/androidMaterial.ts"
 ];
-const subsequentlyChanged = new Set(["AmbientWeatherLayer.tsx", "responsiveLayout.ts", "AppNavigator.tsx", "useWeatherOnAppState.ts"]);
+const subsequentlyChanged = new Set(["HomeAmbientHost.tsx", "AmbientSurfaceBackground.tsx", "AmbientWeatherLayer.tsx", "responsiveLayout.ts", "AppNavigator.tsx", "useWeatherOnAppState.ts"]);
 for (const file of preserved) {
   assert.equal(brandRevision(file), original(file), file + " changed during the branding PR");
   if (!subsequentlyChanged.has(path.basename(file))) {
@@ -59,7 +68,6 @@ assert.equal(brandRevision(native),original(native).replace(
 const home="apps/mobile/src/screens/HomeScreen.tsx";
 const styleSource=s=>s.slice(s.indexOf("const styles = StyleSheet.create("));
 assert.equal(styleSource(brandRevision(home)),styleSource(original(home)),"Home styles/font sizes/spacing");
-const ios=load("apps/mobile/src/theme/tokens.ts","ios");
 assert.equal(ios.appThemes.light.background,"#E9F6F8");
 assert.equal(ios.appThemes.dark.background,"#102B38");
 assert.ok(fs.readFileSync(native,"utf8").includes("UIColor(red: 26/255, green: 57/255, blue: 69/255, alpha: 1) : UIColor(red: 221/255, green: 239/255, blue: 242/255, alpha: 1)"));

@@ -4,18 +4,22 @@ import type { KmaForecastItem, KmaForecastResponse, WeatherNormalizeOptions } fr
 
 type KmaBucket = Record<string, string | number | undefined>;
 
-export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastItem[], options: WeatherNormalizeOptions): WeatherSnapshot {
+export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastItem[], options: WeatherNormalizeOptions & { nowMs?: number }): WeatherSnapshot {
   const items = Array.isArray(payload) ? payload : payload.response?.body?.items?.item ?? [];
   if (items.length === 0) {
     throw new Error("KMA forecast payload has no items");
   }
 
   const grouped = groupByForecastTime(items);
-  const hourly = Object.entries(grouped)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([timeKey, bucket]) => buildHourly(timeKey, bucket, options.conditionProfile));
-  const first = hourly[0];
-  const firstBucket = grouped[Object.keys(grouped).sort()[0]];
+  const entries = Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b));
+  const hourly = entries.map(([key, bucket]) => buildHourly(key, bucket, options.conditionProfile));
+  // A bulletin spans several hours. Keep the original forecast time, even
+  // when a delayed or cached response no longer covers the current hour.
+  const currentHour = options.nowMs === undefined ? undefined
+    : new Date(options.nowMs + 9 * 3_600_000).toISOString().slice(0, 13);
+  const firstIndex = currentHour ? Math.max(0, hourly.findIndex(hour => hour.time.startsWith(currentHour))) : 0;
+  const first = hourly[firstIndex];
+  const firstBucket = entries[firstIndex][1];
   const firstAvailable = first.available!;
   const firstHumidityPct = toNumber(firstBucket?.REH, 0);
 
@@ -44,7 +48,7 @@ export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastIt
       humidityPct: firstHumidityPct,
       uvIndex: undefined,
     },
-    hourly,
+    hourly: hourly.slice(firstIndex),
     daily: buildDaily(hourly, grouped),
     source: "kma",
     stale: options.stale ?? false,

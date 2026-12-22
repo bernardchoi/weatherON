@@ -11,6 +11,7 @@ const mocks = {
   'expo-crypto': {},
   '../config/accountEnv': { getAccountRuntimeConfig: () => ({ apiBaseUrl: 'https://test.invalid', timeoutMs: 1000 }) },
   '../utils/httpJson': { normalizeBaseUrl: v => v },
+  './accountDeletionState': { readPendingAccountDeletion: async () => null, writePendingAccountDeletion: async () => {} },
   './appIntegrity': { rememberIntegrityUser: async () => {}, ensureAppAttestEnrollment: async () => {} },
   'expo-web-browser': { openAuthSessionAsync: async () => result },
   'expo-secure-store': { setItemAsync: async (_, value) => { stored = value; } },

@@ -99,12 +99,10 @@ export function buildDemoStateFromWeatherResult(
   const wardrobe = options.wardrobe?.length ? options.wardrobe : presetWardrobe;
   const preferenceProfile = options.preferenceProfile ?? defaultPreferenceProfile;
   const outfit = recommendOutfit(activeWeather, preferenceProfile, wardrobe);
-  // The iOS umbrella screen intentionally renders the first six hours only.
-  // Keep recommendation and chart on that same horizon without changing the
-  // established Android/all-forecast behavior.
+  // Use the same forecast hours for the native recommendation and chart.
   const umbrella = recommendUmbrella(
     activeWeather,
-    Platform.OS === "ios"
+    Platform.OS === "ios" || Platform.OS === "android"
       ? { forecastWindowHours: UMBRELLA_FORECAST_WINDOW_HOURS, forecastHours: getUmbrellaForecastHours(activeWeather) }
       : undefined,
   );

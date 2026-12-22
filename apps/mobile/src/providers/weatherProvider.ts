@@ -99,7 +99,7 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
   return {
     async getSnapshots(mode = "ready", options = {}) {
       const platform = createOptions.platform ?? Platform.OS;
-      const ios = platform === "ios";
+      const native = platform === "ios" || platform === "android";
       for (const snapshot of options.cachedSnapshots ?? []) remember(snapshot);
       const stale = mode === "stale";
       const fallback = mode === "fallback";
@@ -110,7 +110,7 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
         : getUniqueDestinationLocations(destinationLocation, options.destinationLocations);
       const locations = getUniqueDestinationLocations(currentLocation, destinationLocations);
       const snapshots = new Map(locations.map((location) => [
-        location.locationId, getPendingSnapshot(cache.get(location.locationId), location, ios && mode === "ready"),
+        location.locationId, getPendingSnapshot(cache.get(location.locationId), location, native && mode === "ready"),
       ]));
       const pending = new Set(locations.map((location) => location.locationId));
       const failed = new Set<string>();
@@ -121,7 +121,7 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
         ? { locationId: currentLocation.locationId, status: checkKma && canFetch ? "checking" : "unavailable" }
         : undefined;
       // WeatherKit REST alerts are independent of the platform’s forecast provider.
-      const japanAlertEnabled = !fallback && (ios || platform === "android") && currentLocation.countryCode === "JP";
+      const japanAlertEnabled = !fallback && native && currentLocation.countryCode === "JP";
       const japanLocationId = currentLocation.locationId;
       let japanWeatherAlerts = japanAlertEnabled
         ? japanWeatherAlertStatus(japanLocationId, mode === "ready" ? "checking" : "unavailable") : undefined;
@@ -163,7 +163,7 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
             snapshots.set(location.locationId, failedSnapshot);
             // A later retry must not briefly revive a snapshot whose refresh
             // failed. Do not invalidate a newer concurrent successful result.
-            if (ios && cachedNow && cachedNow === cachedAtStart) cache.set(location.locationId, failedSnapshot);
+            if (native && cachedNow && cachedNow === cachedAtStart) cache.set(location.locationId, failedSnapshot);
           }
           pending.delete(location.locationId);
           publish();
@@ -191,8 +191,12 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
 export const runtimeWeatherProvider = createWeatherProvider();
 export const fixtureWeatherProvider = createWeatherProvider(fixtureWeatherClient, { preferKma: true });
 
+function weatherConditionProfile(platform: typeof Platform.OS) {
+  return platform === "ios" || platform === "android" ? "ambient-v3" : "legacy";
+}
+
 export function getFallbackSnapshots(status: WeatherProviderStatus = "fallback"): WeatherProviderResult {
-  const conditionProfile = Platform.OS === "ios" ? "ambient-v3" : "legacy";
+  const conditionProfile = weatherConditionProfile(Platform.OS);
   const current = markSnapshotFallback(normalizeOpenMeteoWeather(openMeteoFixture, {
     locationId: defaultSeoulWeatherLocation.locationId,
     locationName: defaultSeoulWeatherLocation.locationName,
@@ -231,7 +235,7 @@ async function fetchWeatherSnapshot(
     throw new Error("Weather location requires a resolved IANA timezone");
   }
   const ios = (options.platform ?? Platform.OS) === "ios";
-  const conditionProfile = ios ? "ambient-v3" : "legacy";
+  const conditionProfile = weatherConditionProfile(options.platform ?? Platform.OS);
   if (ios && typeof client.fetchWeatherKitForecast === "function") {
     const payload = await client.fetchWeatherKitForecast({
       latitude: location.coordinate.latitude,
@@ -260,6 +264,7 @@ async function fetchWeatherSnapshot(
         locationName: location.locationName,
         countryCode: location.countryCode,
         timezone: "+09:00",
+        nowMs: Date.now(),
         stale,
         conditionProfile,
       }));
@@ -396,6 +401,10 @@ async function enhanceAirQuality(
   snapshot: WeatherSnapshot,
 ): Promise<WeatherSnapshot> {
   if (typeof client.fetchLifestyleIndex !== "function" || location.countryCode !== "KR") return snapshot;
+  // The proxy defaults unresolved areas to Seoul. Keep the forecast provider's
+  // own readings instead of displaying another city's UV or particulate levels.
+  const areaNo = inferKmaLifestyleAreaNo(location);
+  if (!areaNo) return snapshot;
   try {
     const payload = await client.fetchLifestyleIndex({
       latitude: location.coordinate.latitude,
@@ -403,7 +412,7 @@ async function enhanceAirQuality(
       timezone: location.timezone,
       countryCode: location.countryCode,
       locationName: location.locationName,
-      areaNo: inferKmaLifestyleAreaNo(location),
+      areaNo,
     });
     return applyLifestyleIndex(snapshot, payload);
   } catch {
@@ -411,7 +420,7 @@ async function enhanceAirQuality(
   }
 }
 
-function inferKmaLifestyleAreaNo(location: WeatherLocationPreset): string {
+function inferKmaLifestyleAreaNo(location: WeatherLocationPreset): string | undefined {
   if (location.locationName.includes("송파") || location.locationName.includes("잠실")) return "1171000000";
   if (location.locationName.includes("강릉")) return "4215000000";
   if (
@@ -423,7 +432,7 @@ function inferKmaLifestyleAreaNo(location: WeatherLocationPreset): string {
   ) {
     return "1100000000";
   }
-  return "1100000000";
+  return undefined;
 }
 
 function shouldUseKmaForecast(location: WeatherLocationPreset, preferKma?: boolean): location is KmaWeatherLocationPreset {
@@ -452,7 +461,7 @@ function getUniqueDestinationLocations(
 }
 
 // A pending request is not evidence that a recently observed snapshot is stale.
-// Keep only the same verified iOS location while refreshing; failures still use
+// Keep only the same verified location while refreshing; failures still use
 // markSnapshotStale below, and consumers validate their selected forecast time.
 function getPendingSnapshot(snapshot: WeatherSnapshot | undefined, location: WeatherLocationPreset, preserveFresh: boolean): WeatherSnapshot {
   if (preserveFresh && snapshot && (snapshot.locationId !== location.locationId
@@ -460,9 +469,10 @@ function getPendingSnapshot(snapshot: WeatherSnapshot | undefined, location: Wea
     return buildFallbackSnapshotForLocation(location);
   }
   const age = snapshot ? Date.now() - Date.parse(snapshot.observedAt) : NaN;
-  if (preserveFresh && snapshot && snapshot.source !== "fallback" && !snapshot.stale && !snapshot.locationUnverified
+  if (preserveFresh && snapshot && snapshot.source !== "fallback" && snapshot.source !== "cache" && !snapshot.stale && !snapshot.locationUnverified
     && snapshot.locationId === location.locationId && snapshot.countryCode === location.countryCode
-    && snapshot.timezone === location.timezone && Number.isFinite(age) && age >= 0 && age < 15 * 60_000) return snapshot;
+    && snapshot.timezone === location.timezone && Number.isFinite(age) && age >= 0
+    && age < (snapshot.source === "kma" ? 3_600_000 : 15 * 60_000)) return snapshot;
   return markSnapshotStale(snapshot, location);
 }
 
@@ -485,7 +495,7 @@ function buildFallbackSnapshotForLocation(location: WeatherLocationPreset): Weat
     locationName: location.locationName,
     countryCode: location.countryCode,
     stale: true,
-    conditionProfile: Platform.OS === "ios" ? "ambient-v3" : "legacy",
+    conditionProfile: weatherConditionProfile(Platform.OS),
   }));
 }
 

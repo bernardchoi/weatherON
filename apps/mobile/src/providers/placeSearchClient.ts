@@ -79,7 +79,7 @@ export function createProxyPlaceSearchClient(options: ProxyPlaceSearchClientOpti
     async searchPlaces(params) {
       const url = new URL("/places/search", normalizeBaseUrl(options.apiBaseUrl));
       url.searchParams.set("q", params.query);
-      if (params.sort || Platform.OS === "ios") url.searchParams.set("sort", params.sort ?? "accuracy");
+      if (params.sort || Platform.OS === "ios" || Platform.OS === "android") url.searchParams.set("sort", params.sort ?? "accuracy");
       if (params.countryCode) url.searchParams.set("countryCode", params.countryCode);
       if (params.origin) {
         url.searchParams.set("latitude", String(params.origin.latitude));

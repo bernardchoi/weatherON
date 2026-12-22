@@ -31,9 +31,9 @@ export function TomorrowBriefScreen({
   const layout = useResponsiveLayout();
   const tomorrow = buildTomorrowWeather(state.weather);
   if (!tomorrow) return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background, padding: spacing.lg }]}>
+    <View style={[styles.shell, { backgroundColor: Platform.OS === "web" ? theme.background : "transparent", padding: spacing.lg }]}>
       <BackButton onPress={onGoBack} />
-      {Platform.OS === "ios" ? <View style={{ flex: 1, justifyContent: "center", gap: 16 }}>
+      {Platform.OS !== "web" ? <View style={{ flex: 1, justifyContent: "center", gap: 16 }}>
         <Text accessibilityLiveRegion="polite" style={{ color: theme.text, fontSize: 23, lineHeight: 32, fontWeight: "600", textAlign: "center" }}>내일 예보를 아직 확인할 수 없어요.</Text>
         <Text style={{ color: theme.muted, fontSize: 16, lineHeight: 24, textAlign: "center" }}>날씨를 새로고침한 뒤 다시 확인해 주세요.</Text>
       </View> : <>
@@ -57,7 +57,7 @@ export function TomorrowBriefScreen({
   const umbrellaAction = umbrella.prioritizeShelter ? "실외 이동 보류" : getUmbrellaActionShort(umbrella.level);
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: Platform.OS === "web" ? theme.background : "transparent" }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[

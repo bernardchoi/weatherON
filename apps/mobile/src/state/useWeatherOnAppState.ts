@@ -474,7 +474,7 @@ export function useWeatherOnAppState() {
     );
     const destinations = savedDestinations.reduce<WeatheronWidgetLocationSnapshot[]>((items, destination) => {
       const weather = weatherProviderResult.destinationSnapshots.find((snapshot) => snapshot.locationId === destination.place.id);
-      if (!weather || (Platform.OS === "ios" && weather.source === "fallback")) return items;
+      if (!weather || weather.source === "fallback" || (Platform.OS === "android" && weather.locationUnverified)) return items;
       const travelMinutes = placeSearchOrigin
         ? getTravelMinutesForTransport(
             destination.travelEstimate,
@@ -520,12 +520,19 @@ export function useWeatherOnAppState() {
       ));
       return items;
     }, []);
-    return createWeatheronWidgetStoreSnapshot(
+    const snapshot = createWeatheronWidgetStoreSnapshot(
       current,
       destinations,
       destinations.some((destination) => destination.id === selectedDestinationPlace.id) ? selectedDestinationPlace.id : undefined,
       { ...localePolicy, temperatureUnit, distanceUnit },
     );
+    // Android follows the saved selection even if that location has no weather yet.
+    // A missing response must not silently switch the widget to the origin.
+    if (Platform.OS === "android" && selectedSavedDestination) {
+      snapshot.selectedDestinationId = selectedSavedDestination.place.id;
+      snapshot.selectedDestinationName = selectedSavedDestination.place.name;
+    }
+    return snapshot;
   }, [
     activeWeatherLocation.countryCode,
     activeWeatherLocation.coordinate.latitude,
@@ -536,6 +543,7 @@ export function useWeatherOnAppState() {
     savedDestinations,
     destinationLeavingNow,
     selectedDestinationPlace.id,
+    selectedSavedDestination,
     userPreferenceProfile,
     recommendationWardrobe,
     weatherProviderResult.current,
@@ -551,6 +559,7 @@ export function useWeatherOnAppState() {
       schemaVersion: widgetStoreSnapshot.schemaVersion,
       localization: widgetStoreSnapshot.localization,
       selectedDestinationId: widgetStoreSnapshot.selectedDestinationId,
+      selectedDestinationName: widgetStoreSnapshot.selectedDestinationName,
       current: widgetStoreSnapshot.current,
       destinations: widgetStoreSnapshot.destinations,
     }),
@@ -959,17 +968,19 @@ export function useWeatherOnAppState() {
 
   useEffect(() => {
     if (!appStateHydrated || (Platform.OS !== "ios" && Platform.OS !== "android")) return;
-    if (Platform.OS === "android" && isWeatherLoading) return;
-    // Publish the same usable current snapshot that home already displays while
-    // destination requests are pending. Never overwrite it with launch fixtures
-    // or attach coordinates from a newly selected location to old weather.
-    if (Platform.OS === "ios" && (weatherProviderResult.current.source === "fallback"
-      || weatherProviderResult.current.locationId !== activeWeatherLocation.locationId)) return;
+    if (weatherProviderResult.current.locationId !== activeWeatherLocation.locationId) return;
+    if (Platform.OS === "android") {
+      // Only the displayed location needs to finish. Unrelated requests and
+      // official alerts can still be pending when the user backgrounds the app.
+      const pending = weatherProviderResult.pendingLocationIds;
+      const displayedId = widgetStoreSnapshot.selectedDestinationId ?? activeWeatherLocation.locationId;
+      if (isWeatherLoading && (!pending || pending.includes(displayedId))) return;
+    } else if (weatherProviderResult.current.source === "fallback") return;
     if (widgetSnapshotContentKeyRef.current === widgetSnapshotContentKey) return;
     if (saveWeatheronWidgetSnapshot(widgetStoreSnapshot)) {
       widgetSnapshotContentKeyRef.current = widgetSnapshotContentKey;
     }
-  }, [appStateHydrated, isWeatherLoading, widgetSnapshotContentKey, widgetStoreSnapshot, weatherRefreshTick, nowMinuteTick, weatherProviderResult.current, activeWeatherLocation.locationId]);
+  }, [appStateHydrated, isWeatherLoading, widgetSnapshotContentKey, widgetStoreSnapshot, weatherRefreshTick, nowMinuteTick, weatherProviderResult.current, weatherProviderResult.pendingLocationIds, activeWeatherLocation.locationId]);
 
   useEffect(() => {
     if (!appStateHydrated) return;
@@ -1983,6 +1994,8 @@ export function useWeatherOnAppState() {
       setPlaceSearchStatus("idle");
       return;
     }
+    // Avoid selecting a result from the previous query while the next one is in flight.
+    setPlaceSearchResults([]);
     setIsPlaceSearchLoading(true);
     setPlaceSearchStatus("loading");
     try {
@@ -1995,7 +2008,8 @@ export function useWeatherOnAppState() {
         origin: searchOrigin?.coordinate,
       });
       if (placeSearchRequestSeqRef.current !== requestSeq) return;
-      setPlaceSearchResults(sortPlaceSearchResults(results, Platform.OS === "ios" ? getPlaceSearchQueryAlias(query) : query, searchOrigin, Platform.OS === "ios"));
+      const relevanceFirst = Platform.OS === "ios" || Platform.OS === "android";
+      setPlaceSearchResults(sortPlaceSearchResults(results, relevanceFirst ? getPlaceSearchQueryAlias(query) : query, searchOrigin, relevanceFirst));
       setPlaceSearchStatus(results.length > 0 ? "ready" : "empty");
     } catch {
       if (placeSearchRequestSeqRef.current !== requestSeq) return;

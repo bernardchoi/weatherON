@@ -2,7 +2,6 @@ import { isGoogleProvider } from "../utils/googleMapsContent";
 // 앱 상태·알림 상태·날씨 결과의 영속화(읽기/쓰기)와 저장값 정규화.
 // 저장소가 손상되거나 구버전 형식이어도 앱이 깨지지 않도록 모든 필드를 타입 가드로 걸러 읽는다.
 import { presetWardrobe, type PlaceSearchResult, type WardrobeItem } from "@weatheron/shared";
-import { Platform } from "../localization/react-native";
 import { readAppValue, writeAppValue } from "../providers/appStorage";
 import { normalizeSavedOutfitSnapshot, type SavedOutfitSnapshot } from "../utils/savedOutfit";
 import { toStoredWardrobePhotoUri } from "../utils/wardrobePhotoUri";
@@ -198,9 +197,9 @@ function hasSameWeatherSnapshotLocations(left: WeatherProviderResult["destinatio
 export function normalizePersistedWeatherProviderResult(value: unknown): WeatherProviderResult | null {
   if (!isWeatherProviderResult(value)) return null;
   return {
-    current: normalizePersistedSnapshotForPlatform(markPersistedWeatherSnapshotStale(value.current)),
-    destination: normalizePersistedSnapshotForPlatform(markPersistedWeatherSnapshotStale(value.destination)),
-    destinationSnapshots: value.destinationSnapshots.filter(isWeatherSnapshot).map(markPersistedWeatherSnapshotStale).map(normalizePersistedSnapshotForPlatform),
+    current: markPersistedWeatherSnapshotStale(value.current),
+    destination: markPersistedWeatherSnapshotStale(value.destination),
+    destinationSnapshots: value.destinationSnapshots.filter(isWeatherSnapshot).map(markPersistedWeatherSnapshotStale),
     officialSpecialAlert: createInactiveOfficialSpecialAlert(),
     officialSpecialAlerts: [],
     status: "stale",
@@ -236,24 +235,6 @@ function markPersistedWeatherSnapshotStale(snapshot: WeatherProviderResult["curr
     hourly: snapshot.hourly.map((item) => ({ ...item })),
     daily: snapshot.daily?.map((item) => ({ ...item })),
   };
-}
-
-function normalizePersistedSnapshotForPlatform(snapshot: WeatherProviderResult["current"]): WeatherProviderResult["current"] {
-  if (Platform.OS !== "android") return snapshot;
-  return {
-    ...snapshot,
-    current: { ...snapshot.current, condition: legacyAndroidCondition(snapshot.current.condition) },
-    hourly: snapshot.hourly.map((item) => ({ ...item, condition: legacyAndroidCondition(item.condition) })),
-    daily: snapshot.daily?.map((item) => ({ ...item, condition: legacyAndroidCondition(item.condition) })),
-  };
-}
-
-function legacyAndroidCondition(condition: string): WeatherProviderResult["current"]["current"]["condition"] {
-  if (condition === "sleet") return "snow";
-  if (condition === "hail" || condition === "unknown") return "clear";
-  if (condition === "storm-hail") return "storm";
-  if (condition === "mixed") return "rain";
-  return condition as WeatherProviderResult["current"]["current"]["condition"];
 }
 
 function isWeatherSnapshot(value: unknown): value is WeatherProviderResult["current"] {

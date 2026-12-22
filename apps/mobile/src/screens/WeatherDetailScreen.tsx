@@ -1,9 +1,9 @@
 import { AdaptiveFactGrid } from "../components/AdaptiveFactGrid";
 import { WeatherAttributionFooter } from "../components/ProviderAttribution";
 import { forecastTime, snapshotReliable } from "../utils/homeOuting";
-import { ambientScreenIconOverrides, ambientUiIcons, ambientWeatherIcon } from "../ambientAssets";
+import { ambientScreenIconOverrides, ambientWeatherIcon } from "../ambientAssets";
 import React from "react";
-import { AppState, Image, Platform, RawText, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
+import { AppState, Image, LocalizedView, Platform, RawText, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import type { DailyWeather, HourlyWeather } from "@weatheron/shared";
 import { uiIconAssets } from "../assets";
 import { IosDailyForecastRow } from "../components/IosDailyForecastRow";
@@ -14,6 +14,7 @@ import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { cardShadow, radius, spacing, type AppTheme, type ToneColor } from "../theme/tokens";
 import { getDisplayLocationName } from "../utils/locationDisplay";
+import { parseDateTimeInZone } from "../utils/zonedDateTime";
 import { formatTemperature } from "../utils/units";
 import {
   isNightAtForecastTime,
@@ -23,41 +24,44 @@ import {
 } from "../utils/weatherDaylight";
 import { getConditionColor, getConditionIcon, getConditionLabel } from "../utils/weatherPresentation";
 
+const native = Platform.OS === "ios" || Platform.OS === "android";
+
 export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin, onGoBack }: P0ScreenProps) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const { width, fontScale } = useWindowDimensions();
-  const expandedText = (Platform.OS === "ios" || Platform.OS === "android") && fontScale > 1.3;
+  const expandedText = native && fontScale > 1.3;
   const compactFacts = width < 390 || fontScale > 1.35;
   const [currentTimeMs, setCurrentTimeMs] = React.useState(() => Date.now());
   const weather = state.destinationCare.originWeather;
   const current = weather.current;
-  const ios = Platform.OS === "ios";
   const android = Platform.OS === "android";
   const present = (value: number | undefined, flag?: boolean) => weather.source !== "fallback" && !weather.locationUnverified && Number.isFinite(value) && flag !== false && (weather.source !== "weatherkit" || flag === true);
-  const temperatureText = (value: number, flag?: boolean) => (ios || android) && !present(value, flag) ? "—" : formatTemperature(value, temperatureUnit);
-  const androidWeatherUnavailable = android && (weather.source === "fallback" || weather.locationUnverified);
-  const hourly = androidWeatherUnavailable ? [] : getHourlyForecast(weather);
+  const temperatureText = (value: number, flag?: boolean) => native && !present(value, flag) ? "—" : formatTemperature(value, temperatureUnit);
+  const weatherUnavailable = native && (weather.source === "fallback" || weather.locationUnverified);
+  const hourly = weatherUnavailable ? [] : getHourlyForecast(weather);
+  const displayedHourly = hourly.slice(0, 12);
+  const condition = weatherUnavailable || current.atmosphere?.conditionAvailable === false ? "unknown" : current.condition;
   const daylightContext: WeatherDaylightContext = {
     coordinate: placeSearchOrigin?.coordinate,
-    timeZone: resolveWeatherTimeZone(weather.countryCode, placeSearchOrigin?.timezone),
+    timeZone: resolveWeatherTimeZone(weather.countryCode, placeSearchOrigin?.timezone ?? weather.timezone),
   };
   const currentIsNight = isNightAtWeatherTime(new Date(currentTimeMs).toISOString(), daylightContext);
-  const nativeWeatherIcon = Platform.OS === "ios" || Platform.OS === "android"
-    ? ambientWeatherIcon(current.condition, currentIsNight, theme, "hero") : undefined;
-  const legacyDaily = androidWeatherUnavailable ? [] : getDailyForecast(weather.daily, weather.hourly);
-  const daily = androidWeatherUnavailable ? []
-    : ios || android ? getIosDailyForecast(weather.daily, weather.hourly, legacyDaily) : legacyDaily;
+  const nativeWeatherIcon = native
+    ? ambientWeatherIcon(condition, currentIsNight, theme, "hero") : undefined;
+  const legacyDaily = weatherUnavailable ? [] : getDailyForecast(weather.daily, weather.hourly);
+  const daily = weatherUnavailable ? []
+    : native ? getIosDailyForecast(weather.daily, weather.hourly, legacyDaily) : legacyDaily;
   const displayedDaily = daily.slice(0, 7);
   const temperatureScale = dailyTemperatureScale(displayedDaily);
-  const rainyHour = (ios || android ? hourly.slice(0, 12) : hourly).find((item) => android
-    ? (androidHourlyRainAvailable(item) && item.rainProbabilityPct >= 50) ||
-      (item.available?.precipitation !== false && Number.isFinite(item.precipitationMm) && item.precipitationMm > 0)
-    : item.rainProbabilityPct >= 50 || item.precipitationMm > 0);
-  const uvIndex = Platform.OS === "android" ? null : getUvIndexSummary(current.uvIndex);
-  const airQualityIndices = getAirQualityIndices(current, Platform.OS);
-  const weeklyPeak = (ios || android ? displayedDaily : daily).reduce<DailyWeather | null>((peak, item) => {
-    if ((ios || android) && !dailyValueAvailable(item, "rainProbability")) return peak;
+  const observationLabel = snapshotReliable(weather, currentTimeMs)
+    ? weather.source === "kma" ? "예보" : "관측"
+    : "최근 자료 · 최신 확인 필요";
+  const uv = weatherUnavailable ? undefined : validIndex(current.uvIndex);
+  const uvIndex = android && uv === undefined ? null : getUvIndexSummary(uv);
+  const airQualityIndices = weatherUnavailable ? [] : getAirQualityIndices(current, Platform.OS);
+  const weeklyPeak = (native ? displayedDaily : daily).reduce<DailyWeather | null>((peak, item) => {
+    if (native && !dailyValueAvailable(item, "rainProbability")) return peak;
     if (!peak) return item;
     return item.rainProbabilityPct > peak.rainProbabilityPct ? item : peak;
   }, null);
@@ -71,32 +75,32 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   }, []);
 
   const renderFacts = (inline: boolean) => ([
-    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={((ios || android) && !present(current.rainProbabilityPct, current.rainProbabilityAvailable)) || (android && (current.rainProbabilityPct < 0 || current.rainProbabilityPct > 100)) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} inline={inline} />,
-    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={((ios || android) && !present(current.windMs, current.windAvailable)) || (android && current.windMs < 0) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} inline={inline} />,
+    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={(native && !present(current.rainProbabilityPct, current.rainProbabilityAvailable)) || (android && (current.rainProbabilityPct < 0 || current.rainProbabilityPct > 100)) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} inline={inline} />,
+    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={(native && !present(current.windMs, current.windAvailable)) || (android && current.windMs < 0) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} inline={inline} />,
     <WeatherFact key="humidity" icon={screenIcons.humidity} label="습도" value={!present(current.humidityPct, current.humidityAvailable) ? "—" : `${current.humidityPct}%`} color={theme.gold} theme={theme} inline={inline} />,
   ]);
 
   return (
-    <View style={[styles.shell, { backgroundColor: Platform.OS === "ios" ? "transparent" : theme.background }]}>
+    <View style={[styles.shell, { backgroundColor: native ? "transparent" : theme.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: ios || android ? Math.min(layout.weatherContentGap, 8) : layout.weatherContentGap,
+            gap: native ? Math.min(layout.weatherContentGap, 8) : layout.weatherContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.atmosphere]} />
+        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], native && ambientVisual.atmosphere]} />
 
         <View style={styles.header}>
           <BackButton onPress={onGoBack} />
           <View style={styles.headerCopy}>
-            <Text style={[[styles.title, { color: theme.text }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.title]}>날씨 상세</Text>
+            <Text style={[[styles.title, { color: theme.text }], native && ambientVisual.title]}>날씨 상세</Text>
             <RawText style={[styles.subtitle, { color: theme.subtle }]} numberOfLines={1}>{getDisplayLocationName(weather.locationName)}</RawText>
           </View>
         </View>
@@ -110,26 +114,31 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
               borderColor: theme.border,
             },
             cardShadow(theme),
-          ], (ios || android) && ambientVisual.heroCard, android && { elevation: 0 }]}
+          ], native && ambientVisual.heroCard, android && { elevation: 0 }]}
         >
           <View style={[styles.heroMain, expandedText && ambientVisual.heroMainExpanded]}>
-            <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.weatherIconBox]}>
+            <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && ambientVisual.weatherIconBox]}>
               <Image
-                source={nativeWeatherIcon?.source ?? getConditionIcon(current.condition, currentIsNight)}
-                style={[styles.weatherIcon, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? getConditionColor(current.condition, theme, currentIsNight) }]}
+                source={nativeWeatherIcon?.source ?? getConditionIcon(condition, currentIsNight)}
+                style={[styles.weatherIcon, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? getConditionColor(condition, theme, currentIsNight) }]}
                 resizeMode="contain"
               />
             </View>
             <View style={[styles.heroCopy, expandedText && ambientVisual.heroCopyExpanded]}>
-              <Text style={[[styles.heroTemp, { color: theme.text }], ios && ambientVisual.heroTemp]} numberOfLines={1} adjustsFontSizeToFit>{temperatureText(current.tempC, current.tempAvailable)}</Text>
-              <Text style={[[styles.heroCondition, { color: theme.muted }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.heroCondition]} numberOfLines={ios || android ? undefined : 1}>
-                {getConditionLabel(current.condition)} · 체감 {temperatureText(current.feelsLikeC, current.feelsLikeAvailable)}
+              <Text style={[[styles.heroTemp, { color: theme.text }], native && ambientVisual.heroTemp]} numberOfLines={1} adjustsFontSizeToFit>{temperatureText(current.tempC, current.tempAvailable)}</Text>
+              <Text style={[[styles.heroCondition, { color: theme.muted }], native && ambientVisual.heroCondition]} numberOfLines={native ? undefined : 1}>
+                {getConditionLabel(condition)} · 체감 {temperatureText(current.feelsLikeC, current.feelsLikeAvailable)}
               </Text>
             </View>
             {uvIndex ? <UvSummaryBadge item={uvIndex} theme={theme} /> : null}
           </View>
-          {ios ? <Text style={{ color: theme.muted }}>{snapshotReliable(weather, currentTimeMs) ? "관측" : "최근 자료 · 최신 확인 필요"} · {forecastTime(Date.parse(weather.observedAt), weather)}</Text> : null}
-          {ios || android ? (
+          {native ? (
+            <Text testID="weather-observation-time" style={{ color: theme.muted }}>
+              {weatherUnavailable ? "날씨 확인 중" : observationLabel}
+              {weatherUnavailable ? null : ` · ${forecastTime(Date.parse(weather.observedAt), weather)}`}
+            </Text>
+          ) : null}
+          {native ? (
             <AdaptiveFactGrid
               testID="weather-facts"
               estimatedWidth={Math.max(0, Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding - (android ? 2 * layout.weatherPanelPadding : 0))}
@@ -146,7 +155,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             meta={getLifestyleIndexMeta(airQualityIndices)}
             theme={theme}
           >
-            <View style={styles.indexGrid}>
+            <View style={[styles.indexGrid, expandedText && { flexDirection: "column" }]}>
               {airQualityIndices.map((item) => (
                 <LifestyleIndexCard key={item.id} item={item} theme={theme} />
               ))}
@@ -156,25 +165,26 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
 
         <ForecastPanel
           title="시간별 예보"
-          meta={rainyHour ? `${ios ? rainyHour.time.slice(5, 10).replace("-", "/") + " " : ""}${formatTimeLabel(rainyHour.time)} ${android && !androidHourlyRainAvailable(rainyHour) ? "강수 예상" : `강수 ${rainyHour.rainProbabilityPct}%`}` : hourly.length ? hourly.slice(0, 12).some(h => (android ? !androidHourlyRainAvailable(h) : h.available?.rainProbability === false) || h.available?.precipitation === false) ? "표시 구간 일부 예보 미확인" : "표시 구간 강수 신호 낮음" : "시간별 예보 없음"}
+          meta={hourlySummary(displayedHourly)}
           theme={theme}
         >
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hourlyList}>
-            {hourly.slice(0, 12).map((item) => {
+            {displayedHourly.map((item) => {
               const isNight = isNightAtForecastTime(item.time, daylightContext, weather.observedAt);
-              return <HourlyCard key={item.time} item={item} current={Date.parse(item.time) <= currentTimeMs && currentTimeMs < Date.parse(item.time) + 3600000} isNight={isNight} temperatureUnit={temperatureUnit} theme={theme} />;
+              const at = parseDateTimeInZone(item.time, daylightContext.timeZone ?? "UTC").getTime();
+              return <HourlyCard key={item.time} item={item} current={at <= currentTimeMs && currentTimeMs < at + 3_600_000} isNight={isNight} temperatureUnit={temperatureUnit} theme={theme} />;
             })}
           </ScrollView>
         </ForecastPanel>
 
         <ForecastPanel
           title="주간 예보"
-          meta={weeklyPeak ? `${formatDateLabel(weeklyPeak.date)} 강수 ${weeklyPeak.rainProbabilityPct}%` : (ios || android) && displayedDaily.length ? "강수 확률 확인 중" : "일별 데이터 확인 중"}
+          meta={weeklyPeak ? `${formatDateLabel(weeklyPeak.date)} 강수 ${weeklyPeak.rainProbabilityPct}%` : native && displayedDaily.length ? "강수 확률 확인 중" : "일별 데이터 확인 중"}
           theme={theme}
         >
           <View style={styles.dailyList}>
             {displayedDaily.map((item) => (
-              Platform.OS === "ios" ? <IosDailyForecastRow key={item.date} item={item} scale={temperatureScale} dateLabel={formatDateLabel(item.date)} temperatureUnit={temperatureUnit} theme={theme} /> : <DailyRow key={item.date} item={item} temperatureUnit={temperatureUnit} theme={theme} />
+              native ? <IosDailyForecastRow key={item.date} item={item} scale={temperatureScale} dateLabel={formatDateLabel(item.date)} temperatureUnit={temperatureUnit} theme={theme} /> : <DailyRow key={item.date} item={item} temperatureUnit={temperatureUnit} theme={theme} />
             ))}
           </View>
         </ForecastPanel>
@@ -200,9 +210,9 @@ const PENDING_VALUE_PLACEHOLDER = "—";
 
 function WeatherFact({ icon, label, value, color, theme, inline }: { icon: number; label: string; value: string; color: string; theme: AppTheme; inline: boolean }) {
   return (
-    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.factCard, (Platform.OS === "ios" || Platform.OS === "android") && styles.factCardAdaptive, inline && styles.factCardInline]}>
+    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && [ambientVisual.factCard, styles.factCardAdaptive], inline && styles.factCardInline]}>
       <Image source={icon} style={[styles.factIcon, { tintColor: color }]} resizeMode="contain" />
-      <Text style={[[styles.factLabel, { color }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
+      <Text style={[[styles.factLabel, { color }], native && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
       <Text style={[styles.factValue, { color: theme.text }, inline && styles.factInlineValue]}>{value}</Text>
     </View>
   );
@@ -212,8 +222,9 @@ function UvSummaryBadge({ item, theme }: { item: LifestyleIndexItem; theme: AppT
   const { fontScale } = useWindowDimensions();
   const color = getTone(theme, item.tone);
   return (
-    <View
-      style={[styles.uvBadge, { backgroundColor: theme.cardMuted, borderColor: theme.border }, Platform.OS === "ios" && fontScale > 1.3 && ambientVisual.uvBadgeExpanded]}
+    <LocalizedView
+      accessible accessibilityRole="text" testID="weather-uv-index"
+      style={[styles.uvBadge, { backgroundColor: theme.cardMuted, borderColor: theme.border }, native && fontScale > 1.3 && ambientVisual.uvBadgeExpanded]}
       accessibilityLabel={`자외선 지수 ${item.value}, ${item.grade}`}
     >
       <View style={styles.uvBadgeLabelRow}>
@@ -221,22 +232,22 @@ function UvSummaryBadge({ item, theme }: { item: LifestyleIndexItem; theme: AppT
         <Text style={[styles.uvBadgeLabel, { color: theme.subtle }]}>자외선</Text>
       </View>
       <Text style={[styles.uvBadgeValue, { color: theme.text }]}>{item.value}</Text>
-      <Text style={[styles.uvBadgeGrade, { color }]} numberOfLines={1}>{item.grade}</Text>
-    </View>
+      <Text style={[styles.uvBadgeGrade, { color }]}>{item.grade}</Text>
+    </LocalizedView>
   );
 }
 
 function LifestyleIndexCard({ item, theme }: { item: LifestyleIndexItem; theme: AppTheme }) {
   const color = getTone(theme, item.tone);
   return (
-    <View style={[[styles.indexCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.indexCard]}>
+    <View accessible accessibilityRole="text" style={[[styles.indexCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && ambientVisual.indexCard]}>
       <View style={styles.indexTopRow}>
         <Image source={item.icon} style={[styles.indexIcon, { tintColor: color }]} resizeMode="contain" />
-        <Text style={[styles.indexGrade, { color }]} numberOfLines={1}>{item.grade}</Text>
+        <Text style={[styles.indexGrade, { color }]}>{item.grade}</Text>
       </View>
-      <Text style={[styles.indexLabel, { color: theme.subtle }]} numberOfLines={1}>{item.label}</Text>
-      <Text style={[styles.indexValue, { color: theme.text }]} numberOfLines={1}>{item.value}</Text>
-      <Text style={[styles.indexDescription, { color: theme.muted }]} numberOfLines={2}>{item.description}</Text>
+      <Text style={[styles.indexLabel, { color: theme.subtle }]}>{item.label}</Text>
+      <Text style={[styles.indexValue, { color: theme.text }]}>{item.value}</Text>
+      <Text style={[styles.indexDescription, { color: theme.muted }]}>{item.description}</Text>
     </View>
   );
 }
@@ -253,11 +264,11 @@ function ForecastPanel({ title, meta, theme, children }: { title: string; meta: 
           borderColor: theme.border,
         },
         cardShadow(theme),
-      ], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panel, Platform.OS === "android" && { elevation: 0 }]}
+      ], native && ambientVisual.panel, Platform.OS === "android" && { elevation: 0 }]}
     >
-      <View style={[styles.panelHeader, (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panelHeader]}>
-        <Text style={[[styles.panelTitle, { color: theme.text }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panelTitle]}>{title}</Text>
-        <Text style={[[styles.panelMeta, { color: theme.subtle }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.panelMeta]}>{meta}</Text>
+      <View style={[styles.panelHeader, native && ambientVisual.panelHeader]}>
+        <Text style={[[styles.panelTitle, { color: theme.text }], native && ambientVisual.panelTitle]}>{title}</Text>
+        <Text style={[[styles.panelMeta, { color: theme.subtle }], native && ambientVisual.panelMeta]}>{meta}</Text>
       </View>
       {children}
     </View>
@@ -274,34 +285,40 @@ function getUvIndexSummary(value?: number): LifestyleIndexItem {
   };
 }
 
+function validIndex(value?: number) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 function getAirQualityIndices(
   current: P0ScreenProps["state"]["destinationCare"]["originWeather"]["current"],
   platform: typeof Platform.OS,
 ): LifestyleIndexItem[] {
-  if (platform !== "ios") {
-    return [
-      {
-        id: "pm10",
-        icon: screenIcons.wind,
-        label: "미세먼지",
-        value: typeof current.pm10 === "number" ? `${Math.round(current.pm10)}µg/m³` : PENDING_VALUE_PLACEHOLDER,
-        ...getPm10Grade(current.pm10),
-      },
-      {
-        id: "pm25",
-        icon: screenIcons.drop,
-        label: "초미세먼지",
-        value: typeof current.pm25 === "number" ? `${Math.round(current.pm25)}µg/m³` : PENDING_VALUE_PLACEHOLDER,
-        ...getPm25Grade(current.pm25),
-      },
-    ];
-  }
-  return [];
+  if (platform === "ios") return [];
+  const pm10 = validIndex(current.pm10);
+  const pm25 = validIndex(current.pm25);
+  if (platform === "android" && pm10 === undefined && pm25 === undefined) return [];
+  return [
+    {
+      id: "pm10",
+      icon: screenIcons.wind,
+      label: "미세먼지",
+      value: pm10 === undefined ? PENDING_VALUE_PLACEHOLDER : `${Math.round(pm10)}µg/m³`,
+      ...getPm10Grade(pm10),
+    },
+    {
+      id: "pm25",
+      icon: screenIcons.drop,
+      label: "초미세먼지",
+      value: pm25 === undefined ? PENDING_VALUE_PLACEHOLDER : `${Math.round(pm25)}µg/m³`,
+      ...getPm25Grade(pm25),
+    },
+  ];
 }
 
 function getLifestyleIndexMeta(items: LifestyleIndexItem[]): string {
-  const risky = items.find((item) => item.tone === "warm" || item.tone === "gold");
-  return risky ? `${risky.label} ${risky.grade}` : "외출 부담 낮음";
+  const risky = items.find(item => item.tone === "warm") ?? items.find(item => item.tone === "gold");
+  if (risky) return `${risky.label} ${risky.grade}`;
+  return items.some(item => item.value === PENDING_VALUE_PLACEHOLDER) ? "관측값 확인 중" : "외출 부담 낮음";
 }
 
 function getUvIndexGrade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "tone"> {
@@ -335,52 +352,71 @@ function getTone(theme: AppTheme, tone: ToneColor): string {
   return theme.clear;
 }
 
-function androidHourlyRainAvailable(item: HourlyWeather) {
+function hourlyRainAvailable(item: HourlyWeather) {
   return item.available?.rainProbability !== false && Number.isFinite(item.rainProbabilityPct) &&
     item.rainProbabilityPct >= 0 && item.rainProbabilityPct <= 100;
 }
 
+function hourlySummary(hours: HourlyWeather[]) {
+  if (!hours.length) return "시간별 예보 없음";
+  const amountAvailable = (item: HourlyWeather) =>
+    item.available?.precipitation !== false && Number.isFinite(item.precipitationMm) && item.precipitationMm >= 0;
+  const rain = hours.find(item => (hourlyRainAvailable(item) && item.rainProbabilityPct >= 50) ||
+    (amountAvailable(item) && item.precipitationMm > 0));
+  if (rain) {
+    const date = native && rain.time.includes("T") ? rain.time.slice(5, 10).replace("-", "/") + " " : "";
+    return `${date}${formatTimeLabel(rain.time)} ${hourlyRainAvailable(rain) ? `강수 ${rain.rainProbabilityPct}%` : "강수 예상"}`;
+  }
+  return hours.some(item => !hourlyRainAvailable(item) || !amountAvailable(item))
+    ? "표시 구간 일부 예보 미확인" : "표시 구간 강수 신호 낮음";
+}
+
 function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: HourlyWeather; current: boolean; isNight: boolean; temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme }) {
-  const color = getConditionColor(item.condition, theme, isNight);
-  const icon = Platform.OS === "ios" || Platform.OS === "android" ? ambientWeatherIcon(item.condition, isNight, theme) : undefined;
+  const condition = item.available?.condition === false ? "unknown" : item.condition;
+  const color = getConditionColor(condition, theme, isNight);
+  const icon = native ? ambientWeatherIcon(condition, isNight, theme) : undefined;
+  const temperature = native && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit);
+  const probability = native && !hourlyRainAvailable(item) ? "—" : `${item.rainProbabilityPct}%`;
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
   const naturalWidth = layout.isShort ? 64 : layout.isRegular ? 74 : 70;
   return (
-    <View
+    <LocalizedView
+      accessible accessibilityRole="text" accessibilityState={{ selected: current }}
+      accessibilityLabel={`${formatTimeLabel(item.time)}, ${getConditionLabel(condition)}, ${temperature}, 강수 확률 ${probability}`}
       style={[[
         styles.hourlyCard,
         {
-          width: Platform.OS === "ios" ? Math.max(naturalWidth, 12 + Math.ceil(52 * fontScale)) : naturalWidth,
+          width: native ? Math.max(naturalWidth, 12 + Math.ceil(52 * fontScale)) : naturalWidth,
           minHeight: layout.isShort ? 102 : layout.isRegular ? 118 : 112,
           backgroundColor: theme.cardMuted,
           borderColor: theme.border,
         },
-      ], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.hourlyCard, Platform.OS === "ios" && current && { borderWidth: 1, borderRadius: 12, borderColor: theme.border, backgroundColor: theme.cardMuted }]}
+      ], native && ambientVisual.hourlyCard, native && current && { borderWidth: 1, borderRadius: 12, borderColor: theme.border, backgroundColor: theme.cardMuted }]}
     >
-      {Platform.OS === "ios" && current ? <View accessible={false} style={{ position: "absolute", bottom: 3, alignSelf: "center", width: 16, height: 2, borderRadius: 1, backgroundColor: theme.muted }} /> : null}
-      <Text style={[[styles.hourlyTime, { color: theme.subtle }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
-      <Image source={icon?.source ?? getConditionIcon(item.condition, isNight)} style={[styles.hourlyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
-      <Text style={[styles.hourlyTemp, { color: theme.text }]}>{(Platform.OS === "ios" || Platform.OS === "android") && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit)}</Text>
-      <Text style={[[styles.hourlyRain, { color }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.hourlyRain]}>{(Platform.OS === "ios" && (item.available?.rainProbability === false || !Number.isFinite(item.rainProbabilityPct))) || (Platform.OS === "android" && !androidHourlyRainAvailable(item)) ? "—" : `${item.rainProbabilityPct}%`}</Text>
-    </View>
+      {native && current ? <View accessible={false} style={{ position: "absolute", bottom: 3, alignSelf: "center", width: 16, height: 2, borderRadius: 1, backgroundColor: theme.muted }} /> : null}
+      <Text style={[[styles.hourlyTime, { color: theme.subtle }], native && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
+      <Image source={icon?.source ?? getConditionIcon(condition, isNight)} style={[styles.hourlyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
+      <Text style={[styles.hourlyTemp, { color: theme.text }]}>{temperature}</Text>
+      <Text style={[[styles.hourlyRain, { color }], native && ambientVisual.hourlyRain]}>{probability}</Text>
+    </LocalizedView>
   );
 }
 
+// The web preview keeps its existing text-only range.
 function DailyRow({ item, temperatureUnit, theme }: { item: DailyWeather; temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme }) {
   const color = getConditionColor(item.condition, theme);
-  const icon = Platform.OS === "ios" || Platform.OS === "android" ? ambientWeatherIcon(item.condition, false, theme) : undefined;
   return (
     <View style={[styles.dailyRow, { borderColor: theme.border }]}>
       <View style={styles.dailyDay}>
-        <Image source={icon?.source ?? getConditionIcon(item.condition)} style={[styles.dailyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
+        <Image source={getConditionIcon(item.condition)} style={[styles.dailyIcon, { tintColor: color }]} resizeMode="contain" />
         <Text style={[styles.dailyDate, { color: theme.text }]}>{formatDateLabel(item.date)}</Text>
       </View>
-      <Text style={[[styles.dailyCondition, { color: theme.muted }], (Platform.OS === "ios" || Platform.OS === "android") && ambientVisual.dailyCondition]}>{getConditionLabel(item.condition)}</Text>
+      <Text style={[styles.dailyCondition, { color: theme.muted }]}>{getConditionLabel(item.condition)}</Text>
       <Text style={[styles.dailyTemp, { color: theme.text }]}>
-        {Platform.OS === "android" && !dailyValueAvailable(item, "minTemp") ? "—" : formatTemperature(item.minTempC, temperatureUnit)} / {Platform.OS === "android" && !dailyValueAvailable(item, "maxTemp") ? "—" : formatTemperature(item.maxTempC, temperatureUnit)}
+        {formatTemperature(item.minTempC, temperatureUnit)} / {formatTemperature(item.maxTempC, temperatureUnit)}
       </Text>
-      <Text style={[styles.dailyRain, { color }]}>{Platform.OS === "android" && !dailyValueAvailable(item, "rainProbability") ? "—" : `${item.rainProbabilityPct}%`}</Text>
+      <Text style={[styles.dailyRain, { color }]}>{item.rainProbabilityPct}%</Text>
     </View>
   );
 }
@@ -613,24 +649,24 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     textAlign: "right",
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "900",
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
   },
   indexLabel: {
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "900",
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
   },
   indexValue: {
-    fontSize: 15,
-    lineHeight: 19,
-    fontWeight: "900",
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "600",
   },
   indexDescription: {
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "800",
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "400",
   },
   panel: {
     gap: spacing.sm,
@@ -738,7 +774,7 @@ const styles = StyleSheet.create({
   },
 });
 
-const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const screenIcons = native ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 // Approved Ambient reading hierarchy; responsive sizes still follow the platform.
 const ambientVisual = StyleSheet.create({
@@ -783,7 +819,9 @@ const ambientVisual = StyleSheet.create({
   },
   "indexCard": {
     "backgroundColor": "transparent",
-    "borderWidth": 0
+    "borderWidth": 0,
+    "flexBasis": "auto",
+    "minWidth": "45%"
   },
   "heroTemp": {
     "fontSize": 64,
@@ -811,11 +849,6 @@ const ambientVisual = StyleSheet.create({
     "fontWeight": "600"
   },
   "panelMeta": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
-  },
-  "dailyCondition": {
     "fontSize": 14,
     "lineHeight": 20,
     "fontWeight": "400"

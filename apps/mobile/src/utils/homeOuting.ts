@@ -15,7 +15,9 @@ function validZone(zone: string) {
 export function snapshotReliable(weather: WeatherSnapshot | undefined, now = Date.now()) {
   if (!weather || weather.locationUnverified || weather.stale || weather.source === "fallback" || weather.source === "cache") return false;
   const age = now - Date.parse(weather.observedAt);
-  return Number.isFinite(age) && age >= -60_000 && age < 15 * 60_000;
+  // KMA reports the beginning of the forecast hour, not the fetch time.
+  const validFor = weather.source === "kma" ? hourMs : 15 * 60_000;
+  return Number.isFinite(age) && age >= -60_000 && age < validFor;
 }
 
 export function forecastHours(weather: WeatherSnapshot | undefined): ForecastHour[] {
@@ -74,7 +76,12 @@ export function buildRainForecast(weather: WeatherSnapshot | undefined, context?
   const target = context?.targetAt ? Date.parse(context.targetAt) : undefined;
   const covered = target === undefined || (Number.isFinite(target) && target >= now && Boolean(forecastAt(weather, context?.targetAt)));
   const hours = forecastHours(weather).filter(h => h.at + hourMs > now && (target === undefined || h.at + hourMs > target)).slice(0, 8);
-  const bars = covered && usable ? hours.filter(h => (weather?.source !== "weatherkit" || (h.available?.precipitation === true && h.available.rainProbability === true)) && Number.isFinite(h.precipitationMm) && h.precipitationMm >= 0 && Number.isFinite(h.rainProbabilityPct) && h.rainProbabilityPct >= 0 && h.rainProbabilityPct <= 100) : [];
+  const bars = covered && usable ? hours.filter(h =>
+    h.available?.precipitation !== false && h.available?.rainProbability !== false &&
+    (weather?.source !== "weatherkit" || (h.available?.precipitation === true && h.available.rainProbability === true)) &&
+    Number.isFinite(h.precipitationMm) && h.precipitationMm >= 0 &&
+    Number.isFinite(h.rainProbabilityPct) && h.rainProbabilityPct >= 0 && h.rainProbabilityPct <= 100,
+  ) : [];
   const missing = bars.length !== hours.length || bars.some((h, i) => i > 0 && h.at - bars[i - 1].at > hourMs);
   const hasRain = bars.some(h => h.precipitationMm > 0);
   const maxProbability = bars.length ? Math.max(...bars.map(h => h.rainProbabilityPct)) : undefined;

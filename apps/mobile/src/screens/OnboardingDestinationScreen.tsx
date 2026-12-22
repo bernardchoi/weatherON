@@ -15,7 +15,9 @@ import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { cardShadow, radius, spacing } from "../theme/tokens";
 
-const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
+const nativeLayout = Platform.OS === "ios" || Platform.OS === "android";
+
+const screenIcons = nativeLayout ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
 export function OnboardingDestinationScreen({
   selectedDestinationPlace,
@@ -49,7 +51,7 @@ export function OnboardingDestinationScreen({
       title="가는 곳까지 미리 챙겨요"
       subtitle="출발지와 목적지 날씨를 한눈에 비교해드림"
       badge="4 / 4"
-      contentGap={Platform.OS === "ios" ? 12 : undefined}
+      contentGap={nativeLayout ? 12 : undefined}
       showWordmark={false}
       footer={
         <OnboardingFooter
@@ -66,7 +68,7 @@ export function OnboardingDestinationScreen({
         <View style={[styles.progressFill, { backgroundColor: theme.gold }]} />
       </View>
 
-      {Platform.OS === "ios" ? <OnboardingAmbientScene destination /> : <Image
+      {nativeLayout ? <OnboardingAmbientScene destination /> : <Image
         source={onboardingAssets.destinationCare}
         style={[styles.destinationVisual, { height: layout.onboardingDestinationVisualHeight }]}
         resizeMode="cover"
@@ -74,8 +76,8 @@ export function OnboardingDestinationScreen({
       />}
 
       <OnboardingVisualStrip
-        rows={Platform.OS === "ios"}
-        items={Platform.OS === "ios" ? [
+        rows={nativeLayout}
+        items={nativeLayout ? [
           { label: "날씨", value: "출발지와 목적지 날씨 비교", icon: filledV3Weather.compact[theme.name].cloud, tone: "sky" },
           { label: "출발", value: "나설 시간 안내", icon: screenIcons.depart, tone: "gold" },
           { label: "준비물", value: "우산 등 준비물 확인", icon: ambientUiIcons.umbrella, tone: "clear" },
@@ -97,12 +99,12 @@ export function OnboardingDestinationScreen({
             padding: layout.onboardingPanelPadding,
           },
           cardShadow(theme),
-        ], Platform.OS === "ios" && ambientVisual.destinationCard]}
+        ], nativeLayout && ambientVisual.destinationCard]}
       >
         <View style={styles.copy}>
           {canUseSelection ? <GoogleMapsAttribution provider={selectedDestinationPlace.provider} /> : null}
-          {canUseSelection ? <RawText style={[[styles.title, { color: theme.text }], Platform.OS === "ios" && ambientVisual.title]}>{selectedDestinationPlace.name}</RawText> : <Text style={[[styles.title, { color: theme.text }], Platform.OS === "ios" && ambientVisual.title]}>장소 검색 후 선택</Text>}
-          <Text style={[[styles.body, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.body]} numberOfLines={Platform.OS === "ios" ? undefined : 1}>
+          {canUseSelection ? <RawText style={[[styles.title, { color: theme.text }], nativeLayout && ambientVisual.title]}>{selectedDestinationPlace.name}</RawText> : <Text style={[[styles.title, { color: theme.text }], nativeLayout && ambientVisual.title]}>장소 검색 후 선택</Text>}
+          <Text style={[[styles.body, { color: theme.muted }], nativeLayout && ambientVisual.body]} numberOfLines={nativeLayout ? undefined : 1}>
             {canUseSelection ? selectedDestinationPlace.address : "자주 가는 곳 하나만 골라보세요"}
           </Text>
         </View>
@@ -150,7 +152,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// Approved iOS Ambient hierarchy; Android retains its existing presentation.
+// Native reading layout.
 const ambientVisual = StyleSheet.create({
   "destinationCard": {
     "backgroundColor": "transparent",
