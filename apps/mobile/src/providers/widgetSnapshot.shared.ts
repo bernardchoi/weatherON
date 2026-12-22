@@ -124,6 +124,9 @@ export function createWeatheronWidgetLocationSnapshot(
 ): WeatheronWidgetLocationSnapshot {
   const kind = options.kind ?? "current";
   const weatherAvailable = weather.source !== "fallback" && !weather.locationUnverified;
+  const currentUnavailable = weather.source === "kma" && weather.current.tempAvailable === false
+    && weather.current.atmosphere?.conditionAvailable === false && weather.current.rainProbabilityAvailable === false
+    && weather.current.windAvailable === false && weather.current.humidityAvailable === false;
   return {
     id: options.id ?? weather.locationId,
     kind,
@@ -151,7 +154,7 @@ export function createWeatheronWidgetLocationSnapshot(
     outfitItems: getOutfitItems(outfit),
     outfitVariant: outfit.variant,
     observedAt: weather.observedAt,
-    weatherValidInstant: weatherAvailable
+    weatherValidInstant: weatherAvailable && !currentUnavailable
       ? widgetWeatherValidInstant(weather.observedAt, weather.observedAtUtcOffsetSeconds)
       : undefined,
     weatherValidTimeZone: weather.timezone ?? options.timeZone,

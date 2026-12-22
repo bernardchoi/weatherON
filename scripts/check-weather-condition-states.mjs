@@ -131,6 +131,30 @@ assert.equal(korean.current.humidityPct, 31);
 assert.equal(korean.observedAt, "2026-10-17T10:00:00+09:00");
 assert.equal(korean.hourly.length, 2);
 assert.equal(korean.daily[0].minTempC, 10, "the full supplied day contributes to the daily range");
+assert.equal(korean.stale, false);
+const kmaHours = ["0900", "1000", "1200"].flatMap((fcstTime, i) =>
+  Object.entries({ TMP: i + 10, POP: i * 10, PTY: 0, SKY: 1, REH: 50, WSD: 2 }).map(
+    ([category, fcstValue]) => ({ fcstTime, fcstDate: "20261017", category, fcstValue })));
+const gapOptions = { countryCode: "KR", conditionProfile: "ambient-v3", nowMs: Date.parse("2026-10-17T02:15Z") };
+const gap = kma.normalizeKmaWeather(kmaHours, gapOptions);
+assert.equal(gap.observedAt, "2026-10-17T10:00:00+09:00");
+assert.equal(gap.current.tempC, 11, "an absent 11:00 hour uses the newest past 10:00, not 09:00 or future 12:00");
+assert.equal(gap.stale, true);
+assert.equal(gap.hourly[1].time, "2026-10-17T12:00:00");
+const onlyFuture = kma.normalizeKmaWeather(kmaHours.filter(item => item.fcstTime === "1200"), gapOptions);
+assert.equal(onlyFuture.stale, true);
+assert.equal(onlyFuture.current.condition, "unknown");
+for (const flag of ["tempAvailable", "feelsLikeAvailable", "humidityAvailable", "rainProbabilityAvailable", "windAvailable"]) {
+  assert.equal(onlyFuture.current[flag], false, "future data must not fabricate current " + flag);
+}
+assert.equal(onlyFuture.current.atmosphere.conditionAvailable, false);
+assert.equal(onlyFuture.hourly[0].time, "2026-10-17T12:00:00");
+assert.equal(onlyFuture.hourly[0].tempC, 12);
+const exactZero = kma.normalizeKmaWeather(kmaHours.map(item => item.fcstTime === "1000" && item.category === "TMP" ? { ...item, fcstValue: 0 } : item),
+  { ...gapOptions, nowMs: Date.parse("2026-10-17T01:15Z") });
+assert.equal(exactZero.current.tempC, 0);
+assert.equal(exactZero.current.tempAvailable, true);
+assert.equal(exactZero.stale, false);
 const presentation = readFileSync("apps/mobile/src/utils/weatherPresentation.ts", "utf8");
 assert.match(presentation, /return "날씨 확인 중"/); assert.match(presentation, /condition === "unknown" \? uiIconAssets\.cloud/);
 console.log("PASS native hail/sleet/mixed precipitation, unknown weather, persisted forecasts, current KMA and Open-Meteo hours, and legacy defaults.");

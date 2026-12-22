@@ -39,6 +39,9 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   const present = (value: number | undefined, flag?: boolean) => weather.source !== "fallback" && !weather.locationUnverified && Number.isFinite(value) && flag !== false && (weather.source !== "weatherkit" || flag === true);
   const temperatureText = (value: number, flag?: boolean) => native && !present(value, flag) ? "—" : formatTemperature(value, temperatureUnit);
   const weatherUnavailable = native && (weather.source === "fallback" || weather.locationUnverified);
+  const currentUnavailable = weatherUnavailable || (weather.source === "kma" && current.tempAvailable === false
+    && current.atmosphere?.conditionAvailable === false && current.rainProbabilityAvailable === false
+    && current.windAvailable === false && current.humidityAvailable === false);
   const hourly = weatherUnavailable ? [] : getHourlyForecast(weather);
   const displayedHourly = hourly.slice(0, 12);
   const condition = weatherUnavailable || current.atmosphere?.conditionAvailable === false ? "unknown" : current.condition;
@@ -134,8 +137,8 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
           </View>
           {native ? (
             <Text testID="weather-observation-time" style={{ color: theme.muted }}>
-              {weatherUnavailable ? "날씨 확인 중" : observationLabel}
-              {weatherUnavailable ? null : ` · ${forecastTime(Date.parse(weather.observedAt), weather)}`}
+              {currentUnavailable ? "날씨 확인 중" : observationLabel}
+              {currentUnavailable ? null : ` · ${forecastTime(Date.parse(weather.observedAt), weather)}`}
             </Text>
           ) : null}
           {native ? (

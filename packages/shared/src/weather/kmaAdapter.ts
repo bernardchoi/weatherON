@@ -17,41 +17,49 @@ export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastIt
   // when a delayed or cached response no longer covers the current hour.
   const currentHour = options.nowMs === undefined ? undefined
     : new Date(options.nowMs + 9 * 3_600_000).toISOString().slice(0, 13);
-  const firstIndex = currentHour ? Math.max(0, hourly.findIndex(hour => hour.time.startsWith(currentHour))) : 0;
+  const exactIndex = currentHour ? hourly.findIndex(hour => hour.time.startsWith(currentHour)) : 0;
+  // If the current hour is missing, choose the newest prior forecast, not the
+  // first row of the bulletin. A future-only bulletin has no current reading.
+  const priorIndex = currentHour && exactIndex < 0
+    ? hourly.reduce((latest, hour, i) => hour.time.slice(0, 13) < currentHour ? i : latest, -1)
+    : -1;
+  const firstIndex = exactIndex >= 0 ? exactIndex : priorIndex;
   const first = hourly[firstIndex];
-  const firstBucket = entries[firstIndex][1];
-  const firstAvailable = first.available!;
+  const firstBucket = entries[firstIndex]?.[1];
+  const firstAvailable = first?.available;
   const firstHumidityPct = toNumber(firstBucket?.REH, 0);
+  const forecastTime = first?.time ?? hourly[0].time;
+  const observedAt = options.observedAt ?? toIsoLike(forecastTime, options.timezone);
 
   return {
-    id: `weather-${options.locationId}-${options.observedAt ?? first.time}`,
+    id: `weather-${options.locationId}-${options.observedAt ?? forecastTime}`,
     locationId: options.locationId,
     locationName: options.locationName,
     countryCode: options.countryCode,
     // KMA publishes Korean wall-clock forecast timestamps. Use a named zone
     // rather than the serialization offset for runtimes without Intl offset-zone support.
     timezone: options.countryCode === "KR" ? "Asia/Seoul" : options.timezone,
-    observedAt: options.observedAt ?? toIsoLike(first.time, options.timezone),
+    observedAt,
     current: {
-      atmosphere: { conditionAvailable: firstAvailable.condition === true },
-      tempAvailable: firstAvailable.temp,
-      feelsLikeAvailable: firstAvailable.temp && hasNumber(firstBucket?.REH) && firstAvailable.wind,
+      atmosphere: { conditionAvailable: firstAvailable?.condition === true },
+      tempAvailable: firstAvailable?.temp === true,
+      feelsLikeAvailable: firstAvailable?.temp === true && hasNumber(firstBucket?.REH) && firstAvailable.wind,
       humidityAvailable: hasNumber(firstBucket?.REH),
-      rainProbabilityAvailable: firstAvailable.rainProbability,
-      windAvailable: firstAvailable.wind,
-      tempC: first.tempC,
-      feelsLikeC: calculateFeelsLikeC(first.tempC, firstHumidityPct, first.windMs),
-      condition: conditionFromKma(firstBucket?.PTY, firstBucket?.SKY, options.conditionProfile),
-      precipitationMm: first.precipitationMm,
-      rainProbabilityPct: first.rainProbabilityPct,
-      windMs: first.windMs,
+      rainProbabilityAvailable: firstAvailable?.rainProbability === true,
+      windAvailable: firstAvailable?.wind === true,
+      tempC: first?.tempC ?? 0,
+      feelsLikeC: first ? calculateFeelsLikeC(first.tempC, firstHumidityPct, first.windMs) : 0,
+      condition: first ? conditionFromKma(firstBucket?.PTY, firstBucket?.SKY, options.conditionProfile) : "unknown",
+      precipitationMm: first?.precipitationMm ?? 0,
+      rainProbabilityPct: first?.rainProbabilityPct ?? 0,
+      windMs: first?.windMs ?? 0,
       humidityPct: firstHumidityPct,
       uvIndex: undefined,
     },
-    hourly: hourly.slice(firstIndex),
+    hourly: hourly.slice(Math.max(0, firstIndex)),
     daily: buildDaily(hourly, grouped),
     source: "kma",
-    stale: options.stale ?? false,
+    stale: Boolean(options.stale || exactIndex < 0),
   };
 }
 

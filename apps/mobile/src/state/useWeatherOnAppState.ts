@@ -354,6 +354,7 @@ export function useWeatherOnAppState() {
   const weatherLocationModeRef = useRef(weatherLocationMode);
   const previousRouteRef = useRef<AppRouteId | null>(null);
   const widgetSnapshotContentKeyRef = useRef("");
+  const androidWidgetSelectionKeyRef = useRef("");
   const widgetLocationsKeyRef = useRef("");
   const appLifecycleStateRef = useRef(AppState.currentState);
   const weatherLoadedFromNetworkRef = useRef(false);
@@ -970,12 +971,34 @@ export function useWeatherOnAppState() {
     if (!appStateHydrated || (Platform.OS !== "ios" && Platform.OS !== "android")) return;
     if (weatherProviderResult.current.locationId !== activeWeatherLocation.locationId) return;
     if (Platform.OS === "android") {
-      // Only the displayed location needs to finish. Unrelated requests and
-      // official alerts can still be pending when the user backgrounds the app.
+      let delivery = widgetStoreSnapshot;
+      let deliveryKey = widgetSnapshotContentKey;
+      const selectedId = widgetStoreSnapshot.selectedDestinationId;
+      const displayedId = selectedId ?? activeWeatherLocation.locationId;
+      const selectionKey = JSON.stringify([selectedId ? "destination" : "current", displayedId, widgetStoreSnapshot.selectedDestinationName]);
       const pending = weatherProviderResult.pendingLocationIds;
-      const displayedId = widgetStoreSnapshot.selectedDestinationId ?? activeWeatherLocation.locationId;
-      if (isWeatherLoading && (!pending || pending.includes(displayedId))) return;
-    } else if (weatherProviderResult.current.source === "fallback") return;
+      const displayedPending = isWeatherLoading && (!pending || pending.includes(displayedId));
+      if (displayedPending) {
+        // Keep an already published selection during refresh, but never leave
+        // the previous destination on the launcher when the selection changes.
+        if (androidWidgetSelectionKeyRef.current === selectionKey) return;
+        deliveryKey = `pending:${selectionKey}`;
+        delivery = selectedId
+          ? { ...widgetStoreSnapshot, destinations: widgetStoreSnapshot.destinations.filter(item => item.id !== selectedId) }
+          : { ...widgetStoreSnapshot, current: { ...widgetStoreSnapshot.current,
+              temperatureAvailable: false, feelsLikeAvailable: false,
+              rainProbabilityAvailable: false, conditionAvailable: false,
+              weatherValidInstant: undefined, weatherStale: true,
+            } };
+      }
+      if (widgetSnapshotContentKeyRef.current === deliveryKey) return;
+      if (saveWeatheronWidgetSnapshot(delivery)) {
+        widgetSnapshotContentKeyRef.current = deliveryKey;
+        androidWidgetSelectionKeyRef.current = selectionKey;
+      }
+      return;
+    }
+    if (weatherProviderResult.current.source === "fallback") return;
     if (widgetSnapshotContentKeyRef.current === widgetSnapshotContentKey) return;
     if (saveWeatheronWidgetSnapshot(widgetStoreSnapshot)) {
       widgetSnapshotContentKeyRef.current = widgetSnapshotContentKey;

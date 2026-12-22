@@ -87,8 +87,9 @@ runEffect(snapshotMarker, snapshotContext);
 assert.equal(snapshotSaves, 1, "old weather must not receive newly selected coordinates");
 snapshotContext.activeWeatherLocation.locationId = "home";
 snapshotContext.Platform.OS = "android";
+snapshotContext.androidWidgetSelectionKeyRef = { current: JSON.stringify(["current", "home", undefined]) };
 runEffect(snapshotMarker, snapshotContext);
-assert.equal(snapshotSaves, 1, "Android loading behavior is preserved");
+assert.equal(snapshotSaves, 1, "Android retains the same visible location while refreshing");
 
 let onChange;
 let foregroundRefreshes = 0;

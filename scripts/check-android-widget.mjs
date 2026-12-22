@@ -26,25 +26,59 @@ assert.ok(start >= 0 && end > start);
 const body = appState.slice(start + "  useEffect(() => {".length, end);
 const deliveries = [];
 const context = {
-  appStateHydrated: true, Platform: { OS: "android" }, isWeatherLoading: true,
-  weatherProviderResult: { current: { locationId: "origin", source: "kma" }, pendingLocationIds: ["destination"] },
+  appStateHydrated: true, Platform: { OS: "android" }, isWeatherLoading: false,
+  weatherProviderResult: { current: { locationId: "origin", source: "kma" }, pendingLocationIds: [] },
   activeWeatherLocation: { locationId: "origin" },
-  widgetSnapshotContentKeyRef: { current: "" }, widgetSnapshotContentKey: "first",
-  widgetStoreSnapshot: { selectedDestinationId: "destination" },
+  widgetSnapshotContentKeyRef: { current: "" }, androidWidgetSelectionKeyRef: { current: "" },
+  widgetSnapshotContentKey: "first",
+  widgetStoreSnapshot: { selectedDestinationId: "old-destination", selectedDestinationName: "A",
+    current: { id: "origin", temperatureC: 5, temperatureAvailable: true },
+    destinations: [{ id: "old-destination", temperatureC: 8 }, { id: "destination", temperatureC: 9 }] },
   saveWeatheronWidgetSnapshot: snapshot => { deliveries.push(snapshot); return true; },
 };
 const deliver = () => new Function(...Object.keys(context), body)(...Object.values(context));
 deliver();
-assert.equal(deliveries.length, 0, "wait for the selected location");
+assert.equal(deliveries.length, 1);
+context.isWeatherLoading = true;
+context.weatherProviderResult.pendingLocationIds = ["old-destination"];
+deliver();
+assert.equal(deliveries.length, 1, "same selection keeps its previous verified reading during refresh");
+context.widgetStoreSnapshot = { ...context.widgetStoreSnapshot, selectedDestinationId: "destination", selectedDestinationName: "B" };
+context.widgetSnapshotContentKey = "second";
+context.weatherProviderResult.pendingLocationIds = ["destination"];
+deliver();
+deliver();
+assert.equal(deliveries.length, 2, "new pending selection delivers its placeholder exactly once");
+assert.equal(deliveries[1].selectedDestinationId, "destination");
+assert.equal(deliveries[1].selectedDestinationName, "B");
+assert.equal(deliveries[1].destinations.some(item => item.id === "destination"), false, "pending B must not expose old weather");
+assert.equal(context.widgetStoreSnapshot.destinations.length, 2, "do not mutate the source snapshot");
 context.weatherProviderResult.pendingLocationIds = ["other"];
 deliver();
 deliver();
-assert.equal(deliveries.length, 1, "deliver a ready selection once while another request is pending");
+assert.equal(deliveries.length, 3, "deliver ready B once while another request is pending");
+assert.equal(deliveries[2].destinations.find(item => item.id === "destination").temperatureC, 9);
+context.widgetStoreSnapshot = { ...context.widgetStoreSnapshot, selectedDestinationId: undefined, selectedDestinationName: undefined };
+context.widgetSnapshotContentKey = "origin";
+context.weatherProviderResult.pendingLocationIds = ["origin"];
+deliver();
+assert.equal(deliveries.length, 4, "clearing selection replaces B immediately, even while origin is loading");
+assert.equal(deliveries[3].current.temperatureAvailable, false);
+assert.equal(deliveries[3].current.conditionAvailable, false);
+context.weatherProviderResult.pendingLocationIds = ["other"];
+deliver();
+assert.equal(deliveries.length, 5, "origin becomes ready");
+assert.equal(deliveries[4].current.temperatureAvailable, true);
 context.weatherProviderResult.current.locationId = "old";
 context.widgetSnapshotContentKey = "switch-location";
 context.isWeatherLoading = false;
 deliver();
-assert.equal(deliveries.length, 1, "do not attach old observations to the new location");
+assert.equal(deliveries.length, 5, "do not attach old observations to the new location");
+context.weatherProviderResult.current.locationId = "origin";
+context.Platform.OS = "ios";
+context.weatherProviderResult.current.source = "fallback";
+deliver();
+assert.equal(deliveries.length, 5, "iOS must still reject launch fallback");
 assert.match(appState, /snapshot\.selectedDestinationId = selectedSavedDestination\.place\.id/u);
 assert.match(provider, /selectedId\.isNotBlank\(\) && selected == null[\s\S]*WidgetViewData\.placeholder[\s\S]*Uri\.encode\(selectedId\)/u);
 assert.match(provider, /isCachedObservation\([\s\S]*weatherSource/u);
@@ -127,6 +161,8 @@ assert.equal(tokyo.weatherValidInstant, "2026-12-15T13:15:00.000Z");
 assert.equal(tokyo.weatherValidTimeZone, "Asia/Tokyo");
 assert.equal(tokyo.weatherStale, true);
 assert.equal(actual.weatherSource, "kma");
+const onlyFutureKma = make({ ...weather, stale: true, observedAt: "2026-12-15T13:15:00Z", current: { ...weather.current, tempAvailable: false, feelsLikeAvailable: false, rainProbabilityAvailable: false, windAvailable: false, humidityAvailable: false, atmosphere: { conditionAvailable: false } } });
+assert.equal(onlyFutureKma.weatherValidInstant, undefined, "a future forecast is not a current widget observation");
 assert.equal(make({ ...weather, source: "cache" }).weatherStale, true);
 assert.equal(make({ ...weather, source: "fallback", observedAt: "2026-12-15T13:15:00Z" }).weatherValidInstant, undefined);
 assert.equal(actual.temperatureC, 0);
