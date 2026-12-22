@@ -134,7 +134,7 @@ for (const destinationReady of [true, false]) {
   if (description) assert.ok(button.props.accessibilityLabel.includes(description), label);
   if (!past && travelStatus === "ready") {
     assert.match(button.props.accessibilityLabel, timeBasis === "arrival" ? /^추천 출발 10:00.*목표 도착 10:40.*예상 소요 40분/ : /^도착 예상 10:40.*예상 소요 40분/, label);
-    if (platform !== "web") assert.match(text, timeBasis === "arrival" ? /^추천 출발 10:00$/ : /^도착 예상 10:40$/, label);
+    if (platform !== "web") assert.equal(text, (timeBasis === "arrival" ? "추천 출발 10:00" : "도착 예상 10:40") + (platform === "ios" ? " ›" : ""), label);
   }
   const iosExplanation = all.find(n => n.props.testID === "home-departure-explanation");
   if (iosExplanation) {

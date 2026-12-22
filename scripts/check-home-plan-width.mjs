@@ -67,6 +67,13 @@ for(const platform of ['ios','android'])for(const width of [320,375,390,440])for
  if(width===390&&fontScale===1&&status==='ready'){
   const compact={...env,homeTimingText:'현재 위치와 같은 곳',departureDisplay:'현재 위치와 같은 곳',useOriginForSamePlace:true,compactSameDestination:true,showDepartureExplanation:false,routeStatus:'경로 확인 실패 · 다시 시도해 주세요',departureSummary:{value:'현재 위치와 같은 곳',body:''}};
   const render=changes=>nodes(vm.runInNewContext(code('('+plan.getText(ast)+')'),project({...compact,...changes})));
+  if(platform==='ios'){
+   const events=[];
+   const opened=render({onSelectDestinationPlace:place=>events.push(place.id),onNavigate:route=>events.push(route)});
+   const control=opened.find(n=>n.props.testID==='home-departure-control');
+   nodes(control).find(n=>n.type==='Pressable').props.onPress();
+   assert.deepEqual(events,[selected.place.id,'G2'],'Select the displayed destination before opening its schedule');
+  }
   const same=render({});
   assert.ok(same.some(n=>n.props.accessibilityLabel==='현재 위치와 같은 곳'));
   assert.ok(!same.some(n=>['home-route-update','home-departure-explanation','home-plan-preparation','home-preparation-update'].includes(n.props.testID)));
@@ -113,7 +120,7 @@ for(const platform of ['ios','android'])for(const width of [320,375,390,440])for
  const selector=vm.runInNewContext(code(fn.getText(ast)+'\nDestinationSelectorCard(input)'),env);const children=nodes(selector);
  const button=children.find(n=>n.props.accessibilityLabel?.startsWith('오늘의 목적지'));
  assert.ok(button.props.accessibilityLabel.includes(name),'Full name remains accessible');assert.equal(flatten(button.props.style({pressed:false})).minHeight,hitTarget);
- const title=children.find(n=>n.type==='RawText'&&text(n)===name);assert.equal(title.props.numberOfLines,platform==='android'?2:1);assert.equal(flatten(title.props.style).fontSize,platform==='android'?18:24);
+ const title=children.find(n=>n.type==='RawText'&&text(n)===name);assert.equal(title.props.numberOfLines,2);assert.equal(flatten(title.props.style).fontSize,platform==='android'?18:24);
  if(platform==='android') assert.equal(flatten(title.props.style).flex,1,'The label receives the width between fixed icons');
  const expand=children.find(n=>n.props.source==='expand');assert.equal(flatten(expand.props.style).flexShrink,0);
 }

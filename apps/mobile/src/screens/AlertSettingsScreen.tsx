@@ -40,6 +40,7 @@ export function AlertSettingsScreen({
 }: P0ScreenProps) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
+  const ios = Platform.OS === "ios";
   const focusMeta = getAlertFocusMeta(alertSettingsRouteState?.focus ?? "general", alertSettingsRouteState?.returnTo);
   const destinationReady = savedDestinations.length > 0;
   const deliveryReady = smartCareEnabled && permissionReady;
@@ -60,7 +61,9 @@ export function AlertSettingsScreen({
   const deliveryStatusLabel = deliveryReady ? (testNotificationOpened ? "탭 확인" : testNotificationReceived ? "수신 확인" : "수신 확인 전") : "푸시 대기";
   const testNotificationBody = getTestNotificationBody(permissionReady, notificationDeliveryStatus, testNotificationReceived, testNotificationOpened);
   const testNotificationActionLabel = permissionReady ? (latestTestNotification ? "테스트 다시 보내기" : "테스트 알림 보내기") : "권한 켜기";
-  const notificationDenied = permissionGateResult?.returnTo === "M2" && permissionGateResult.reason === "notification" && permissionGateResult.denied;
+  const notificationDenied = permissionGateResult?.denied && (ios
+    ? !permissionReady && permissionGateResult.reason !== "location"
+    : permissionGateResult.returnTo === "M2" && permissionGateResult.reason === "notification");
   const openNotificationPermission = () => {
     if (notificationDenied && Platform.OS !== "web") {
       void Linking.openSettings();
@@ -148,17 +151,20 @@ export function AlertSettingsScreen({
             </View>
             <View style={styles.heroCopy}>
               <Text style={[styles.heroKicker, { color: theme.gold }]}>내 일상에 맞춰</Text>
-              <Text style={[[styles.heroTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTitle]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{alertReadiness.title}</Text>
-              <Text style={[[styles.heroBody, pageStyles.compactCaption, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroBody]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{alertReadiness.body}</Text>
+              <Text style={[[styles.heroTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.heroTitle]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{ios && !permissionReady ? "스마트 알림" : alertReadiness.title}</Text>
+              <Text style={[[styles.heroBody, pageStyles.compactCaption, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.heroBody]} numberOfLines={Platform.OS === "web" ? 1 : undefined}>{ios && !permissionReady ? "알림을 받을 수 없어요" : alertReadiness.body}</Text>
             </View>
             <View style={[styles.switchTrack, { backgroundColor: smartCareEnabled ? theme.gold : theme.cardMuted }]}>
               <View style={[styles.switchKnob, { backgroundColor: smartCareEnabled ? theme.onAccent : theme.text }, smartCareEnabled ? styles.switchKnobOn : null]} />
             </View>
           </Pressable>
-          <View style={[styles.heroStatus, { borderTopColor: theme.border }]}>
+          {(!ios || permissionReady) ? <View style={[styles.heroStatus, { borderTopColor: theme.border }]}>
             <DeliveryLine label="권한" value={permissionReady ? "알림 받을 준비 완료" : "권한 켜기 필요"} tone={permissionReady ? "clear" : "warm"} theme={theme} />
             <DeliveryLine label="예약" value={`${deliveryStatus.statusLabel} · ${deliveryStatus.countLabel}`} tone={notificationDeliveryStatus.status === "scheduled" && notificationDeliveryStatus.scheduledCount > 0 ? "clear" : "gold"} theme={theme} />
-          </View>
+          </View> : <Pressable accessibilityRole="button" onPress={openNotificationPermission}
+            style={[styles.permissionNoticeButton, { minHeight: 44, backgroundColor: theme.cardMuted }]}>
+            <Text style={[styles.permissionNoticeButtonText, { color: theme.clear }]}>{notificationDenied ? "기기 설정 열기" : "알림 권한 허용"}</Text>
+          </Pressable>}
         </View>
 
         {permissionGateResult?.returnTo === "M2" ? (
@@ -169,7 +175,7 @@ export function AlertSettingsScreen({
 
         <View style={[[styles.settingsCard, { backgroundColor: theme.cardStrong, borderColor: theme.border }, cardShadow(theme), pageStyles.card], Platform.OS === "ios" && ambientVisual.settingsCard]}>
           <Text style={[[styles.groupLabel, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.groupLabel]}>어떤 순간을 챙길까요?</Text>
-          {!permissionReady ? (
+          {!ios && !permissionReady ? (
             <View style={[styles.permissionNotice, { backgroundColor: `${theme.warm}16`, borderColor: `${theme.warm}55` }]}>
               <View style={styles.permissionNoticeCopy}>
                 <Text style={[styles.permissionNoticeTitle, { color: theme.text }]}>기기 알림 권한이 필요해요</Text>
@@ -181,9 +187,16 @@ export function AlertSettingsScreen({
             </View>
           ) : null}
           <View style={styles.advancedPanel}>
-            <AdvancedToggleRow title="날씨 알림" body="비와 위험한 날씨를 알려드려요"
+            {ios ? <>
+              <AdvancedToggleRow title="강수 예보 알림" body="비 소식을 알려드려요"
+                enabled={alertPreferences.rainDetail} disabled={!deliveryReady}
+                onToggle={() => onToggleAlertPreference("rainDetail")} theme={theme} />
+              <AdvancedToggleRow title="위험 날씨 알림" body="위험한 날씨를 알려드려요"
+                enabled={alertPreferences.weatherAlerts} disabled={!deliveryReady}
+                onToggle={() => onToggleAlertPreference("weatherAlerts")} theme={theme} />
+            </> : <AdvancedToggleRow title="날씨 알림" body="비와 위험한 날씨를 알려드려요"
               enabled={getAlertGroupState(alertPreferences, "weather")} disabled={!deliveryReady}
-              onToggle={() => onToggleAlertPreferenceGroup("weather")} theme={theme} />
+              onToggle={() => onToggleAlertPreferenceGroup("weather")} theme={theme} />}
             <AdvancedToggleRow title="하루 준비" body="아침과 자기 전에 날씨를 챙겨요"
               enabled={getAlertGroupState(alertPreferences, "daily")} disabled={!deliveryReady}
               onToggle={() => onToggleAlertPreferenceGroup("daily")} theme={theme} />

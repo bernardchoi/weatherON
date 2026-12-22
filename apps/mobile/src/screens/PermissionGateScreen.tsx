@@ -63,7 +63,7 @@ export function PermissionGateScreen({ gate, locationReady, permissionReady, des
           <View style={styles.copy}>
             <Text style={[[styles.actionTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.actionTitle]}>{gateLabel}</Text>
             <Text style={[[styles.meta, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.meta]}>
-              {isAccountSetupGate
+              {Platform.OS === "ios" && isNotificationGate ? "강수·출발 알림 수신" : isAccountSetupGate
                 ? "저장·동기화와 무관한 선택 권한"
                 : isDestinationCareGate
                   ? "알림 권한은 선택 사항이에요. 목적지는 출발 탭에 먼저 저장돼요"
@@ -86,7 +86,7 @@ export function PermissionGateScreen({ gate, locationReady, permissionReady, des
         </View>
       </View>
 
-      <Section
+      {!(Platform.OS === "ios" && isNotificationGate) && <Section
         title={isDestinationCareGate ? "저장 후 사용" : isAccountSetupGate ? "준비 항목" : "필요 권한"}
         caption={isDestinationCareGate ? "출발 탭으로 돌아가기 전 확인" : isAccountSetupGate ? "계정 설정과 분리됨" : `${returnLabel} 화면으로 돌아가기 전 확인`}
         accent="sky"
@@ -151,7 +151,7 @@ export function PermissionGateScreen({ gate, locationReady, permissionReady, des
             ))}
           </View>
         ) : null}
-      </Section>
+      </Section>}
     </AppScreen>
   );
 }

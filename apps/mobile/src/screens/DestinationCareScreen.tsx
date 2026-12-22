@@ -39,6 +39,8 @@ import {
 
 export function DestinationCareScreen({
   permissionReady,
+  smartCareEnabled,
+  alertPreferences,
   state,
   destinationCareEnabled,
   savedDestinations,
@@ -111,6 +113,9 @@ export function DestinationCareScreen({
   const transportFeedback = useConfirmedOptionFeedback(selectedDestinationSchedulePreference.transportMode);
   const [transportSelectorOpen, setTransportSelectorOpen] = useState(false);
   const [detailPanelOpen, setDetailPanelOpen] = useState(false);
+  const [draftTime, setDraftTime] = useState(selectedTargetTime);
+  const [draftBasis, setDraftBasis] = useState(timeBasis);
+  const editorBasis = ios ? draftBasis : timeBasis;
   const [arrivalEditorOpen, setArrivalEditorOpen] = useState(false);
   const [directionsMessage, setDirectionsMessage] = useState<string | null>(null);
   const [departureActivityStatus, setDepartureActivityStatus] = useState<DepartureLiveActivityStatus>({
@@ -120,9 +125,11 @@ export function DestinationCareScreen({
     active: false,
   });
   const alertTime = subtractMinutes(departureTime, selectedDestinationAlertCondition.leadTimeMinutes);
-  const alertTimingCopy = departureReady
-    ? (ios ? `${alertTime} 알림` : `${alertTime} 알림 · ${departureTime} 출발`)
-    : (ios ? undefined : "출발 시간을 정하면 계산함");
+  const alertBlocker = !ios ? null : !destinationCareEnabled ? "알림 꺼짐" : !permissionReady ? "알림 권한 필요"
+    : !smartCareEnabled ? "스마트 알림 꺼짐" : !alertPreferences.destination ? "출발 알림 꺼짐" : null;
+  const alertTimingCopy = ios
+    ? alertBlocker ?? (departureReady ? `조건 충족 시 ${alertTime} 알림` : "출발 시간 설정 필요")
+    : departureReady ? `${alertTime} 알림 · ${departureTime} 출발` : "출발 시간을 정하면 계산함";
   const showDestinationOutfit = !android || (destinationWeather.locationId === selectedDestinationPlace.id
     && !destinationWeather.locationUnverified && destinationWeather.source !== "fallback"
     && destinationWeather.current.tempAvailable !== false && Number.isFinite(destinationWeather.current.tempC));
@@ -260,7 +267,11 @@ export function DestinationCareScreen({
       color={theme.sky}
       theme={theme}
       accessibilityLabel={`${timeBasis === "departure" ? "출발" : "도착"} 희망 시각 ${selectedTargetTime}, 시간 변경 시트 열기`}
-      onPress={() => setArrivalEditorOpen(true)}
+      onPress={() => {
+        setDraftTime(selectedTargetTime);
+        setDraftBasis(timeBasis);
+        setArrivalEditorOpen(true);
+      }}
       minHeight={layout.destinationCareSummaryMinHeight}
     />,
     <SummaryChip key="mode"
@@ -339,11 +350,11 @@ export function DestinationCareScreen({
               <Text style={[styles.decisionEyebrow, pageStyles.caption, { color: theme.gold }]}>이동 일정</Text>
               {showDepartureDecision ? <Text style={[styles.decisionBody, { color: theme.warm }]}>{departureDecision}</Text> : null}
             </View>
-            <FeedbackPressable accessibilityRole="switch" accessibilityLabel={ctaLabel} accessibilityState={{ checked: destinationCareEnabled }} onPress={onToggleDestinationCare} style={[styles.careStatePill, { backgroundColor: destinationCareEnabled ? semanticColor(theme, "successTint") : theme.cardStrong, borderColor: destinationCareEnabled ? theme.clear : theme.border }]}>
+            {!ios && <FeedbackPressable accessibilityRole="switch" accessibilityLabel={ctaLabel} accessibilityState={{ checked: destinationCareEnabled }} onPress={onToggleDestinationCare} style={[styles.careStatePill, { backgroundColor: destinationCareEnabled ? semanticColor(theme, "successTint") : theme.cardStrong, borderColor: destinationCareEnabled ? theme.clear : theme.border }]}>
               <Text style={[styles.careStateText, pageStyles.caption, { color: destinationCareEnabled ? theme.clear : theme.subtle }]}>
                 {destinationCareEnabled ? "케어 ON" : "케어 OFF"}
               </Text>
-            </FeedbackPressable>
+            </FeedbackPressable>}
           </View>
           <View style={[styles.journey, { borderColor: theme.border }, (android ? androidCompact : fontScale > 1.15) && styles.journeyStacked]}>
             <View style={[styles.journeyStop, (ios || androidCompact) && styles.journeyStopCentered, androidCompact && styles.androidNaturalHeight]}>
@@ -412,6 +423,21 @@ export function DestinationCareScreen({
         </View>
 
         <View style={[[styles.detailPanel, pageStyles.unboxed, styles.embeddedSection, { borderColor: theme.border }], (ios || android) && ambientVisual.detailPanel]}>
+          {ios && <FeedbackPressable accessibilityRole="switch" accessibilityLabel="이 목적지 알림"
+              accessibilityValue={{ text: translateText(alertTimingCopy) }} accessibilityState={{ checked: destinationCareEnabled }} onPress={onToggleDestinationCare}
+              style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <View style={styles.conditionCopy}>
+                <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>이 목적지 알림</Text>
+                <Text style={[styles.conditionSummary, { color: theme.muted }]}>{alertTimingCopy}</Text>
+              </View>
+              <View style={{ width: 48, borderRadius: 15, padding: 3, backgroundColor: destinationCareEnabled ? theme.gold : theme.muted }}>
+                <View style={{ height: 22, width: 22, borderRadius: 11, backgroundColor: theme.onAccent, alignSelf: destinationCareEnabled ? "flex-end" : "flex-start" }} />
+              </View>
+            </FeedbackPressable>}
+          {ios && destinationCareEnabled && alertBlocker && <FeedbackPressable accessibilityRole="button"
+            onPress={() => onOpenAlertSettings("G2", "destination")} style={{ minHeight: 44, justifyContent: "center" }}>
+            <Text style={{ color: theme.clear }}>스마트 알림 설정 ›</Text>
+          </FeedbackPressable>}
           <FeedbackPressable
             accessibilityLabel={detailPanelOpen ? "알림 일정 닫기" : "알림 일정 열기"}
             accessibilityRole="button"
@@ -421,7 +447,7 @@ export function DestinationCareScreen({
           >
             <View style={styles.conditionCopy}>
               <Text style={[styles.sectionTitle, pageStyles.sectionTitle, { color: theme.text }]}>알림 일정</Text>
-              {alertTimingCopy ? <Text style={[styles.conditionSummary, { color: theme.text }]}>{alertTimingCopy}</Text> : null}
+              {!ios && alertTimingCopy ? <Text style={[styles.conditionSummary, { color: theme.text }]}>{alertTimingCopy}</Text> : null}
             </View>
             <Text style={[styles.settingsChevron, { color: theme.gold }]}>{detailPanelOpen ? "닫기" : "열기"}</Text>
           </FeedbackPressable>
@@ -571,7 +597,7 @@ export function DestinationCareScreen({
         <Text style={[styles.sheetTitle, { color: theme.text }]}>시간 기준과 시각</Text>
         <View style={[styles.timeBasisSelector, androidCompact && styles.androidTimeBasisStacked]}>
           {(["arrival", "departure"] as const).map((basis) => {
-            const selected = timeBasis === basis;
+            const selected = editorBasis === basis;
             const label = basis === "arrival" ? "도착 시간" : "출발 시간";
             return (
               <FeedbackPressable
@@ -580,7 +606,11 @@ export function DestinationCareScreen({
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"}
-                onPress={() => { timeBasisFeedback.request(basis); onSetDestinationTimeBasis(basis); }}
+                onPress={() => {
+                  if (ios) return setDraftBasis(basis);
+                  timeBasisFeedback.request(basis);
+                  onSetDestinationTimeBasis(basis);
+                }}
                 style={[styles.timeBasisOption, android && styles.androidTimeBasisOption, androidCompact && styles.androidNaturalHeight, { backgroundColor: selected ? `${theme.gold}18` : theme.cardMuted, borderColor: selected ? theme.gold : theme.border }]}
               >
                 <Text style={[styles.timeBasisOptionText, { color: selected ? theme.gold : theme.text }]}>{label}</Text>
@@ -589,16 +619,28 @@ export function DestinationCareScreen({
           })}
         </View>
         <ArrivalInputControl
-          label={timeBasis === "arrival" ? "도착 희망" : "출발 희망"}
-          value={selectedTargetTime}
-          caption={timeBasis === "arrival" ? "5분 단위 스크롤 선택" : "이동 시간 기준 도착 예정 시간 계산"}
-          onSelectTime={(time) => { timeFeedback.request(time); onSetDestinationTargetArrivalTime(time); }}
+          label={ios ? [translateText(editorBasis === "arrival" ? "도착 희망" : "출발 희망"), draftTime].join(" ")
+            : timeBasis === "arrival" ? "도착 희망" : "출발 희망"}
+          value={ios ? draftTime : selectedTargetTime}
+          caption={editorBasis === "arrival" ? "5분 단위 스크롤 선택" : "이동 시간 기준 도착 예정 시간 계산"}
+          onSelectTime={(time) => {
+            if (ios) return setDraftTime(time);
+            timeFeedback.request(time);
+            onSetDestinationTargetArrivalTime(time);
+          }}
           theme={theme}
         />
         <FeedbackPressable
-          accessibilityLabel={`${timeBasis === "arrival" ? "도착" : "출발"} 희망 시각 확인`}
+          accessibilityLabel={`${editorBasis === "arrival" ? "도착" : "출발"} 희망 시각 확인`}
           accessibilityRole="button"
-          onPress={() => setArrivalEditorOpen(false)}
+          onPress={() => {
+            if (ios && (draftBasis !== timeBasis || draftTime !== selectedTargetTime)) {
+              if (draftBasis !== timeBasis) timeBasisFeedback.request(draftBasis);
+              if (draftTime !== selectedTargetTime) timeFeedback.request(draftTime);
+              onSetDestinationTargetArrivalTime(draftTime, draftBasis);
+            }
+            setArrivalEditorOpen(false);
+          }}
           style={[styles.sheetConfirmButton, { backgroundColor: theme.gold }]}
         >
           <Text style={[styles.sheetConfirmText, { color: theme.onAccent }]}>확인</Text>
@@ -796,11 +838,16 @@ function TimeWheel({
   const selectedIndex = Math.max(0, options.indexOf(selectedValue));
   const { fontScale } = useWindowDimensions();
   const android = Platform.OS === "android";
-  const rowHeight = android ? Math.max(TIME_WHEEL_ROW_HEIGHT, Math.ceil(20 * fontScale) + 16) : TIME_WHEEL_ROW_HEIGHT;
+  const ios = Platform.OS === "ios";
+  const rowHeight = android || ios ? Math.max(TIME_WHEEL_ROW_HEIGHT, Math.ceil(20 * fontScale) + 16) : TIME_WHEEL_ROW_HEIGHT;
   const wheelPadding = (TIME_WHEEL_VIEWPORT - rowHeight) / 2;
 
   // 선택된 값이 뷰포트 중앙에 오도록 스크롤 위치를 맞춘다.
-  const centerOffset = android ? selectedIndex * rowHeight : Math.max(0, selectedIndex * rowHeight - wheelPadding);
+  const centerOffset = android || ios ? selectedIndex * rowHeight : Math.max(0, selectedIndex * rowHeight - wheelPadding);
+  const settleWheel = (offset: number) => {
+    const index = Math.max(0, Math.min(options.length - 1, Math.round(offset / rowHeight)));
+    if (options[index] !== selectedValue) onSelect(options[index]);
+  };
   const centerOffsetRef = useRef(centerOffset);
   centerOffsetRef.current = centerOffset;
 
@@ -821,8 +868,21 @@ function TimeWheel({
     <ScrollView
       ref={scrollRef}
       accessibilityLabel={accessibilityLabel}
+      accessible={ios ? true : undefined}
+      accessibilityRole={ios ? "adjustable" : undefined}
+      accessibilityValue={ios ? { text: selectedValue + suffix } : undefined}
+      accessibilityActions={ios ? [{ name: "increment" }, { name: "decrement" }] : undefined}
+      onAccessibilityAction={ios ? ({ nativeEvent }) => {
+        const step = nativeEvent.actionName === "increment" ? 1 : -1;
+        const next = options[selectedIndex + step];
+        if (next) onSelect(next);
+      } : undefined}
       style={[styles.timeWheel, { borderColor: theme.border }, android && styles.androidTimeWheel]}
-      contentContainerStyle={[styles.timeWheelContent, android && { paddingVertical: Math.max(0, wheelPadding) }]}
+      contentContainerStyle={[styles.timeWheelContent, (ios || android) && { paddingVertical: Math.max(0, wheelPadding) }]}
+      snapToInterval={ios ? rowHeight : undefined}
+      decelerationRate={ios ? "fast" : "normal"}
+      onScrollEndDrag={ios ? ({ nativeEvent }) => settleWheel(nativeEvent.targetContentOffset?.y ?? nativeEvent.contentOffset.y) : undefined}
+      onMomentumScrollEnd={ios ? ({ nativeEvent }) => settleWheel(nativeEvent.contentOffset.y) : undefined}
       contentOffset={{ x: 0, y: centerOffset }}
       onLayout={handleLayout}
       onContentSizeChange={handleLayout}
@@ -839,7 +899,7 @@ function TimeWheel({
             accessibilityState={{ selected }}
             hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"}
             onPress={() => onSelect(option)}
-            style={[styles.timeWheelOption, android && { minHeight: rowHeight }, { backgroundColor: selected ? `${theme.gold}18` : "transparent" }]}
+            style={[styles.timeWheelOption, (android || ios) && { minHeight: rowHeight }, { backgroundColor: selected ? `${theme.gold}18` : "transparent" }]}
           >
             <Text style={[styles.timeWheelOptionText, { color: selected ? theme.gold : theme.subtle }]}>{option}</Text>
           </FeedbackPressable>

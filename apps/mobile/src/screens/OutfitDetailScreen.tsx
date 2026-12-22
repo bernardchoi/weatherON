@@ -1,7 +1,7 @@
 import { fitAdaptiveColumns } from "../theme/adaptiveColumns";
 import { AppleWeatherFooter } from "../components/ProviderAttribution";
 import React from "react";
-import { Image, Platform, StyleSheet, Text, RawText, View, useWindowDimensions } from "../localization/react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, RawText, View, useWindowDimensions } from "../localization/react-native";
 import { ambientUiIcons } from "../ambientAssets";
 import { AmbientControlSurface } from "../components/AmbientControlSurface";
 import { triggerConfirmedSelectionHaptic } from "../utils/confirmedInteractionFeedback";
@@ -46,6 +46,7 @@ export function OutfitDetailScreen({
   onGoBack,
 }: P0ScreenProps) {
   const theme = useAppTheme();
+  const [showReasons, setShowReasons] = React.useState(false);
   const ambient = Platform.OS === "ios";
   const android = Platform.OS === "android";
   const forecastNow = useForecastNow();
@@ -151,7 +152,7 @@ export function OutfitDetailScreen({
               <View
                 key={slot}
                 accessible
-                accessibilityLabel={`${getOutfitSlotLabel(slot)} ${item.name} · ${item.owned ? "보유" : "추가 준비"}`}
+                accessibilityLabel={`${getOutfitSlotLabel(slot)} ${item.name} · ${item.owned ? "보유" : ambient ? "미보유" : "추가 준비"}`}
                 style={[
                   styles.outfitMiniTile,
                   usesWrappedItemGrid
@@ -187,8 +188,8 @@ export function OutfitDetailScreen({
                 <Text style={[styles.itemSlot, pageStyles.compactCaption, { color: theme.clear }]} numberOfLines={ambient || android ? undefined : 1}>{getOutfitSlotLabel(slot)}</Text>
                 {(ambient || android) && item.source === "photo" ? <RawText style={[pageStyles.compactCaption, { color: theme.text, textAlign: "center" }]}>{item.name}</RawText> : <Text style={[pageStyles.compactCaption, { color: theme.text, textAlign: ambient ? "center" : undefined }]}>{item.name}</Text>}
                 <View style={ambient ? { flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "center", gap: 5, borderRadius: 14, backgroundColor: theme.cardMuted, paddingHorizontal: 10, paddingVertical: 5 } : undefined}>
-                  {ambient ? <Image source={item.owned ? ambientUiIcons.check : ambientUiIcons.add} style={{ width: 16, height: 16, tintColor: item.owned ? theme.muted : theme.warm }} /> : null}
-                  <Text style={[pageStyles.compactCaption, { color: item.owned ? theme.muted : theme.warm }]}>{item.owned ? "보유" : "추가 준비"}</Text>
+                  {ambient && item.owned ? <Image source={ambientUiIcons.check} style={{ width: 16, height: 16, tintColor: item.owned ? theme.muted : theme.warm }} /> : null}
+                  <Text style={[pageStyles.compactCaption, { color: item.owned ? theme.muted : theme.warm }]}>{item.owned ? "보유" : ambient ? "미보유" : "추가 준비"}</Text>
                 </View>
               </View>
             ) : null;
@@ -196,6 +197,7 @@ export function OutfitDetailScreen({
         </View>
         {ambient ? <View style={{ gap: 12, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>
           {ownershipSummary}
+          <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />
         </View> : null}
         <View style={[styles.detailHeading, ambient && { marginTop: 8 }]}>
           <Text style={[styles.detailTitle, { color: theme.text }, ambient && pageStyles.sectionTitle]}>이 시간엔 이렇게 입어요</Text>
@@ -242,8 +244,12 @@ export function OutfitDetailScreen({
         <View style={[styles.recommendationPanel, { backgroundColor: theme.cardMuted, borderColor: theme.border }, ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 18 }]}>
           {!ambient ? <>
           {ownershipSummary}
-          </> : <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>날씨 근거</Text>}
-          <View style={[styles.reasonGrid, androidLargeCopy && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" }, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
+          </> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showReasons }} onPress={() => setShowReasons(value => !value)}
+            style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>날씨 근거</Text>
+            <Text style={{ color: theme.clear }}>{showReasons ? "닫기" : "열기"}</Text>
+          </Pressable>}
+          {(!ambient || showReasons) && <View style={[styles.reasonGrid, androidLargeCopy && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" }, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
             {weatherReasons.map((reason) => (
               <View key={reason.label} style={[styles.reasonTile, { backgroundColor: theme.card, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}>
                 {ambient ? <>
@@ -263,7 +269,7 @@ export function OutfitDetailScreen({
                 </>}
               </View>
             ))}
-          </View>
+          </View>}
         </View>
       </Section>
 
@@ -295,7 +301,7 @@ export function OutfitDetailScreen({
         />
         <View style={[styles.actions, ((ambient && fontScale > 1.3) || androidLargeCopy) && { flexDirection: "column", alignItems: "stretch" }]}>
           <AppButton label="내 옷장 보기" onPress={() => onNavigate("C2")} tone="secondary" variant="outlined" size="sm" />
-          <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />
+          {!ambient && <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />}
         </View>
         {outfitSaveMessage ? <Text accessibilityRole="alert" style={[pageStyles.compactCaption, { color: theme.warm }]}>{localize(outfitSaveMessage)}</Text> : null}
       </Section>

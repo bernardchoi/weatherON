@@ -56,6 +56,8 @@ export function WardrobePresetScreen({
   const [photoMode, setPhotoMode] = React.useState(Boolean(selectedPhotoItem));
 
   const ownedCount = presetItems.filter((item) => item.owned).length;
+  const ios = Platform.OS === "ios";
+  const filterCount = Number(seasonFilter !== "all") + Number(purposeFilter !== "all");
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredItems = React.useMemo(
@@ -134,7 +136,8 @@ export function WardrobePresetScreen({
 
       <FeedbackPressable accessibilityRole="button" accessibilityState={{ expanded: filtersOpen }}
         onPress={() => setFiltersOpen(!filtersOpen)} style={styles.filterButton}>
-        <Text style={{ color: theme.text }}>{["필터", ...[seasonFilter, purposeFilter].filter(value => value !== "all").map(value => formatOutfitTags([value]))].map(value => translateText(value)).join(" · ")}</Text>
+        {ios ? <Text style={{ color: theme.clear }}>{translateText("필터")} {filterCount || ""} {filtersOpen ? "⌃" : "⌄"}</Text> :
+        <Text style={{ color: theme.text }}>{["필터", ...[seasonFilter, purposeFilter].filter(value => value !== "all").map(value => formatOutfitTags([value]))].map(value => translateText(value)).join(" · ")}</Text>}
       </FeedbackPressable>
       {filtersOpen && <WardrobeFilterControls categoryFilter="all" seasonFilter={seasonFilter} purposeFilter={purposeFilter}
         onSeasonChange={setSeasonFilter} onPurposeChange={setPurposeFilter} />}
@@ -148,8 +151,16 @@ export function WardrobePresetScreen({
           </FeedbackPressable>
         ))}
       </View>}
+      {ios && !filteredItems.length && <View style={{ gap: spacing.sm }}>
+        <Text style={{ color: theme.muted }}>검색 결과가 없어요</Text>
+        {!!normalizedQuery && <AppButton label="검색어 지우기" onPress={() => setQuery("")} tone="secondary" size="sm" />}
+        {filterCount > 0 && <AppButton label="필터 초기화" onPress={() => {
+          setSeasonFilter("all");
+          setPurposeFilter("all");
+        }} tone="secondary" size="sm" />}
+      </View>}
       <View style={!normalizedQuery && styles.grid}>
-        {filteredItems.length === 0 && <Text style={{ color: theme.muted }}>조건에 맞는 아이템이 없음 · 필터를 초기화해줘</Text>}
+        {!ios && filteredItems.length === 0 && <Text style={{ color: theme.muted }}>조건에 맞는 아이템이 없음 · 필터를 초기화해줘</Text>}
         {filteredItems.map(item => normalizedQuery ? (
           <PresetRow key={item.id} item={item} selected={previewId === item.id}
             onPreview={() => setPreviewId(item.id)} onToggleOwned={() => toggleOwned(item.id, !item.owned)} />

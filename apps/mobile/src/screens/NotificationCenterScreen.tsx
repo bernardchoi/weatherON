@@ -1,4 +1,5 @@
 import { ambientScreenIconOverrides, ambientUiIcons } from "../ambientAssets";
+import { Alert } from "react-native";
 import React, { useMemo } from "react";
 import { Platform, Image, Linking, LocalizedView, Pressable, ScrollView, StyleSheet, Text, View } from "../localization/react-native";
 import { uiIconAssets } from "../assets";
@@ -74,9 +75,18 @@ export function NotificationCenterScreen({
         const targetExists = !isDestinationNotification(item.id) || savedDestinations.some((destination) => destination.place.id === getDestinationId(item.id));
         return <NotificationRow key={item.id} item={item} read={read} targetExists={targetExists} theme={theme} onOpen={() => item.route && onOpenNotificationDeepLink(item.id, item.route)} onRead={() => onMarkNotificationRead(item.id)} />;
       })}</View>)}</View>}
+      {Platform.OS === "ios" && inbox.length > 0 && (
+        <Pressable accessibilityRole="button" style={{ minHeight: 44, alignSelf: "flex-end", justifyContent: "center" }}
+          onPress={() => Alert.alert(translateText(`받은 알림 ${inbox.length}개를 삭제할까요?`), translateText("예정된 알림은 유지됩니다"), [
+            { text: translateText("취소"), style: "cancel" },
+            { text: translateText("삭제"), style: "destructive", onPress: onClearNotificationHistory },
+          ])}>
+          <Text style={{ color: theme.alert }}>받은 알림 모두 삭제</Text>
+        </Pressable>
+      )}
       {scheduled.length ? <CompactSection theme={theme} title="예정된 알림" detail={scheduled.length + "개"}>{scheduled.slice(0, 3).map((item) => <Text key={item.id} style={[styles.compactRow, { color: theme.muted }]} numberOfLines={2}>{item.title + " · " + formatDate(item.scheduledAt)}</Text>)}</CompactSection> : null}
       {!officialAlerts.length && conditions.length ? <CompactSection theme={theme} title="지금 확인할 날씨"><Text style={[styles.compactRow, { color: theme.muted }]}>{conditions.map((item) => item.conditionSummary ?? item.reason).join(" · ")}</Text></CompactSection> : null}
-      {notificationHistory.length ? <Pressable accessibilityLabel="알림 내역 모두 지우기" accessibilityRole="button" onPress={onClearNotificationHistory} hitSlop={8} style={[styles.clearHistory, Platform.OS === "ios" && ambientVisual.clearHistory]}><Text style={[[styles.clearHistoryText, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.clearHistoryText]}>알림 내역 모두 지우기</Text></Pressable> : null}
+      {Platform.OS !== "ios" && notificationHistory.length ? <Pressable accessibilityLabel="알림 내역 모두 지우기" accessibilityRole="button" onPress={onClearNotificationHistory} hitSlop={8} style={styles.clearHistory}><Text style={[styles.clearHistoryText, { color: theme.subtle }]}>알림 내역 모두 지우기</Text></Pressable> : null}
     </ScrollView>
   </View>;
 }

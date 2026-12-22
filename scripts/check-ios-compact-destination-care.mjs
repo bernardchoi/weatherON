@@ -43,10 +43,29 @@ for (const [careInnerWidth, fontScale, stacked] of [[280, 1, true], [340, 1, fal
   assert.equal(pressed, 1);
 }
 
+const wheel = ts.transpileModule("const settleWheel = " + variable("settleWheel"), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const values = [];
+const settle = new Function("options", "selectedValue", "rowHeight", "onSelect", wheel + "\nreturn settleWheel;")(
+  Array.from({length:12}, (_, i) => String(i*5).padStart(2, "0")), "20", 48, value => values.push(value),
+);
+for (const offset of [4*48, 6*48-1, -10, 12*48]) settle(offset);
+assert.deepEqual(values, ["30", "00", "55"], "Wheel settles on the nearest minute and clamps at both ends");
 const alertCopy = variable("alertTimingCopy");
-const copy = (ios, departureReady) => evaluate(alertCopy, { ios, departureReady, alertTime: "16:30", departureTime: "17:30" });
-assert.equal(copy(true, true), "16:30 알림");
-assert.equal(copy(true, false), undefined, "no redundant collapsed-state helper");
+const copy = (ios, departureReady, overrides = {}) => {
+  const alertBlocker = evaluate(variable("alertBlocker"), {
+    ios, destinationCareEnabled: true, permissionReady: true, smartCareEnabled: true,
+    alertPreferences: { destination: true }, ...overrides,
+  });
+  return evaluate(alertCopy, { ios, departureReady, alertBlocker, alertTime: "16:30", departureTime: "17:30" });
+};
+assert.equal(copy(true, true), "조건 충족 시 16:30 알림");
+assert.equal(copy(true, false), "출발 시간 설정 필요");
+assert.equal(copy(true, true, {destinationCareEnabled:false}), "알림 꺼짐");
+assert.equal(copy(true, true, {permissionReady:false}), "알림 권한 필요");
+assert.equal(copy(true, true, {smartCareEnabled:false}), "스마트 알림 꺼짐");
+assert.equal(copy(true, true, {alertPreferences:{destination:false}}), "출발 알림 꺼짐");
 assert.equal(copy(false, true), "16:30 알림 · 17:30 출발");
 const decision = (targetTimeReady, arrivalFeasible) => evaluate(variable("showDepartureDecision"),
   { ios: true, departureReady: false, targetTimeReady, selectedDestinationTravelEstimate: { arrivalFeasible } });

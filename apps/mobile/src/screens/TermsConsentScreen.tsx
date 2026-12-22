@@ -199,20 +199,24 @@ function ConsentRow({
   theme: AppTheme;
   withDivider: boolean;
 }) {
+  const description = <>
+    <Text style={[[styles.body, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.body]}>{item.meta}</Text>
+    {item.details?.map((detail) => <Text key={detail} style={[[styles.detail, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.detail]}>• {detail}</Text>)}
+  </>;
   return (
     <View
       style={[[
         styles.consentRow,
         { minHeight, paddingHorizontal: horizontalPadding },
         withDivider ? { borderBottomColor: theme.border, borderBottomWidth: 1 } : null,
-      ], Platform.OS === "ios" && ambientVisual.consentRow]}
+      ], Platform.OS === "ios" && [ambientVisual.consentRow, { flexDirection: "column", alignItems: "stretch" }]]}
     >
       <Pressable
         accessibilityLabel={`${item.label} ${checked ? "동의 해제" : "동의"}`}
         accessibilityRole="checkbox"
         accessibilityState={{ checked }}
         onPress={onPress}
-        style={({ pressed }) => [[styles.consentToggle, { opacity: pressed ? 0.72 : 1 }], Platform.OS === "ios" && ambientVisual.consentToggle]}
+        style={({ pressed }) => [[styles.consentToggle, { opacity: pressed ? 0.72 : 1 }], Platform.OS === "ios" && [ambientVisual.consentToggle, { flex: 0, minHeight: 48 }]]}
       >
         <CheckBox checked={checked} theme={theme} />
         <View style={styles.consentCopy}>
@@ -220,12 +224,12 @@ function ConsentRow({
             <Text style={[[styles.requireLabel, { color: theme.gold }], Platform.OS === "ios" && ambientVisual.requireLabel]}>필수</Text>
             <Text style={[[styles.consentTitle, { color: theme.text }], Platform.OS === "ios" && ambientVisual.consentTitle]}>{item.label}</Text>
           </View>
-          <Text style={[[styles.body, { color: theme.muted }], Platform.OS === "ios" && ambientVisual.body]}>{item.meta}</Text>
-          {item.details?.map((detail) => <Text key={detail} style={[[styles.detail, { color: theme.subtle }], Platform.OS === "ios" && ambientVisual.detail]}>• {detail}</Text>)}
+          {Platform.OS !== "ios" && description}
         </View>
       </Pressable>
+      {Platform.OS === "ios" && <View style={{ gap: 6 }}>{description}</View>}
       {onOpen ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${item.label} 내용 보기`} onPress={onOpen} style={[styles.openButton, Platform.OS === "ios" && ambientVisual.openButton]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${item.label} 내용 보기`} onPress={onOpen} style={[styles.openButton, Platform.OS === "ios" && [ambientVisual.openButton, { alignSelf: "flex-end" }]]}>
           <Text style={[[styles.openText, { color: theme.sky }], Platform.OS === "ios" && ambientVisual.openText]}>내용 보기</Text>
         </Pressable>
       ) : null}

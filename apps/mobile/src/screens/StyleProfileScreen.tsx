@@ -22,7 +22,25 @@ const fitOptions: { value: FitPreference; label: string }[] = [
 ];
 const styleTags = ["미니멀", "캐주얼", "스트릿", "포멀", "아웃도어", "페미닌", "스포티", "클래식"];
 
-export function StyleProfileScreen({
+export function StyleProfileScreen(props: P0ScreenProps) {
+  if (Platform.OS !== "ios" || !props.onboardingCompleted) return <StyleForm {...props} />;
+  return <StyleEditor {...props} />;
+}
+
+// The editor is unmounted on cancel, back, or interactive pop.
+function StyleEditor(props: P0ScreenProps) {
+  const [fitPreference, setFit] = React.useState(props.fitPreference);
+  const [ageBand, setAge] = React.useState(props.ageBand);
+  const [styleGender, setGender] = React.useState(props.styleGender);
+  const [selectedStyles, setTags] = React.useState(props.selectedStyles);
+  const draft = { fitPreference, ageBand, styleGender, selectedStyles };
+  return <StyleForm {...props} {...draft}
+    onSetFitPreference={setFit} onSetAgeBand={setAge} onSetStyleGender={setGender}
+    onToggleStyleTag={tag => setTags(tags => tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags, tag].slice(0, 4))}
+    onSaveStyleProfile={route => props.onSaveStyleProfile(route, draft)} />;
+}
+
+function StyleForm({
   styleGender,
   ageBand,
   fitPreference,
@@ -65,10 +83,10 @@ export function StyleProfileScreen({
         </View>
       ) : null}
 
-      <Section title="스타일 태그" caption="오늘 입을 옷의 무드를 정함" accent="gold">
+      <Section title="스타일 태그" caption={Platform.OS === "ios" ? (selectedStyles.length >= 4 ? "4/4 · 다른 태그를 고르려면 하나를 해제하세요" : `최대 4개 · ${selectedStyles.length}/4`) : "오늘 입을 옷의 무드를 정함"} accent="gold">
         <OptionGrid columns={3}>
           {styleTags.slice(0, 5).map((item) => (
-            <ChoiceButton key={item} label={item} selected={selectedStyles.includes(item)} onPress={() => onToggleStyleTag(item)} />
+            <ChoiceButton key={item} label={item} disabled={Platform.OS === "ios" && selectedStyles.length >= 4 && !selectedStyles.includes(item)} selected={selectedStyles.includes(item)} onPress={() => onToggleStyleTag(item)} />
           ))}
         </OptionGrid>
       </Section>
@@ -112,15 +130,17 @@ function CriterionGroup({ label, children, columns }: { label: string; children:
   );
 }
 
-function ChoiceButton({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+function ChoiceButton({ label, selected, onPress, disabled = false }: { disabled?: boolean; label: string; selected: boolean; onPress: () => void }) {
   const theme = useAppTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={[
         styles.choice,
+        disabled && { opacity: 0.55 },
         Platform.OS === "ios" && { flexDirection: "row", alignItems: "center", justifyContent: "center" },
         { backgroundColor: selected ? semanticColor(theme, "accentTint") : semanticColor(theme, "surfacePassive"), borderColor: selected ? theme.gold : theme.border },
       ]}

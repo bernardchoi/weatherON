@@ -147,7 +147,7 @@ export function DestinationListScreen({
           </Text>
         </AmbientReveal>
 
-        {((!ambient && hasDestinations) || (!hasDestinations && !android)) && (
+        {!ambient && (
           <FeedbackPressable accessibilityRole="button" accessibilityLabel={selectedCard ? `${selectedCard.title} 출발 상세 보기` : "첫 목적지 추가"}
             onPress={() => { if (selectedCard) { openDestination(selectedCard.place); } else onNavigate("P1"); }}
             style={{ minHeight: 80, gap: 4, paddingVertical: 8 }}>
@@ -270,10 +270,10 @@ function EmptyDestinationState({
         </View>
         <View style={styles.emptyCopy}>
           <Text style={[styles.emptyTitle, { color: theme.text }]}>첫 목적지 추가</Text>
-          <Text style={[styles.emptyBody, { color: theme.subtle }]}>날씨·출발 준비 자동 비교</Text>
+          <Text style={[styles.emptyBody, { color: theme.subtle }]}>{Platform.OS === "ios" ? "목적지를 추가하면 출발 시간과 비 예보를 함께 확인할 수 있어요" : "날씨·출발 준비 자동 비교"}</Text>
         </View>
       </View>
-      <View style={styles.emptyBenefitGrid}>
+      {Platform.OS !== "ios" && <View style={styles.emptyBenefitGrid}>
         <EmptyBenefit
           icon={screenIcons.clock}
           title="출발 시간"
@@ -292,7 +292,7 @@ function EmptyDestinationState({
           accessibilityLabel="목적지 추가하고 강수 변화 확인"
           onPress={onAdd}
         />
-      </View>
+      </View>}
       <AppButton label="목적지 추가" accessibilityLabel="첫 목적지 추가하기" onPress={onAdd} />
     </View>
   );

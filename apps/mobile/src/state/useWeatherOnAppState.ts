@@ -1801,7 +1801,15 @@ export function useWeatherOnAppState() {
     return () => clearTimeout(timeout);
   }, [recentlyRemovedWardrobeItemId, route, wardrobeOwnedItemIds]);
 
-  const saveStyleProfile = useCallback((returnTo: PermissionReturnRouteId = "O5") => {
+  const saveStyleProfile = useCallback((returnTo: PermissionReturnRouteId = "O5", draft?: {
+    fitPreference: FitPreference; ageBand: AgeBand; styleGender: StyleGender; selectedStyles: string[];
+  }) => {
+    if (draft) {
+      setFitPreference(draft.fitPreference);
+      setAgeBand(draft.ageBand);
+      setStyleGender(draft.styleGender);
+      setSelectedStyles(draft.selectedStyles);
+    }
     setStyleProfileSaved(true);
     setRoute(returnTo);
   }, []);
@@ -2229,9 +2237,9 @@ export function useWeatherOnAppState() {
     );
   }, [destinationSaved, selectedDestinationPlace.id, updateSavedDestinations]);
 
-  const setSelectedDestinationTargetArrivalTime = useCallback((targetArrivalTime: string) => {
+  const setSelectedDestinationTargetArrivalTime = useCallback((targetArrivalTime: string, timeBasis?: DestinationSchedulePreference["timeBasis"]) => {
     if (!isValidTimeText(targetArrivalTime)) return;
-    setSelectedDestinationSchedulePreference((current) => ({ ...current, targetArrivalTime }));
+    setSelectedDestinationSchedulePreference((current) => ({ ...current, targetArrivalTime, timeBasis: timeBasis ?? current.timeBasis }));
   }, [setSelectedDestinationSchedulePreference]);
 
   const setSelectedDestinationTimeBasis = useCallback((timeBasis: DestinationSchedulePreference["timeBasis"]) => {
