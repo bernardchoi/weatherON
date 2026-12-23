@@ -423,14 +423,15 @@ export function DestinationCareScreen({
         </View>
 
         <View style={[[styles.detailPanel, pageStyles.unboxed, styles.embeddedSection, { borderColor: theme.border }], (ios || android) && ambientVisual.detailPanel]}>
-          {ios && <FeedbackPressable accessibilityRole="switch" accessibilityLabel="이 목적지 알림"
+          {ios && <FeedbackPressable accessibilityRole="switch" accessibilityLabel="목적지 케어"
+              accessibilityHint="출발 알림 · 남은 시간 안내"
               accessibilityValue={{ text: translateText(alertTimingCopy) }} accessibilityState={{ checked: destinationCareEnabled }} onPress={onToggleDestinationCare}
               style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <View style={styles.conditionCopy}>
-                <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>이 목적지 알림</Text>
-                <Text style={[styles.conditionSummary, { color: theme.muted }]}>{alertTimingCopy}</Text>
+                <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>목적지 케어</Text>
+                <Text style={[styles.conditionSummary, { color: theme.muted }]}>출발 알림 · 남은 시간 안내</Text>
               </View>
-              <View style={{ width: 48, borderRadius: 15, padding: 3, backgroundColor: destinationCareEnabled ? theme.gold : theme.muted }}>
+              <View style={{ width: 48, flexShrink: 0, borderRadius: 15, padding: 3, backgroundColor: destinationCareEnabled ? theme.gold : theme.muted }}>
                 <View style={{ height: 22, width: 22, borderRadius: 11, backgroundColor: theme.onAccent, alignSelf: destinationCareEnabled ? "flex-end" : "flex-start" }} />
               </View>
             </FeedbackPressable>}
@@ -447,7 +448,7 @@ export function DestinationCareScreen({
           >
             <View style={styles.conditionCopy}>
               <Text style={[styles.sectionTitle, pageStyles.sectionTitle, { color: theme.text }]}>알림 일정</Text>
-              {!ios && alertTimingCopy ? <Text style={[styles.conditionSummary, { color: theme.text }]}>{alertTimingCopy}</Text> : null}
+              {alertTimingCopy ? <Text style={[styles.conditionSummary, { color: ios ? theme.muted : theme.text }]}>{alertTimingCopy}</Text> : null}
             </View>
             <Text style={[styles.settingsChevron, { color: theme.gold }]}>{detailPanelOpen ? "닫기" : "열기"}</Text>
           </FeedbackPressable>

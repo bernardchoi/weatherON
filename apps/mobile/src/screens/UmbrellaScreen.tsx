@@ -7,6 +7,7 @@ import { BackButton } from "../components/BackButton";
 import type { P0ScreenProps } from "../navigation/types";
 import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
+import { fitAdaptiveColumns } from "../theme/adaptiveColumns";
 import { cardShadow, radius, semanticColor, spacing, type AppTheme } from "../theme/tokens";
 import {
   buildUmbrellaRainSignals,
@@ -24,6 +25,10 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
   const stacked = native && (layout.width < 360 || fontScale > 1.3);
+  const ios = Platform.OS === "ios";
+  const contentWidth = Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding;
+  const iosOptionColumns = fitAdaptiveColumns(contentWidth, fontScale, { base: 16, text: 86 }, 8);
+  const iosOptionWidth = iosOptionColumns === 3 ? "31.5%" : iosOptionColumns === 2 ? "48%" : "100%";
   const umbrella = state.umbrella;
   const unavailable = state.weather.source === "fallback" || state.weather.locationUnverified;
   const rainBars = buildUmbrellaRainSignals(state.weather);
@@ -31,7 +36,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
   const peakRainProbability = getUmbrellaPeakRainProbability(rainBars);
   const windSpeed = getUmbrellaPeakWindSpeed(rainBars);
   const prioritizeShelter = umbrella.prioritizeShelter === true;
-  const umbrellaOptions = prioritizeShelter ? [] : getUmbrellaOptions(umbrella.level, windSpeed);
+  const umbrellaOptions = prioritizeShelter ? [] : getUmbrellaOptions(umbrella.level, windSpeed, ios ? umbrella.title : undefined);
   const recommendedOption = umbrellaOptions.find((item) => item.recommended) ?? umbrellaOptions[0];
 
   useEffect(() => {
@@ -46,7 +51,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
           styles.content,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: layout.weatherContentGap,
+            gap: ios ? Math.min(layout.weatherContentGap, spacing.sm) : layout.weatherContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
           },
@@ -57,7 +62,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
 
         <View style={styles.header}>
           <BackButton onPress={onGoBack} />
-          <Text style={[[styles.title, { color: theme.text }], native && ambientVisual.title]}>우산 추천</Text>
+          <Text style={[[styles.title, { color: theme.text }], native && ambientVisual.title, ios && { flexShrink: 1, minWidth: 0 }]}>우산 추천</Text>
         </View>
 
         <View
@@ -70,20 +75,21 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
               borderColor: getUmbrellaTone(umbrella.level, theme),
             },
             cardShadow(theme),
-          ], native && ambientVisual.heroCard, stacked && styles.stacked]}
+          ], native && ambientVisual.heroCard, ios && styles.iosHeroCard, stacked && styles.stacked]}
         >
-          <View style={[[styles.heroIconFrame, { backgroundColor: `${getUmbrellaTone(umbrella.level, theme)}18` }], native && ambientVisual.heroIconFrame]}>
+          <View style={[[styles.heroIconFrame, { backgroundColor: `${getUmbrellaTone(umbrella.level, theme)}18` }], native && ambientVisual.heroIconFrame, ios && styles.iosHeroIconFrame]}>
             <Image source={screenIcons.umbrella} style={[styles.umbrellaIcon, { tintColor: getUmbrellaTone(umbrella.level, theme) }]} resizeMode="contain" />
           </View>
           <View style={[styles.heroCopy, stacked && styles.fullWidth]}>
-            <View style={styles.heroTopRow}>
-              <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{unavailable ? "—" : getUmbrellaLevelLabel(umbrella.level)}</Text>
+            <View style={[styles.heroTopRow, ios && styles.iosHeroTopRow, ios && stacked && styles.iosHeroTopRowStacked]}>
+              {ios ? <Text style={[styles.heroTitle, { color: theme.text }, ambientVisual.heroTitle, styles.iosHeroTitle]}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text> : <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{unavailable ? "—" : getUmbrellaLevelLabel(umbrella.level)}</Text>}
               <Pressable
                 accessibilityRole="button"
                 onPress={() => onOpenAlertSettings("H4", "umbrella")}
                 hitSlop={9}
                 style={({ pressed }) => [
                   styles.alertLink,
+                  ios && styles.iosAlertLink,
                   {
                     backgroundColor: semanticColor(theme, "surfacePassive"),
                     borderColor: theme.border,
@@ -94,8 +100,8 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
                 <Text style={[styles.alertLinkText, { color: theme.muted }]}>알림 기준</Text>
               </Pressable>
             </View>
-            <Text style={[[styles.heroTitle, { color: theme.text }], native && ambientVisual.heroTitle]} numberOfLines={native ? undefined : 2}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text>
-            <Text style={[[styles.heroMeta, { color: theme.muted }], native && ambientVisual.heroMeta]} numberOfLines={native ? undefined : 1}>{unavailable ? "날씨를 다시 확인해 주세요" : prioritizeShelter ? `${peakWindow} · 실외 이동 보류` : `${peakWindow} · ${recommendedOption?.title}`}</Text>
+            {!ios && <Text style={[[styles.heroTitle, { color: theme.text }], native && ambientVisual.heroTitle]} numberOfLines={native ? undefined : 2}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text>}
+            {(!ios || unavailable) && <Text style={[[styles.heroMeta, { color: theme.muted }], native && ambientVisual.heroMeta]} numberOfLines={native ? undefined : 1}>{unavailable ? "날씨를 다시 확인해 주세요" : prioritizeShelter ? `${peakWindow} · 실외 이동 보류` : `${peakWindow} · ${recommendedOption?.title}`}</Text>}
           </View>
         </View>
 
@@ -108,7 +114,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
             </View>
 
             <Panel title="비 신호" theme={theme}>
-              <ScrollView horizontal contentContainerStyle={styles.chartBars}>
+              <ScrollView horizontal contentContainerStyle={[styles.chartBars, ios && styles.iosChartBars]}>
                 {rainBars.map((hour) => {
                   const amount = formatUmbrellaRainAmount(hour.precipitationMm);
                   const probability = hour.available?.rainProbability === false || !Number.isFinite(hour.rainProbabilityPct)
@@ -116,7 +122,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
                   return (
                     <View key={hour.time} accessible accessibilityRole="text"
                       style={[styles.barColumn, { minWidth: Math.ceil(48 * Math.max(1, fontScale)) }]}>
-                      <View style={[styles.barTrack, { backgroundColor: theme.cardStrong }]}>
+                      <View style={[styles.barTrack, ios && styles.iosBarTrack, { backgroundColor: theme.cardStrong }]}>
                         <View style={[styles.barFill, {
                           height: `${Number.isFinite(hour.signalPercent) ? hour.signalPercent : 0}%`,
                           backgroundColor: theme.sky,
@@ -142,6 +148,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
                     style={[
                       styles.optionCard,
                       stacked && { width: fontScale > 1.6 ? "100%" : "48%" },
+                      ios && [styles.iosOptionCard, { width: iosOptionWidth }],
                       {
                         backgroundColor: item.recommended ? theme.cardStrong : semanticColor(theme, "surfacePassive"),
                         borderColor: item.recommended ? theme.sky : theme.border,
@@ -176,7 +183,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
 function Panel({ title, theme, children }: { title: string; theme: AppTheme; children: React.ReactNode }) {
   const layout = useResponsiveLayout();
   return (
-    <View style={[[styles.panel, { backgroundColor: theme.card, padding: layout.weatherPanelPadding }, cardShadow(theme)], native && ambientVisual.panel]}>
+    <View style={[[styles.panel, { backgroundColor: theme.card, padding: layout.weatherPanelPadding }, cardShadow(theme)], native && ambientVisual.panel, Platform.OS === "ios" && styles.iosPanel]}>
       <Text style={[[styles.panelTitle, { color: theme.muted }], native && ambientVisual.panelTitle]}>{title}</Text>
       {children}
     </View>
@@ -185,7 +192,7 @@ function Panel({ title, theme, children }: { title: string; theme: AppTheme; chi
 
 function MetricTile({ icon, label, value, theme, tone }: { icon: "clock" | "drop" | "wind"; label: string; value: string; theme: AppTheme; tone: string }) {
   return (
-    <View accessible accessibilityRole="text" style={[[styles.metricTile, { backgroundColor: theme.card, borderColor: theme.border }], native && ambientVisual.metricTile]}>
+    <View accessible accessibilityRole="text" style={[[styles.metricTile, { backgroundColor: theme.card, borderColor: theme.border }], native && ambientVisual.metricTile, Platform.OS === "ios" && styles.iosMetricTile]}>
       <ReasonGlyph type={icon} color={tone} />
       <Text style={[[styles.metricLabel, { color: theme.subtle }], native && ambientVisual.metricLabel]}>{label}</Text>
       <Text style={[styles.metricValue, { color: theme.text }]} numberOfLines={native ? undefined : 1}>{value}</Text>
@@ -226,8 +233,18 @@ function getUmbrellaLevelLabel(level: P0ScreenProps["state"]["umbrella"]["level"
   return "불필요";
 }
 
-function getUmbrellaOptions(level: P0ScreenProps["state"]["umbrella"]["level"], windSpeed: number) {
-  const recommendedKey = getRecommendedOptionKey(level, windSpeed);
+function getUmbrellaOptions(level: P0ScreenProps["state"]["umbrella"]["level"], windSpeed: number, decisionTitle?: string) {
+  // iOS uses one decision title rather than a second, independently derived
+  // recommendation. The comparison highlight must reflect that same decision.
+  const decisionKeys: Record<string, string> = {
+    "우산 불필요": "none",
+    "소형 우산 선택": "small",
+    "3단 우산 추천": "compact",
+    "큰 3단 우산 추천": "large-compact",
+    "장우산 또는 우비 필요": "long",
+    "우비 또는 방수 아우터 우선": "rainwear",
+  };
+  const recommendedKey = decisionTitle === undefined ? getRecommendedOptionKey(level, windSpeed) : decisionKeys[decisionTitle];
   const options = [
     { title: "우산 없이 이동", meta: "강수 낮음", key: "none" },
     { title: "소형 우산", meta: "약한 비·휴대성", key: "small" },
@@ -323,6 +340,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderLeftWidth: 3,
   },
+  iosHeroCard: { minHeight: 0, paddingVertical: 8, gap: spacing.sm },
+  iosHeroIconFrame: { width: 44, height: 44 },
+  iosHeroTopRow: { flexWrap: "nowrap", gap: spacing.sm },
+  iosHeroTopRowStacked: { flexDirection: "column", alignItems: "stretch" },
+  iosHeroTitle: { flexShrink: 1, minWidth: 0 },
+  iosAlertLink: { flexShrink: 0, alignSelf: "flex-start" },
+  iosMetricTile: { minHeight: 60, paddingVertical: 4 },
+  iosPanel: { paddingVertical: 6, gap: spacing.sm },
+  iosChartBars: { paddingBottom: 0 },
+  iosBarTrack: { height: 34 },
+  iosOptionCard: { minHeight: 64, padding: 6, gap: 4 },
   heroIconFrame: {
     width: 58,
     height: 58,

@@ -36,6 +36,7 @@ type AppScreenProps = {
   contentPaddingTop?: number;
   contentPaddingBottom?: number;
   headerBottomSpacing?: number;
+  headerGap?: number;
   children: React.ReactNode;
 };
 
@@ -52,6 +53,7 @@ export function AppScreen({
   contentPaddingTop,
   contentPaddingBottom,
   headerBottomSpacing,
+  headerGap,
   compactHeader = false,
   stackedHeader = false,
   children,
@@ -92,7 +94,7 @@ export function AppScreen({
             pageStyles.header,
             stackHeader && { flexDirection: "column", alignItems: "stretch" },
             {
-              gap: inlineHeader ? spacing.xs : compactHeader ? spacing.sm : layout.screenHeaderGap,
+              gap: headerGap ?? (inlineHeader ? spacing.xs : compactHeader ? spacing.sm : layout.screenHeaderGap),
               marginBottom: headerBottomSpacing,
             },
           ]}

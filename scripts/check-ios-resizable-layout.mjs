@@ -122,3 +122,113 @@ const appScreen = readFileSync("apps/mobile/src/components/AppScreen.tsx", "utf8
 assert.match(appScreen, /automaticallyAdjustKeyboardInsets/);
 
 console.log("PASS: executed responsive layout thresholds and container-width math; static source assertions cover rail, sheet, keyboard, and large-text wiring. Native rendering remains device QA.");
+
+// Mock-render the two iOS internal-test screens to verify the rendered hierarchy
+// and responsive styles without relying on a device-specific screenshot.
+const fakeReact = {
+  createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+  Fragment: "Fragment", useEffect: () => {}, useState: value => [value, () => {}],
+  Children: { map: (children, mapper) => children.flat(Infinity).map(mapper) },
+};
+let mockPlatform = "ios";
+let mockLayout;
+let mockScale = 1;
+const theme = { text: "#123", muted: "#234", subtle: "#345", border: "#456", sky: "#567", gold: "#678", clear: "#789", card: "#fff", cardStrong: "#eee" };
+const spacing = { xs: 6, sm: 10, md: 14, lg: 18, xl: 24 };
+const fakeNative = {
+  Platform: { get OS() { return mockPlatform; } },
+  StyleSheet: { create: value => value },
+  useWindowDimensions: () => ({ ...mockLayout, fontScale: mockScale }),
+  ...Object.fromEntries(["View", "Text", "ScrollView", "Pressable", "Image", "LocalizedView"].map(type => [type, type])),
+};
+function loadScreen(path) {
+  const result = { exports: {} };
+  const compiled = ts.transpileModule(readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true },
+  }).outputText;
+  new Function("module", "exports", "require", compiled)(result, result.exports, name => {
+    if (name === "react") return fakeReact;
+    if (name.endsWith("localization/react-native")) return fakeNative;
+    if (name.endsWith("theme/AppThemeContext")) return { useAppTheme: () => theme };
+    if (name.endsWith("theme/responsiveLayout")) return { useResponsiveLayout: () => mockLayout };
+    if (name.endsWith("theme/adaptiveColumns")) return adaptiveModule.exports;
+    if (name.endsWith("theme/tokens")) return { spacing, radius: {}, cardShadow: () => ({}), semanticColor: () => "#fff" };
+    if (name.endsWith("ambientAssets")) return { ambientScreenIconOverrides: {} };
+    if (name.endsWith("/assets")) return { uiIconAssets: {} };
+    if (name.endsWith("utils/umbrellaRainSignals")) return {
+      buildUmbrellaRainSignals: () => [], formatUmbrellaRainAmount: () => "",
+      getUmbrellaPeakIndex: () => 0, getUmbrellaPeakRainProbability: () => 0, getUmbrellaPeakWindSpeed: () => 2,
+    };
+    if (name.includes("/components/")) {
+      const key = name.split("/").at(-1);
+      return key === "ProviderAttribution" ? { AppleWeatherFooter: "AppleWeatherFooter" } : { [key]: key };
+    }
+    throw new Error(name);
+  });
+  return result.exports;
+}
+function expand(node) {
+  if (Array.isArray(node)) return node.flatMap(expand);
+  if (node == null || node === false || node === true) return [];
+  if (typeof node !== "object") return [node];
+  if (typeof node.type === "function") return expand(node.type(node.props));
+  return [{ ...node, props: { ...node.props, children: expand(node.props.children) } }];
+}
+function descendants(nodes) {
+  return nodes.flatMap(node => typeof node === "object" ? [node, ...descendants(node.props.children)] : [node]);
+}
+const getText = node => descendants(node.props.children).filter(value => typeof value === "string").join("");
+const flatStyle = style => Object.assign({}, ...[style].flat(Infinity).filter(v => v && typeof v === "object"));
+const styleScreen = loadScreen("apps/mobile/src/screens/StyleProfileScreen.tsx").StyleProfileScreen;
+const umbrellaScreen = loadScreen("apps/mobile/src/screens/UmbrellaScreen.tsx").UmbrellaScreen;
+const dummy = () => {};
+for (const [width, height, scale] of [[320, 568, 1], [375, 812, 1], [430, 932, 1], [430, 932, 2], [744, 950, 1]]) {
+  mockLayout = resolveResponsiveLayout(width, height);
+  mockScale = scale;
+  const editor = expand(fakeReact.createElement(styleScreen, { onboardingCompleted: true, selectedStyles: ["스트릿"], styleGender: "men", ageBand: "30-40", fitPreference: "relaxed", onGoBack: dummy }))[0];
+  assert.equal(editor.type, "AppScreen");
+  assert.equal(editor.props.contentPaddingTop, mockLayout.weatherTopPadding);
+  assert.equal(editor.props.headerGap, spacing.md);
+  assert.equal(editor.props.stackedHeader, scale > 1.3);
+  assert.ok(editor.props.footer, "fixed save/cancel still present");
+  const firstRun = expand(fakeReact.createElement(styleScreen, { onboardingCompleted: false, selectedStyles: [] }))[0];
+  assert.equal(firstRun.props.contentPaddingTop, undefined, "onboarding unaffected");
+  for (const [level, title, selected, shelter] of [
+    ["none", "우산 불필요", "우산 없이 이동", false],
+    ["notice", "소형 우산 선택", "소형 우산", false],
+    ["recommended", "3단 우산 추천", "3단 우산", false],
+    ["required", "큰 3단 우산 추천", "큰 3단 우산", false],
+    ["required", "장우산 또는 우비 필요", "장우산", false],
+    ["required", "우비 또는 방수 아우터 우선", "우비/방수 아우터", false],
+    ["required", "실내 대기 우선", null, true],
+    ["notice", "강수 정보 확인 중", null, false],
+  ]) {
+    const state = { umbrella: { level, title, reason: "안전 확인", prioritizeShelter: shelter }, weather: { source: "weatherkit" } };
+    const nodes = descendants(expand(fakeReact.createElement(umbrellaScreen, { state, umbrellaReviewed: true, onReviewUmbrella: dummy, onGoBack: dummy, onOpenAlertSettings: dummy })));
+    const texts = nodes.filter(node => node?.type === "Text").map(getText);
+    assert.equal(texts.filter(text => text === title).length, 1, title);
+    assert.ok(!texts.includes("불필요"), "no duplicate dry kicker");
+    assert.ok(!texts.some(text => text.includes(" · 우산 없이 이동")), "no repeated recommendation/time");
+    const alert = nodes.find(node => node?.type === "Pressable" && getText(node) === "알림 기준");
+    assert.ok(alert);
+    assert.equal(flatStyle(alert.props.style({ pressed: false })).minHeight, 44);
+    assert.ok(nodes.some(node => node?.type === "AppleWeatherFooter"));
+    const selectedCards = nodes.filter(node => node?.props?.accessibilityState?.selected);
+    assert.deepEqual(selectedCards.map(getText), selected ? [selected] : []);
+    if (!shelter) {
+      const cards = nodes.filter(node => typeof node?.props?.accessibilityState?.selected === "boolean");
+      assert.equal(cards.length, 6);
+      const columns = fitAdaptiveColumns(Math.min(width, mockLayout.contentMaxWidth) - 2 * mockLayout.screenHorizontalPadding, scale, { base: 16, text: 86 }, 8);
+      assert.ok(cards.every(node => flatStyle(node.props.style).width === (columns === 3 ? "31.5%" : columns === 2 ? "48%" : "100%")));
+    }
+  }
+}
+mockPlatform = "android";
+mockLayout = resolveResponsiveLayout(430, 932);
+mockScale = 1;
+const androidEditor = expand(fakeReact.createElement(styleScreen, { onboardingCompleted: true, selectedStyles: [] }))[0];
+assert.equal(androidEditor.props.headerGap, undefined);
+const androidState = { umbrella: { level: "none", title: "우산 불필요" }, weather: { source: "weatherkit" } };
+const androidTexts = descendants(expand(fakeReact.createElement(umbrellaScreen, { state: androidState, umbrellaReviewed: true }))).filter(node => node?.type === "Text").map(getText);
+assert.ok(androidTexts.includes("불필요"), "Android presentation unchanged");
+console.log("PASS: iOS editor and umbrella hierarchy, 5 sizes/font scales, 8 recommendation cases, fixed action/footer, and Android isolation.");

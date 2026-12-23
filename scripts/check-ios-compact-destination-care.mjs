@@ -67,6 +67,20 @@ assert.equal(copy(true, true, {permissionReady:false}), "알림 권한 필요");
 assert.equal(copy(true, true, {smartCareEnabled:false}), "스마트 알림 꺼짐");
 assert.equal(copy(true, true, {alertPreferences:{destination:false}}), "출발 알림 꺼짐");
 assert.equal(copy(false, true), "16:30 알림 · 17:30 출발");
+const careSwitch = find(n => ts.isJsxElement(n) && n.openingElement.attributes.getText(ast).includes('accessibilityLabel="목적지 케어"'));
+assert.ok(careSwitch && careSwitch.parent.getText(ast).startsWith('ios &&'), "Only the iOS care switch is relabelled");
+assert.match(careSwitch.getText(ast), /accessibilityHint="출발 알림 · 남은 시간 안내"/);
+assert.match(careSwitch.getText(ast), /accessibilityValue=\{\{ text: translateText\(alertTimingCopy\) \}\}/);
+assert.match(careSwitch.getText(ast), /onPress=\{onToggleDestinationCare\}/);
+assert.match(careSwitch.getText(ast), />목적지 케어<\/Text>/);
+assert.match(careSwitch.getText(ast), />출발 알림 · 남은 시간 안내<\/Text>/);
+const alertSchedule = find(n => ts.isJsxElement(n) && n.openingElement.attributes.getText(ast).includes('detailPanelOpen ? "알림 일정 닫기"'));
+assert.match(alertSchedule.getText(ast), /\{alertTimingCopy \? <Text/, "Timing and blocker status stay visible even while collapsed");
+for (const [lang, expected] of [["en", "Departure alerts · Time remaining"], ["ja", "出発通知・残り時間の案内"]]) {
+  const catalog = JSON.parse(readFileSync(`apps/mobile/src/localization/locales/${lang}.json`, "utf8"));
+  assert.equal(catalog["출발 알림 · 남은 시간 안내"], expected);
+  assert.ok(catalog["목적지 케어"], "Accessible switch label remains localized");
+}
 const decision = (targetTimeReady, arrivalFeasible) => evaluate(variable("showDepartureDecision"),
   { ios: true, departureReady: false, targetTimeReady, selectedDestinationTravelEstimate: { arrivalFeasible } });
 assert.equal(decision(true, undefined), false, "pending route already reported in the journey");

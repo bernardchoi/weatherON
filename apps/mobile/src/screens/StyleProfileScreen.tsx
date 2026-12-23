@@ -6,6 +6,7 @@ import { Section } from "../components/Section";
 import type { P0ScreenProps } from "../navigation/types";
 import type { AgeBand, FitPreference, StyleGender } from "../state/useWeatherOnAppState";
 import { useAppTheme } from "../theme/AppThemeContext";
+import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { radius, semanticColor, spacing } from "../theme/tokens";
 
 const genderOptions: { value: StyleGender; label: string }[] = [
@@ -57,6 +58,8 @@ function StyleForm({
   const theme = useAppTheme();
   const { fontScale } = useWindowDimensions();
   const isEditing = onboardingCompleted;
+  const layout = useResponsiveLayout();
+  const iosEditor = Platform.OS === "ios" && isEditing;
   const primarySaveLabel = isEditing ? "저장하고 코디로" : "다음";
   const primaryReturnTo = onboardingCompleted ? "C1" : "O5";
 
@@ -69,7 +72,10 @@ function StyleForm({
       showWordmark={false}
       compactHeader={isEditing}
       stackedHeader={fontScale > 1.3}
-      contentGap={spacing.xs}
+      contentPaddingTop={iosEditor ? layout.weatherTopPadding : undefined}
+      headerGap={iosEditor ? spacing.md : undefined}
+      headerBottomSpacing={iosEditor ? spacing.xs : undefined}
+      contentGap={iosEditor ? (layout.isShort ? spacing.sm : spacing.md) : spacing.xs}
       footer={
         <View style={[styles.actions, fontScale > 1.3 && { flexDirection: "column" }]}>
           {isEditing ? <View style={styles.cancelAction}><AppButton label="취소" onPress={() => onNavigate("C1")} tone="secondary" variant="text" size="sm" /></View> : null}
@@ -91,7 +97,7 @@ function StyleForm({
         </OptionGrid>
       </Section>
 
-      <View style={{ gap: spacing.xl }}>
+      <View style={{ gap: iosEditor && layout.isShort ? spacing.lg : spacing.xl }}>
         <CriterionGroup label="성별 기준" columns={3}>
           {genderOptions.map((item) => (
             <ChoiceButton key={item.value} label={item.label} selected={item.value === styleGender} onPress={() => onSetStyleGender(item.value)} />
