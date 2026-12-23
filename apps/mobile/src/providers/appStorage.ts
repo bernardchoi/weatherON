@@ -1056,6 +1056,9 @@ async function readWeatherSnapshotFromRow(database: SQLiteExecutor, row: Weather
       feelsLikeAvailable: typeof presence.feelsLikeAvailable === "boolean" ? presence.feelsLikeAvailable : undefined,
       tempAvailable: typeof presence.tempAvailable === "boolean" ? presence.tempAvailable : undefined,
       windAvailable: typeof presence.windAvailable === "boolean" ? presence.windAvailable : undefined,
+      rainProbabilityAvailable: typeof presence.rainProbabilityAvailable === "boolean" ? presence.rainProbabilityAvailable : undefined,
+      precipitationAvailable: typeof presence.precipitationAvailable === "boolean" ? presence.precipitationAvailable : undefined,
+      atmosphere: typeof presence.conditionAvailable === "boolean" ? { conditionAvailable: presence.conditionAvailable } : undefined,
       condition: row.condition,
       precipitationMm: row.precipitation_mm,
       rainProbabilityPct: row.rain_probability_pct,
@@ -1387,7 +1390,7 @@ function hourlyPresence(value: unknown) {
 function dailyPresence(value: unknown) {
   const fields = objectRecord(value);
   if (!["minTemp", "maxTemp", "rainProbability"].every(key => typeof fields[key] === "boolean")) return undefined;
-  return { minTemp: fields.minTemp as boolean, maxTemp: fields.maxTemp as boolean, rainProbability: fields.rainProbability as boolean, ...(typeof fields.condition === "boolean" ? { condition: fields.condition } : {}) };
+  return { minTemp: fields.minTemp as boolean, maxTemp: fields.maxTemp as boolean, rainProbability: fields.rainProbability as boolean, ...(typeof fields.precipitation === "boolean" ? { precipitation: fields.precipitation } : {}), ...(typeof fields.wind === "boolean" ? { wind: fields.wind } : {}), ...(typeof fields.condition === "boolean" ? { condition: fields.condition } : {}) };
 }
 function weatherPresence(snapshot: Record<string, unknown>) {
   const current = objectRecord(snapshot.current);
@@ -1395,6 +1398,9 @@ function weatherPresence(snapshot: Record<string, unknown>) {
     feelsLikeAvailable: typeof current.feelsLikeAvailable === "boolean" ? current.feelsLikeAvailable : undefined,
     tempAvailable: typeof current.tempAvailable === "boolean" ? current.tempAvailable : undefined,
     windAvailable: typeof current.windAvailable === "boolean" ? current.windAvailable : undefined,
+    rainProbabilityAvailable: typeof current.rainProbabilityAvailable === "boolean" ? current.rainProbabilityAvailable : undefined,
+    precipitationAvailable: typeof current.precipitationAvailable === "boolean" ? current.precipitationAvailable : undefined,
+    conditionAvailable: typeof objectRecord(current.atmosphere).conditionAvailable === "boolean" ? objectRecord(current.atmosphere).conditionAvailable : undefined,
     locationUnverified: typeof snapshot.locationUnverified === "boolean" ? snapshot.locationUnverified : undefined,
     hourly: arrayValue(snapshot.hourly).map(value => {
       const hour = objectRecord(value);
@@ -1402,10 +1408,7 @@ function weatherPresence(snapshot: Record<string, unknown>) {
     }),
     daily: arrayValue(snapshot.daily).map(value => {
       const day = objectRecord(value);
-      const fields = objectRecord(day.available);
-      const available = ["minTemp", "maxTemp", "rainProbability"].every(key => typeof fields[key] === "boolean")
-        ? { minTemp: fields.minTemp as boolean, maxTemp: fields.maxTemp as boolean, rainProbability: fields.rainProbability as boolean, ...(typeof fields.condition === "boolean" ? { condition: fields.condition } : {}) }
-        : undefined;
+      const available = dailyPresence(day.available);
       return { date: textValue(day.date), available };
     }),
   });

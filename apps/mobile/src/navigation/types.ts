@@ -132,6 +132,7 @@ export type P0ScreenProps = {
   onSavePhotoWardrobeItem: (item: WardrobeItem) => Promise<void>;
   onOpenWardrobeItem: (itemId: string) => void;
   onOpenWardrobeAdd: () => void;
+  onSetOutfitVisitPurpose?: (purpose: import("../utils/tripOutfit").OutfitVisitPurpose | null) => void;
   onRemoveWardrobeItem: (itemId: string) => void;
   onRestoreRemovedWardrobeItem: () => void;
   onSaveStyleProfile: (returnTo?: PermissionReturnRouteId, draft?: Pick<P0ScreenProps, "fitPreference" | "ageBand" | "styleGender" | "selectedStyles">) => void;

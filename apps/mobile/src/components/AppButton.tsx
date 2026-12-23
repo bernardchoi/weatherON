@@ -18,6 +18,8 @@ type AppButtonProps = {
   disabled?: boolean;
   hapticFeedback?: "automatic" | "none";
   appearance?: "account";
+  /** Opt-in equal-width row or full-width stack for grouped actions. */
+  balancedLayout?: "row" | "stack";
 };
 
 export function AppButton({
@@ -30,6 +32,7 @@ export function AppButton({
   disabled = false,
   hapticFeedback = "automatic",
   appearance,
+  balancedLayout,
 }: AppButtonProps) {
   const theme = useAppTheme();
   const accountAppearance = Platform.OS === "ios" && appearance === "account";
@@ -75,14 +78,14 @@ export function AppButton({
       accessibilityState={{ disabled }}
       android_ripple={androidMaterialRipple(theme, resolvedVariant === "filled" ? "primary" : "surface")}
       disabled={disabled}
-      hitSlop={size === "sm" ? 5 : undefined}
+      hitSlop={size === "sm" && !balancedLayout ? 5 : undefined}
       onPress={() => {
         if (hapticFeedback === "automatic") triggerImportantActionHaptic(accessibilityLabel ?? label);
         onPress();
       }}
       onPressIn={() => animateTo(0.97)}
       onPressOut={() => animateTo(1)}
-      style={[styles.pressable, Platform.OS === "android" ? styles.pressableAndroid : null, accountAppearance && styles.accountShape]}
+      style={[styles.pressable, Platform.OS === "android" ? styles.pressableAndroid : null, accountAppearance && styles.accountShape, balancedLayout && styles.balancedPressable, balancedLayout === "row" && styles.equalAction]}
     >
       <Animated.View
         style={[
@@ -93,12 +96,13 @@ export function AppButton({
           resolvedVariant === "tonal" ? androidMaterialSurface(theme, "secondaryContainer") : null,
           { backgroundColor, borderColor, opacity: disabled ? 0.48 : 1, transform: [{ scale }] },
           accountAppearance && styles.accountShape,
+          balancedLayout && styles.balancedButton,
         ]}
       >
         {resolvedVariant !== "text" && !accountAppearance ? (
           <Image source={icon} style={[styles.icon, size === "sm" ? styles.iconSm : null, { tintColor: color }]} resizeMode="contain" />
         ) : null}
-        <Text style={[styles.label, size === "sm" ? styles.labelSm : null, size === "sm" ? pageStyles.caption : null, { color }, accountAppearance && (size === "sm" ? styles.accountLabelSmall : styles.accountLabel)]}>{label}</Text>
+        <Text style={[styles.label, size === "sm" ? styles.labelSm : null, size === "sm" ? pageStyles.caption : null, { color }, accountAppearance && (size === "sm" ? styles.accountLabelSmall : styles.accountLabel), balancedLayout && styles.balancedLabel]}>{label}</Text>
       </Animated.View>
     </Pressable>
   );
@@ -122,6 +126,10 @@ const styles = StyleSheet.create({
   pressable: {
     borderRadius: radius.md,
   },
+  balancedPressable: { alignSelf: "stretch", minWidth: 0 },
+  equalAction: { flex: 1, flexBasis: 0 },
+  balancedButton: { flexGrow: 1, minWidth: 0, paddingVertical: 6 },
+  balancedLabel: { flexShrink: 1, minWidth: 0, textAlign: "center" },
   pressableAndroid: {
     borderRadius: radius.pill,
     overflow: "hidden",

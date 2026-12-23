@@ -9,6 +9,8 @@ export type DeviceLocationState = {
   status: DeviceLocationStatus;
   message: string;
   location?: KmaWeatherLocationPreset;
+  /** In-memory evidence from the existing weather fix; not persisted or requested separately. */
+  positionEvidence?: { accuracyMeters: number; observedAtMs: number };
 };
 
 export const initialDeviceLocationState: DeviceLocationState = {
@@ -70,6 +72,8 @@ async function resolveDeviceWeatherLocation(shouldRequestPermission: boolean): P
     return {
       status: "granted",
       message: "현재 위치 반영",
+      positionEvidence: typeof position.coords.accuracy === "number" && Number.isFinite(position.coords.accuracy) && Number.isFinite(position.timestamp)
+        ? { accuracyMeters: position.coords.accuracy, observedAtMs: position.timestamp } : undefined,
       // 한국 밖에서는 KMA 격자·서울 시간대가 맞지 않으므로 국가와 좌표를 함께 본다.
       // 역지오코딩이 여행지 네트워크에서 실패해도 해외 좌표를 한국으로 오판하지 않는다.
       location:

@@ -1,4 +1,5 @@
 import { isValidIanaTimeZone, validTemperature, recommendOutfit, type WeatherSnapshot, type UserPreferenceProfile, type WardrobeItem } from "@weatheron/shared";
+import type { OutfitItemReference, OutfitJourney } from "./tripOutfit";
 import { forecastHours, snapshotReliable, type ForecastHour } from "./homeOuting";
 import { addZonedCalendarDays, createDateAtTimeInZone, getZonedDateTimeParts, parseDateTimeInZone } from "./zonedDateTime";
 
@@ -11,6 +12,7 @@ export type TodayOutfitContext = {
   weather: WeatherSnapshot;
   complete: boolean;
   reliable: boolean;
+  journey?: OutfitJourney;
 };
 
 const hourMs = 3_600_000;
@@ -26,7 +28,7 @@ function observationTime(value: string, zone?: string): number {
 
 // Scope the recommendation to the selected location's remaining calendar day
 // on both mobile platforms. Never use the device timezone for local timestamps.
-export function buildTodayOutfit(weather: WeatherSnapshot, profile: UserPreferenceProfile, wardrobe: WardrobeItem[], now: number) {
+export function buildTodayOutfit(weather: WeatherSnapshot, profile: UserPreferenceProfile, wardrobe: WardrobeItem[], now: number, trip?: { journey?: OutfitJourney; referenceItems?: OutfitItemReference }) {
   const rawZone = weather.source === "kma" && weather.countryCode === "KR" &&
     (!weather.timezone || weather.timezone === "+09:00") ? "Asia/Seoul" : weather.timezone;
   const zone = isValidIanaTimeZone(rawZone) ? rawZone : undefined;
@@ -97,8 +99,12 @@ export function buildTodayOutfit(weather: WeatherSnapshot, profile: UserPreferen
   const rainProbabilityAvailable = Number.isFinite(currentHour?.rainProbabilityPct);
   const scoped: WeatherSnapshot = { ...normalizedWeather, daily: undefined, hourly: usableHours,
     current: { ...current, rainProbabilityPct: rainProbabilityAvailable ? currentHour!.rainProbabilityPct : 0,
-      rainProbabilityAvailable, precipitationMm: Number.isFinite(currentHour?.precipitationMm) ? currentHour!.precipitationMm : 0 } };
-  const outfit = recommendOutfit(scoped, profile, wardrobe, { temperature: temperature ?? null });
+      rainProbabilityAvailable, precipitationAvailable: Number.isFinite(currentHour?.precipitationMm), precipitationMm: Number.isFinite(currentHour?.precipitationMm) ? currentHour!.precipitationMm : 0 } };
+  const canUseJourney = reliable && currentAvailable;
+  const journey = trip?.journey;
+  const referenceItems = canUseJourney && !journey?.purpose ? trip?.referenceItems : undefined;
+  const outfit = recommendOutfit(scoped, profile, wardrobe, { temperature: temperature ?? null, purpose: canUseJourney ? journey?.purpose : undefined, referenceItems });
+  const referenceApplied = Boolean(referenceItems && Object.entries(outfit.items).some(([slot, item]) => Boolean(item && referenceItems[slot as keyof OutfitItemReference] === item.id)));
   const currentForecastMissing = fromKmaForecast && verifiedSnapshot && !weather.stale && !coveringHour;
   const coverageStatus = !hours.length ? "오늘 남은 시간 예보 없음" : !complete ? "오늘 예보 일부 미확인" : "오늘 남은 시간 기준";
   const status = !zoneValid && verifiedSnapshot ? "위치 시간대 확인 필요"
@@ -126,5 +132,5 @@ export function buildTodayOutfit(weather: WeatherSnapshot, profile: UserPreferen
   return { outfit: { ...outfit, decisionText: decision,
     reasons: reliable && complete ? outfit.reasons : [],
     timeAdvice: reliable && zoneValid ? outfit.timeAdvice : [] },
-    outfitContext: { status, observedLabel, currentBasis: fromKmaForecast ? "forecast" : undefined, currentAvailable, temperature, weather: scoped, complete, reliable } satisfies TodayOutfitContext };
+    outfitContext: { status, observedLabel, currentBasis: fromKmaForecast ? "forecast" : undefined, currentAvailable, temperature, weather: scoped, complete, reliable, ...(journey ? { journey: { ...journey, referenceApplied } } : {}) } satisfies TodayOutfitContext };
 }

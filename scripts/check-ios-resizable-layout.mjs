@@ -133,6 +133,7 @@ const fakeReact = {
 let mockPlatform = "ios";
 let mockLayout;
 let mockScale = 1;
+let mockRain = { rows: [], peak: -1, probability: 0, wind: 2 };
 const theme = { text: "#123", muted: "#234", subtle: "#345", border: "#456", sky: "#567", gold: "#678", clear: "#789", card: "#fff", cardStrong: "#eee" };
 const spacing = { xs: 6, sm: 10, md: 14, lg: 18, xl: 24 };
 const fakeNative = {
@@ -156,8 +157,8 @@ function loadScreen(path) {
     if (name.endsWith("ambientAssets")) return { ambientScreenIconOverrides: {} };
     if (name.endsWith("/assets")) return { uiIconAssets: {} };
     if (name.endsWith("utils/umbrellaRainSignals")) return {
-      buildUmbrellaRainSignals: () => [], formatUmbrellaRainAmount: () => "",
-      getUmbrellaPeakIndex: () => 0, getUmbrellaPeakRainProbability: () => 0, getUmbrellaPeakWindSpeed: () => 2,
+      buildUmbrellaRainSignals: () => mockRain.rows, formatUmbrellaRainAmount: () => "",
+      getUmbrellaPeakIndex: () => mockRain.peak, getUmbrellaPeakRainProbability: () => mockRain.probability, getUmbrellaPeakWindSpeed: () => mockRain.wind,
     };
     if (name.includes("/components/")) {
       const key = name.split("/").at(-1);
@@ -232,3 +233,22 @@ const androidState = { umbrella: { level: "none", title: "우산 불필요" }, w
 const androidTexts = descendants(expand(fakeReact.createElement(umbrellaScreen, { state: androidState, umbrellaReviewed: true }))).filter(node => node?.type === "Text").map(getText);
 assert.ok(androidTexts.includes("불필요"), "Android presentation unchanged");
 console.log("PASS: iOS editor and umbrella hierarchy, 5 sizes/font scales, 8 recommendation cases, fixed action/footer, and Android isolation.");
+
+for (const platform of ["ios", "android"]) {
+  mockPlatform = platform;
+  const render = title => descendants(expand(fakeReact.createElement(umbrellaScreen, {
+    umbrellaReviewed: true, state: { weather: { source: "kma" }, umbrella: { level: title === "우산 불필요" ? "none" : "notice", title } }, onGoBack: dummy, onOpenAlertSettings: dummy,
+  })));
+  mockRain = { rows: [{ time: "2026-12-23T10:00:00", available: { rainProbability: false, precipitation: false }, rainProbabilityPct: NaN, precipitationMm: NaN, signalPercent: NaN }], peak: -1, probability: NaN, wind: NaN };
+  const unknown = render("강수 정보 확인 중");
+  const text = nodes => nodes.filter(node => node?.type === "Text").map(getText);
+  const unknownText = text(unknown);
+  assert.ok(unknownText.filter(v => v === "—").length >= 4, "unknown peak, probability, wind, and hourly data render unavailable");
+  assert.ok(!unknownText.some(v => /NaN|undefined|0%/.test(v)), "no fabricated zero or invalid label");
+  assert.ok(!unknown.some(node => node?.props?.accessibilityState?.selected === true), "unknown should not recommend an umbrella type");
+  mockRain = { rows: [{ time: "2026-12-23T10:00:00", available: { rainProbability: true, precipitation: true }, rainProbabilityPct: 0, precipitationMm: 0, signalPercent: 0 }], peak: -1, probability: 0, wind: 0 };
+  const zero = render("우산 불필요");
+  assert.ok(text(zero).includes("0%") && text(zero).includes("초속 0m"));
+  assert.deepEqual(zero.filter(node => node?.props?.accessibilityState?.selected === true).map(getText), ["우산 없이 이동"]);
+}
+console.log("PASS both native screen presentations distinguish missing metrics, true zero, and unknown comparison selection.");

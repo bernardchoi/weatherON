@@ -19,49 +19,46 @@ export type UmbrellaRecommendationOptions = {
 };
 
 export function recommendUmbrella(weather: WeatherSnapshot, options: UmbrellaRecommendationOptions = {}): RecommendationState {
-  const hours = options.forecastHours ? [...options.forecastHours] : getRecommendationHours(weather.hourly, options.forecastWindowHours);
+  const forecast = options.forecastHours ? [...options.forecastHours] : getRecommendationHours(weather.hourly, options.forecastWindowHours);
+  const hours = forecast.map(hour => normalizeUmbrellaHour(hour, !weather.stale));
+  const current = getUmbrellaCurrentHour(weather);
   const timeRangeLabel = options.forecastHours || options.forecastWindowHours ? "표시한 가까운 시간대" : "예보 시간대";
-  const currentIsRainy = isRainCondition(weather.current.condition);
-  const currentIsHail = isHailCondition(weather.current.condition);
-  const hourlyHail = hours.some((hour) => isConditionAvailable(hour) && isHailCondition(hour.condition));
+  const currentIsRainy = isRainCondition(current.condition);
+  const currentIsHail = isHailCondition(current.condition);
+  const hourlyHail = hours.some(hour => isHailCondition(hour.condition));
   if (currentIsHail || hourlyHail) {
     return { level: "required", title: "실내 대기 우선", reason: "우박 신호가 있어 우산 종류보다 실외 이동을 잠시 보류하고 안전을 확인하는 것이 우선", prioritizeShelter: true };
   }
 
-  const probabilities = [
-    numeric(weather.current.rainProbabilityPct),
-    ...hours.filter((hour) => isRainProbabilityAvailable(hour)).map((hour) => numeric(hour.rainProbabilityPct)),
-  ].filter(isNumber);
-  const precipitation = [
-    numeric(weather.current.precipitationMm),
-    ...hours.filter((hour) => isPrecipitationAvailable(hour)).map((hour) => numeric(hour.precipitationMm)),
-  ].filter(isNumber);
-  const wind = [
-    weather.current.windAvailable === false ? undefined : numeric(weather.current.windMs),
-    ...hours.filter((hour) => hour.available?.wind !== false).map((hour) => numeric(hour.windMs)),
-  ].filter(isNumber);
-  const maxRainProbability = maximum(probabilities);
-  const maxPrecipitation = maximum(precipitation);
-  const maxWind = maximum(wind);
-  const hasRainData = probabilities.length > 0 || precipitation.length > 0;
-  const rainyHours = hours.filter((hour) =>
-    (isConditionAvailable(hour) && isRainCondition(hour.condition))
-    || (isRainProbabilityAvailable(hour) && (numeric(hour.rainProbabilityPct) ?? 0) >= 60)
-    || (isPrecipitationAvailable(hour) && (numeric(hour.precipitationMm) ?? 0) >= 1),
-  ).length;
+  const probabilities = [current.rainProbabilityPct, ...hours.map(hour => hour.rainProbabilityPct)];
+  const precipitation = [current.precipitationMm, ...hours.map(hour => hour.precipitationMm)];
+  const wind = [current.windMs, ...hours.map(hour => hour.windMs)];
+  const maxRainProbability = umbrellaMaximum(probabilities);
+  const maxPrecipitation = umbrellaMaximum(precipitation);
+  const maxWind = umbrellaMaximum(wind);
+  const rainyHours = hours.filter(hour => isRainCondition(hour.condition) || hour.rainProbabilityPct >= 60 || hour.precipitationMm >= 1).length;
+  const hasWetCondition = currentIsRainy || hours.some(hour => isRainCondition(hour.condition));
+  const hasPositiveSignal = maxRainProbability >= 40 || maxPrecipitation > 0;
+  // A zero-filled missing provider value or a partially missing window cannot
+  // certify dry conditions. Available future hours can still establish a
+  // dry forecast when current observation fields are unavailable.
+  const evidenceHours = hours.length ? hours : [current];
+  const rainCoverageComplete = evidenceHours.every(hour => Number.isFinite(hour.rainProbabilityPct) && Number.isFinite(hour.precipitationMm));
 
-  // Do not turn a missing forecast into a false "no umbrella" assurance. A
-  // known current condition still wins, because it is an observation rather
-  // than an absent future value.
-  if (!hasRainData && !currentIsRainy) {
+  if (!rainCoverageComplete && !hasWetCondition && !hasPositiveSignal) {
     return { level: "notice", title: "강수 정보 확인 중", reason: "가까운 시간대 강수 정보가 확인되면 우산 종류를 다시 안내" };
   }
 
-  if (currentIsRainy && maxPrecipitation < 1 && maxRainProbability < 60) {
+  if (maxWind >= 7 && !Number.isFinite(maxPrecipitation) && (hasWetCondition || maxRainProbability >= 60)) {
+    return { level: "required", title: "우비 또는 방수 아우터 우선", reason: "바람이 강해 장우산보다 착용형 비 대응이 안전" };
+  }
+
+  // Rain observations remain actionable even without a probability/amount.
+  if (currentIsRainy && !(maxPrecipitation >= 1) && !(maxRainProbability >= 60)) {
     return { level: "recommended", title: "3단 우산 추천", reason: "현재 비 신호가 있어 가까운 이동에는 휴대 가능한 우산이 안전" };
   }
 
-  if (!currentIsRainy && maxPrecipitation === 0 && maxRainProbability < 40) {
+  if (!hasWetCondition && rainCoverageComplete && maxPrecipitation === 0 && maxRainProbability < 40) {
     return {
       level: "none",
       title: "우산 불필요",
@@ -101,6 +98,8 @@ export function recommendUmbrella(weather: WeatherSnapshot, options: UmbrellaRec
     };
   }
 
+  if (hasWetCondition) return { level: "recommended", title: "3단 우산 추천", reason: "가까운 시간대 비 신호가 있어 휴대 가능한 우산이 안전" };
+
   return {
     level: "notice",
     title: "소형 우산 선택",
@@ -113,28 +112,62 @@ function getRecommendationHours(hours: HourlyWeather[], forecastWindowHours: num
   return hours.slice(0, Math.max(0, Math.floor(forecastWindowHours)));
 }
 
-function numeric(value: number): number | undefined {
-  return Number.isFinite(value) ? Math.max(0, value) : undefined;
+/** Missing measurements stay NaN internally; a real zero remains a number. */
+export function umbrellaMeasurement(value: number, available: boolean, max = Infinity): number {
+  return available && Number.isFinite(value) && value >= 0 && value <= max ? value : NaN;
 }
 
-function isNumber(value: number | undefined): value is number {
-  return typeof value === "number";
+export function umbrellaMaximum(values: readonly number[]): number {
+  const known = values.filter(Number.isFinite);
+  return known.length ? Math.max(...known) : NaN;
 }
 
-function maximum(values: number[]): number {
-  return values.length ? Math.max(...values) : 0;
+export function normalizeUmbrellaHour(hour: HourlyWeather, allowUnflagged = true): HourlyWeather {
+  const known = (field: keyof NonNullable<HourlyWeather["available"]>) => hour.available?.[field] ?? allowUnflagged;
+  const rainProbabilityPct = umbrellaMeasurement(hour.rainProbabilityPct, (hour.available?.rainProbability ?? (allowUnflagged || hour.rainProbabilityPct > 0)), 100);
+  const precipitationMm = umbrellaMeasurement(hour.precipitationMm, (hour.available?.precipitation ?? (allowUnflagged || hour.precipitationMm > 0)));
+  const windMs = umbrellaMeasurement(hour.windMs, (hour.available?.wind ?? (allowUnflagged || hour.windMs > 0)));
+  const conditionAvailable = (hour.available?.condition ?? (hour.available !== undefined || allowUnflagged || isRainCondition(hour.condition))) && hour.condition !== "unknown";
+  return {
+    ...hour, rainProbabilityPct, precipitationMm, windMs,
+    condition: conditionAvailable ? hour.condition : "unknown",
+    available: {
+      temp: known("temp") && Number.isFinite(hour.tempC),
+      rainProbability: Number.isFinite(rainProbabilityPct),
+      precipitation: Number.isFinite(precipitationMm),
+      wind: Number.isFinite(windMs),
+      condition: conditionAvailable,
+    },
+  };
 }
 
-function isRainProbabilityAvailable(hour: HourlyWeather): boolean {
-  return hour.available?.rainProbability !== false && Number.isFinite(hour.rainProbabilityPct);
-}
-
-function isPrecipitationAvailable(hour: HourlyWeather): boolean {
-  return hour.available?.precipitation !== false && Number.isFinite(hour.precipitationMm);
-}
-
-function isConditionAvailable(hour: HourlyWeather): boolean {
-  return hour.available?.condition !== false;
+export function getUmbrellaCurrentHour(weather: WeatherSnapshot): HourlyWeather {
+  const current = weather.current;
+  // Older snapshots may lack current presence flags. Trust normal legacy
+  // fixture-style input, but never treat zero placeholders in an old cache or
+  // a partially described provider response as confirmed dry weather.
+  const legacyKnown = !weather.stale && current.condition !== "unknown"
+    && current.rainProbabilityAvailable === undefined && current.precipitationAvailable === undefined && current.windAvailable === undefined
+    && weather.hourly.every(hour => !hour.available);
+  const currentPrecipitationEvidence = current.atmosphere?.precipitationMm;
+  const precipitationKnown = current.precipitationAvailable ?? (
+    (typeof currentPrecipitationEvidence === "number" && Number.isFinite(currentPrecipitationEvidence) && currentPrecipitationEvidence === current.precipitationMm) || legacyKnown || current.precipitationMm > 0
+  );
+  return normalizeUmbrellaHour({
+    time: weather.observedAt,
+    tempC: current.tempC,
+    rainProbabilityPct: current.rainProbabilityPct,
+    precipitationMm: current.precipitationMm,
+    windMs: current.windMs,
+    condition: current.condition,
+    available: {
+      temp: current.tempAvailable ?? legacyKnown,
+      rainProbability: current.rainProbabilityAvailable ?? (legacyKnown || current.rainProbabilityPct > 0),
+      precipitation: precipitationKnown,
+      wind: current.windAvailable ?? (legacyKnown || current.windMs > 0),
+      condition: current.atmosphere?.conditionAvailable ?? (current.condition !== "unknown"),
+    },
+  });
 }
 
 function isHailCondition(condition: string): boolean {

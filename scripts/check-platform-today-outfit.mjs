@@ -80,6 +80,6 @@ assert.equal(kmaPartial.hourly[0].available.precipitation, true);
 assert.equal(normalizeKmaWeather(kmaItems("20261208", "2300", { TMP: 0 }), options).hourly[0].available.precipitation, false);
 
 const state = readFileSync("apps/mobile/src/state/useWeatherOnAppState.ts", "utf8");
-assert.equal([...state.matchAll(/Platform\.OS === "ios" \|\| Platform\.OS === "android"\s*\? \{ \.\.\.base, \.\.\.buildTodayOutfit/g)].length, 2,
-  "use the same remaining-local-day logic in both main outfit and committed Home destination views");
+assert.match(state, /Platform\.OS === "ios" \|\| Platform\.OS === "android"\s*\? \{ \.\.\.base, \.\.\.buildTodayOutfit/, "native outfit uses remaining local day");
+assert.match(state, /\{ \.\.\.base, outfit: state\.outfit, outfitContext: state\.outfitContext \}/, "Home and detail use the same outfit and weather context");
 console.log("PASS: Android and iOS outfit scope; KMA forecast interval, Open-Meteo location-wall timestamps, next-day cutoff, real zero, incomplete data and stale provenance.");

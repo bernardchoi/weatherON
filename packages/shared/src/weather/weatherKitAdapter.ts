@@ -18,7 +18,9 @@ export function normalizeWeatherKitWeather(
   const observedAt = options.observedAt ?? current.asOf ?? current.metadata?.reportedTime ?? current.metadata?.readTime ?? new Date(0).toISOString();
   const hourly = buildHourly(payload, options.timezone, observedAt, options.conditionProfile);
   const daily = buildDaily(payload, options.timezone, options.conditionProfile);
-  const currentPrecipitationMm = hourly[0]?.precipitationMm ?? current.precipitationIntensity ?? 0;
+  const hourlyPrecipitation = hourly[0]?.available?.precipitation === true && Number.isFinite(hourly[0].precipitationMm) && hourly[0].precipitationMm >= 0 ? hourly[0].precipitationMm : undefined;
+  const currentIntensity = typeof current.precipitationIntensity === "number" && Number.isFinite(current.precipitationIntensity) && current.precipitationIntensity >= 0 ? current.precipitationIntensity : undefined;
+  const currentPrecipitationMm = hourlyPrecipitation ?? currentIntensity ?? 0;
 
   return {
     id: `weather-${options.locationId}-${observedAt}`,
@@ -36,6 +38,7 @@ export function normalizeWeatherKitWeather(
       tempAvailable: Number.isFinite(current.temperature),
       humidityAvailable: Number.isFinite(current.humidity ?? getCurrentHourlyHumidity(payload)),
       rainProbabilityAvailable: hourly[0]?.available?.rainProbability === true,
+      precipitationAvailable: hourlyPrecipitation !== undefined || currentIntensity !== undefined,
       windAvailable: Number.isFinite(current.windSpeed),
       tempC: current.temperature ?? hourly[0]?.tempC ?? 0,
       feelsLikeAvailable: Number.isFinite(current.temperatureApparent),
@@ -77,7 +80,7 @@ function buildDaily(payload: WeatherKitResponse, timeZone: string, conditionProf
   const days = payload.forecastDaily?.days ?? [];
   if (days.length === 0) return undefined;
   return days.map((day) => ({
-    available: { minTemp: Number.isFinite(day.temperatureMin), maxTemp: Number.isFinite(day.temperatureMax), rainProbability: Number.isFinite(day.precipitationChance) },
+    available: { minTemp: Number.isFinite(day.temperatureMin), maxTemp: Number.isFinite(day.temperatureMax), rainProbability: Number.isFinite(day.precipitationChance), precipitation: Number.isFinite(day.precipitationAmount), wind: Number.isFinite(day.windSpeedAvg ?? day.windSpeed) },
     date: day.forecastStart ? toLocalDateString(day.forecastStart, timeZone) : "",
     minTempC: day.temperatureMin ?? payload.currentWeather?.temperature ?? 0,
     maxTempC: day.temperatureMax ?? payload.currentWeather?.temperature ?? 0,

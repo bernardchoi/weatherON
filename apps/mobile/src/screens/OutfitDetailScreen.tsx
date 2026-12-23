@@ -25,6 +25,7 @@ import { outfitSaveCompletionDurationMs, shouldShowOutfitSaveCompletion } from "
 import { LocalizationContext } from "../localization/LocalizationProvider";
 import { translateText } from "../localization/localization";
 import { formatDisplayClockTime } from "../localization/localization";
+import { outfitPurposeLabel, type OutfitVisitPurpose } from "../utils/tripOutfit";
 
 const AI_RECOMPOSE_VISIBLE = false;
 
@@ -41,12 +42,14 @@ export function OutfitDetailScreen({
   accountGateResult,
   onNavigate,
   onOpenWardrobeAdd,
+  onSetOutfitVisitPurpose,
   onRequireAccount,
   onDismissAccountGateResult,
   onGoBack,
 }: P0ScreenProps) {
   const theme = useAppTheme();
   const [showReasons, setShowReasons] = React.useState(false);
+  const [purposePanelKey, setPurposePanelKey] = React.useState<string | null>(null);
   const ambient = Platform.OS === "ios";
   const android = Platform.OS === "android";
   const forecastNow = useForecastNow();
@@ -69,8 +72,22 @@ export function OutfitDetailScreen({
   const comparisonImageHeight = layout.width >= 430 ? 116 : 104;
   const weatherReasons = buildWeatherReasons(state, theme, android).filter(reason => !android || !preview?.precipitation || reason.kind !== "umbrella");
   const ownedItemCount = wardrobeItems.filter((item) => item.owned).length;
+  const native = ambient || android;
+  const visibleTimeAdvice = state.outfit.timeAdvice.filter(item => item.text.trim().length > 0).slice(0, 3);
   const canSaveDirectly = accountLinked && termsRequiredAccepted;
   const needsTerms = accountLinked && !termsRequiredAccepted;
+  const saveLabel = accountAuthStatus === "restoring" ? "계정 확인 중" : outfitSavePending ? "저장 중" : outfitSaved ? "저장 완료" : canSaveDirectly ? "코디 저장" : needsTerms ? "약관 동의 후 저장" : "계정 연결 후 저장";
+  const wardrobeLabel = "내 옷장 보기";
+  const journey = state.outfitContext?.journey;
+  const choiceEnabled = Boolean(journey?.canChoosePurpose && onSetOutfitVisitPurpose);
+  const purposePanelOpen = choiceEnabled && purposePanelKey === journey?.key;
+  const purposeChoices: Array<OutfitVisitPurpose | null> = [null, "commute", "school", "travel", "outdoor", "formal", "daily"];
+  // The pair shares the available card width. Longer localized labels and
+  // large Dynamic Type get full-width actions instead of squeezed text.
+  const actionTextWidth = Math.max(90, ...[saveLabel, wardrobeLabel].map(label => estimateActionTextWidth(localize(label))));
+  const actionInnerWidth = Math.max(0, outfitInnerWidth - (ambient ? 24 : 48));
+  const sideBySideActions = native && fontScale <= 1.3 && fitAdaptiveColumns(actionInnerWidth, fontScale, { base: 44, text: actionTextWidth }, 8, 2) === 2;
+  const balancedLayout = native ? sideBySideActions ? "row" : "stack" : undefined;
   const [extraAdviceVisible, setExtraAdviceVisible] = React.useState(false);
   const extraAdvice = guidance ? [...new Set(fullGuidance.split(" · "))].filter(copy =>
     copy && copy !== preview?.precipitation && !guidance.advice.includes(copy) &&
@@ -121,6 +138,16 @@ export function OutfitDetailScreen({
           ) : null}
   </>;
 
+  const saveButton = <AppButton
+    label={saveLabel}
+    hapticFeedback={ambient ? "none" : "automatic"}
+    onPress={() => { saveRequestedRef.current = true; onRequireAccount("save-outfit", "C4"); }}
+    tone={outfitSaved ? "secondary" : "warning"}
+    disabled={accountAuthStatus === "restoring" || outfitSaved || outfitSavePending}
+    size="sm" balancedLayout={balancedLayout}
+  />;
+  const wardrobeButton = <AppButton label={wardrobeLabel} onPress={() => onNavigate("C2")} tone="secondary" variant="outlined" size="sm" balancedLayout={balancedLayout} />;
+
   return (
     <AppScreen
       title="코디 상세"
@@ -131,11 +158,29 @@ export function OutfitDetailScreen({
       showWordmark={false}
       compactHeader
       contentPaddingTop={layout.weatherTopPadding}
-      contentGap={android ? Math.min(layout.destinationContentGap, 10) : layout.destinationContentGap}
-      contentPaddingBottom={ambient ? 20 : 0}
+      contentGap={android ? Math.min(layout.destinationContentGap, 10) : ambient ? Math.min(layout.destinationContentGap, 12) : layout.destinationContentGap}
+      contentPaddingBottom={ambient ? 8 : 0}
       scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
     >
       {!android && state.outfitContext ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{state.outfitContext.status}{state.outfitContext.observedLabel ? <Text>{` · 관측 ${state.outfitContext.observedLabel}`}</Text> : null}</Text> : null}
+      {journey ? <View testID="outfit-journey-context" style={{ gap: spacing.xs }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: 8 }}>
+          <Text style={[pageStyles.compactCaption, { color: theme.muted, flexShrink: 1 }]}>{journey.label}{journey.referenceApplied ? <Text>{ " · 최근 코디 참고" }</Text> : null}</Text>
+          {choiceEnabled ? <Pressable testID="outfit-visit-purpose-toggle" accessibilityRole="button" accessibilityState={{ expanded: purposePanelOpen }} onPress={() => setPurposePanelKey(purposePanelOpen ? null : journey.key)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
+            <Text style={{ color: theme.clear }}>{purposePanelOpen ? "닫기" : "방문 목적 선택"}</Text>
+          </Pressable> : null}
+        </View>
+        {purposePanelOpen ? <View testID="outfit-visit-purpose-options" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {purposeChoices.map(value => {
+            const selected = (journey.manualPurpose ?? null) === value;
+            const label = value === "outdoor" ? "운동·야외활동" : value === "daily" ? "일상·관람" : value ? outfitPurposeLabel(value) : "자동";
+            return <Pressable key={value ?? "auto"} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { onSetOutfitVisitPurpose?.(value); setPurposePanelKey(null); }}
+              style={{ minHeight: 44, minWidth: 0, flexBasis: fontScale > 1.3 || layout.width < 360 ? "100%" : "48%", flexGrow: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 8, paddingVertical: 6, borderRadius: radius.sm, borderWidth: 1, borderColor: selected ? theme.clear : theme.border, backgroundColor: selected ? theme.cardStrong : "transparent" }}>
+              <Text style={[pageStyles.compactCaption, { color: selected ? theme.clear : theme.text, textAlign: "center" }]}>{label}</Text>
+            </Pressable>;
+          })}
+        </View> : null}
+      </View> : null}
       {savedOutfitSnapshot ? <SavedOutfitPreview snapshot={savedOutfitSnapshot} /> : null}
       <Section compact={android} contentGap={android ? 10 : undefined} title={ambient ? state.outfit.decisionText : "오늘 입기 좋은 세트"} caption={ambient || android ? undefined : state.outfit.decisionText} titleStyle={ambient ? { fontSize: 23, lineHeight: 32, fontWeight: "700" } : undefined} accent="clear">
         {guidance ? <View testID="android-outfit-detail-guidance" style={{ gap: spacing.xs }}>
@@ -195,16 +240,18 @@ export function OutfitDetailScreen({
             ) : null;
           })}
         </View>
-        {ambient ? <View style={{ gap: 12, paddingVertical: 16, borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>
+        <View testID="outfit-detail-lower" style={{ gap: ambient ? 10 : android ? 10 : spacing.md }}>
+        {ambient ? <View style={{ gap: 8, paddingTop: 12, paddingBottom: 2, borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>
           {ownershipSummary}
           <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />
         </View> : null}
-        <View style={[styles.detailHeading, ambient && { marginTop: 8 }]}>
+        {visibleTimeAdvice.length > 0 ? <View testID="outfit-detail-time-advice" style={{ gap: ambient ? 4 : spacing.sm }}>
+        <View style={styles.detailHeading}>
           <Text style={[styles.detailTitle, { color: theme.text }, ambient && pageStyles.sectionTitle]}>이 시간엔 이렇게 입어요</Text>
           <Text style={[styles.detailCaption, pageStyles.compactCaption, { color: theme.muted }]}>앞으로 3시간</Text>
         </View>
         <View style={[styles.timeAdviceRow, androidLargeCopy && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" }, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
-          {state.outfit.timeAdvice.slice(0, 3).map((item) => {
+          {visibleTimeAdvice.map((item) => {
             const weatherHour = (android ? outfitWeather : state.weather).hourly.find((hour) => hour.time === item.time);
             const androidRainKnown = weatherHour?.available?.rainProbability !== false && Number.isFinite(weatherHour?.rainProbabilityPct);
             const presentation = getTimeAdvicePresentation(android && !androidRainKnown ? 0 : weatherHour?.rainProbabilityPct ?? 0, weatherHour?.tempC ?? state.weather.current.tempC, theme);
@@ -219,7 +266,7 @@ export function OutfitDetailScreen({
                 key={item.time}
                 accessible
                 accessibilityLabel={`${formatAdviceTime(item.time)} ${ambient ? item.text : timeAdvice}`}
-                style={[styles.timeAdviceCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0, minHeight: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}
+                style={[styles.timeAdviceCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0, minHeight: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, minHeight: 0, paddingHorizontal: 0, paddingVertical: 10, gap: 6 }]}
               >
                 {ambient ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
                   <Image source={presentation.icon === uiIconAssets.rain ? ambientUiIcons.umbrella : presentation.icon === uiIconAssets.shirt ? ambientUiIcons.tabOutfit : ambientUiIcons.check} style={{ width: 28, height: 28, tintColor: presentation.color }} resizeMode="contain" />
@@ -236,22 +283,23 @@ export function OutfitDetailScreen({
             );
           })}
         </View>
+        </View> : null}
 
         {android && extraAdvice.length ? <View style={{ gap: spacing.xs }}>
           <AppButton label={extraAdviceVisible ? "추가 코디 조언 접기" : "추가 코디 조언 보기"} onPress={() => setExtraAdviceVisible(value => !value)} tone="secondary" size="sm" />
           {extraAdviceVisible ? extraAdvice.map(copy => <Text key={copy} style={[pageStyles.compactCaption, { color: theme.muted }]}>{copy}</Text>) : null}
         </View> : null}
-        <View style={[styles.recommendationPanel, { backgroundColor: theme.cardMuted, borderColor: theme.border }, ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 18 }]}>
+        <View style={[styles.recommendationPanel, { backgroundColor: theme.cardMuted, borderColor: theme.border }, ambient && { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 6 }]}>
           {!ambient ? <>
           {ownershipSummary}
-          </> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showReasons }} onPress={() => setShowReasons(value => !value)}
+          </> : <Pressable testID="outfit-weather-reasons-toggle" accessibilityRole="button" accessibilityState={{ expanded: showReasons }} onPress={() => setShowReasons(value => !value)}
             style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={[pageStyles.sectionTitle, { color: theme.text }]}>날씨 근거</Text>
             <Text style={{ color: theme.clear }}>{showReasons ? "닫기" : "열기"}</Text>
           </Pressable>}
           {(!ambient || showReasons) && <View style={[styles.reasonGrid, androidLargeCopy && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" }, ambient && { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", width: "100%", gap: 0 }]}>
             {weatherReasons.map((reason) => (
-              <View key={reason.label} style={[styles.reasonTile, { backgroundColor: theme.card, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, paddingVertical: 16, gap: 8 }]}>
+              <View key={reason.label} style={[styles.reasonTile, { backgroundColor: theme.card, borderColor: theme.border }, androidLargeCopy && { flex: 0, minWidth: 0 }, ambient && { flexGrow: 0, flexShrink: 0, flexBasis: "auto", width: "100%", backgroundColor: "transparent", borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderRadius: 0, minHeight: 0, paddingVertical: 10, paddingHorizontal: 0, gap: 6 }]}>
                 {ambient ? <>
                   <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
                     <Image source={ambientUiIcons[reason.kind]} style={{ width: 26, height: 26, tintColor: theme.muted }} resizeMode="contain" />
@@ -271,6 +319,7 @@ export function OutfitDetailScreen({
             ))}
           </View>}
         </View>
+        </View>
       </Section>
 
       {AI_RECOMPOSE_VISIBLE ? (
@@ -282,27 +331,28 @@ export function OutfitDetailScreen({
         </Section>
       ) : null}
 
-      <AmbientControlSurface>
-      <Section title="저장 및 내 옷장" caption={`보유 ${ownedItemCount}개 · 추천에 반영됨`} accent="clear" compact contentGap={spacing.xs}>
-        <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>가장 최근 코디 1개를 이 기기에 보관해요. 다시 저장하면 이전 코디를 대체해요.</Text>
+      <AmbientControlSurface style={ambient ? styles.compactSaveSurface : undefined}>
+      <Section title="저장 및 내 옷장" caption={native ? `보유 ${ownedItemCount}개 · 추천 반영` : `보유 ${ownedItemCount}개 · 추천에 반영됨`} accent="clear" compact contentGap={spacing.xs}>
+        <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{native ? "최근 코디 1개만 이 기기에 저장해요." : "가장 최근 코디 1개를 이 기기에 보관해요. 다시 저장하면 이전 코디를 대체해요."}</Text>
         <CompletionStatus
           visible={saveCompletionVisible}
           compact
           title="코디 저장 완료"
           message="저장 시점의 코디를 이 기기에 보관했어요"
         />
-        <AppButton
-          label={accountAuthStatus === "restoring" ? "계정 확인 중" : outfitSavePending ? "저장 중" : outfitSaved ? "저장 완료" : canSaveDirectly ? "코디 저장" : needsTerms ? "약관 동의 후 저장" : "계정 연결 후 저장"}
-          hapticFeedback={ambient ? "none" : "automatic"}
-          onPress={() => { saveRequestedRef.current = true; onRequireAccount("save-outfit", "C4"); }}
-          tone={outfitSaved ? "secondary" : "warning"}
-          disabled={accountAuthStatus === "restoring" || outfitSaved || outfitSavePending}
-          size="sm"
-        />
-        <View style={[styles.actions, ((ambient && fontScale > 1.3) || androidLargeCopy) && { flexDirection: "column", alignItems: "stretch" }]}>
-          <AppButton label="내 옷장 보기" onPress={() => onNavigate("C2")} tone="secondary" variant="outlined" size="sm" />
-          {!ambient && <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />}
-        </View>
+        {native ? <>
+          <View testID="outfit-detail-save-actions" style={[styles.balancedActionGroup, { flexDirection: sideBySideActions ? "row" : "column" }]}>
+            {saveButton}
+            {wardrobeButton}
+          </View>
+          {android ? <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" balancedLayout="stack" /> : null}
+        </> : <>
+          {saveButton}
+          <View style={styles.actions}>
+            {wardrobeButton}
+            <AppButton label="아이템 추가" onPress={onOpenWardrobeAdd} tone="secondary" variant="outlined" size="sm" />
+          </View>
+        </>}
         {outfitSaveMessage ? <Text accessibilityRole="alert" style={[pageStyles.compactCaption, { color: theme.warm }]}>{localize(outfitSaveMessage)}</Text> : null}
       </Section>
       </AmbientControlSurface>
@@ -310,7 +360,15 @@ export function OutfitDetailScreen({
   );
 }
 
+// Caption-sized labels: conservative width estimate; wrapping remains enabled.
+function estimateActionTextWidth(label: string): number {
+  if (typeof label !== "string") return 90;
+  return [...label].reduce((width, character) => width + (/[^\x00-\x7F]/u.test(character) ? 14 : character === " " ? 4 : 8), 0);
+}
+
 const styles = StyleSheet.create({
+  compactSaveSurface: { paddingVertical: 10 },
+  balancedActionGroup: { alignItems: "stretch", gap: 8 },
   detailHeading: {
     flexDirection: "row",
     flexWrap: "wrap",

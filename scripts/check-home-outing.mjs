@@ -370,7 +370,7 @@ assert.match(preparation(dest,target,false,now).status,/목적지 선택/);
 const outside=preparation(dest,'2026-10-11T10:30:00+09:00',true,now);assert.equal(outside.basis,'목적지 현재 날씨');assert.match(outside.status,/선택 시각 예보 없음/);assert.equal(outside.evidence,'현재 체감 21°C');
 assert.match(preparation(dest,'2026-10-10T08:30:00+09:00',true,now).status,/지난 일정/);
 assert.match(home,/fontSize: 18, lineHeight: 26/);assert.match(home,/fontSize: 18, lineHeight: 26/);assert.doesNotMatch(home,/fontSize: 13, lineHeight: 20.*previewNames/);
-assert.ok(home.includes('forecastStatus={state.outfitContext?.status'));assert.ok(home.includes('weatherBasis={state.weather.locationId'));assert.ok(home.includes('selectedDestinationTargetAt'));assert.ok(home.includes('state.destinationCare.destinationWeather : currentWeather'));
+assert.ok(home.includes('forecastStatus={state.outfitContext?.status'));assert.ok(home.includes('weatherBasis={outfitAttributionWeather.locationId'));assert.ok(home.includes('selectedDestinationTargetAt'));assert.ok(home.includes('state.destinationCare.destinationWeather : currentWeather'));
 console.log('PASS: friendly destination-based preparation, forecast-first/general temperature, genuine-only wind/condition, current-only fallback, uncertainty as secondary state and readable reduced copy.');
 
 for(const fixture of [{...weather,source:'fallback'},{...weather,locationUnverified:true}]){

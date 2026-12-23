@@ -217,7 +217,7 @@ for (const minutes of [45, 80]) for (const action of careActions.keys()) {
     schedulePreference: { timeBasis: "departure", targetArrivalTime: minutes === 45 ? "09:45" : "10:20", transportMode: "drive", repeatEnabled: false, repeatDays: [] },
     travelEstimate: { ...baseEstimate, departureAt, requestDepartureTime: departureAt },
   };
-  let saved = [destination], owner = "old-owner", replacement = null;
+  let saved = [destination], owner = "old-owner", replacement = null, outfitHomeChoice = { id: "old-owner", pickedAt: now };
   const apply = (value, previous) => typeof value === "function" ? value(previous) : value;
   const bindings = {
     selectedDestinationPlace: place, selectedSavedDestination: destination,
@@ -228,13 +228,14 @@ for (const minutes of [45, 80]) for (const action of careActions.keys()) {
     updateSavedDestinations: update => { saved = update(saved); },
     setDepartureActivityIntentDestinationId: value => { owner = apply(value, owner); },
     setDepartureActivityReplacementDestinationId: value => { replacement = apply(value, replacement); },
-    setCommittedDepartureDestinationId() {}, setDestinationSelectionReady() {}, setDestinationLimitNotice() {},
+    setCommittedDepartureDestinationId() {}, setOutfitHomeChoice(value) { outfitHomeChoice = apply(value, outfitHomeChoice); }, setDestinationSelectionReady() {}, setDestinationLimitNotice() {},
     setPreviewDestinationCareEnabled() {}, setSelectedDestinationPlace() {}, setPreviewDestinationAlertCondition() {},
     dismissRemovedDestination() {}, setWeatherProviderMode() {}, setWeatherRefreshTick() {},
   };
   const run = new Function(...Object.keys(bindings), ts.transpileModule(`const run = ${careActions.get(action)};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText + "\nreturn run;")(...Object.values(bindings));
   run(action === "toggleSavedDestinationCare" ? place.id : true);
   assert.equal(owner, place.id, `${action}: explicit care action commits the new owner`);
+  if (action !== "restoreRemovedDestination") assert.equal(outfitHomeChoice, null, "new care choice supersedes obsolete direct outfit trip");
   await reconcileAt(saved[0], now, { intentDestinationId: owner, builderContext: { departureActivityReplacementDestinationId: replacement } });
   assert.equal(nativeStatus.destinationId, place.id, `${action}: old reservation must not block the new trip`);
   assert.equal(nativeStatus.active, minutes === 45, `${action}: an in-window trip must request immediate presentation`);

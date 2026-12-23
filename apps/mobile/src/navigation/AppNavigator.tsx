@@ -284,6 +284,7 @@ export function AppNavigator() {
     onSavePhotoWardrobeItem: appState.savePhotoWardrobeItem,
     onOpenWardrobeItem: appState.openWardrobeItem,
     onOpenWardrobeAdd: appState.openWardrobeAdd,
+    onSetOutfitVisitPurpose: appState.chooseOutfitVisitPurpose,
     onRemoveWardrobeItem: appState.removeWardrobeItem,
     onRestoreRemovedWardrobeItem: appState.restoreRemovedWardrobeItem,
     onSaveStyleProfile: appState.saveStyleProfile,

@@ -1,6 +1,6 @@
 import type { OutfitRecommendation } from "../types/recommendation";
 import type { UserPreferenceProfile } from "../types/profile";
-import type { WardrobeItem } from "../types/wardrobe";
+import type { Purpose, WardrobeCategory, WardrobeItem } from "../types/wardrobe";
 import type { WeatherSnapshot } from "../types/weather";
 import { validTemperature, validMeasure, thermalPreparation } from "./thermalJudgment";
 import { OUTFIT_RULE_VERSION } from "./constants";
@@ -11,7 +11,7 @@ export function recommendOutfit(
   weather: WeatherSnapshot,
   profile: UserPreferenceProfile,
   wardrobe: WardrobeItem[],
-  options?: { temperature: { value: number; basis: "feelsLike" | "air" } | null },
+  options?: { temperature: { value: number; basis: "feelsLike" | "air" } | null; purpose?: Purpose; referenceItems?: Partial<Record<WardrobeCategory, string>> },
 ): OutfitRecommendation {
   const air = validTemperature(weather.current.tempC, weather.current.tempAvailable !== false && (weather.source !== "weatherkit" || weather.current.tempAvailable === true));
   const apparent = validTemperature(weather.current.feelsLikeC, weather.current.feelsLikeAvailable !== false && (weather.source !== "weatherkit" || weather.current.feelsLikeAvailable === true));
@@ -22,10 +22,11 @@ export function recommendOutfit(
   weather = { ...weather, current: { ...weather.current, tempC: air, tempAvailable: Number.isFinite(air),
     feelsLikeC: selectedApparent, feelsLikeAvailable: Number.isFinite(selectedApparent) } };
   const signals = getWeatherSignals(weather);
-  const top = temperatureAvailable ? selectWardrobeItem(wardrobe, "top", signals, profile) : undefined;
-  const bottom = temperatureAvailable ? selectWardrobeItem(wardrobe, "bottom", signals, profile) : undefined;
+  const select = (slot: WardrobeCategory) => selectWardrobeItem(wardrobe, slot, signals, profile, { purpose: options?.purpose, referenceItemId: options?.referenceItems?.[slot] });
+  const top = temperatureAvailable ? select("top") : undefined;
+  const bottom = temperatureAvailable ? select("bottom") : undefined;
   const selectOptional = (slot: "outer" | "shoes" | "accessory") => wardrobe.some(item => item.category === slot)
-    ? selectWardrobeItem(wardrobe, slot, signals, profile) : undefined;
+    ? select(slot) : undefined;
   const shoes = temperatureAvailable ? selectOptional("shoes") : undefined;
   const accessory = temperatureAvailable && shouldUseAccessory(signals) ? selectOptional("accessory") : undefined;
   const outer = temperatureAvailable && shouldUseOuter(signals) ? selectOptional("outer") : undefined;

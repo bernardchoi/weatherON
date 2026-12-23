@@ -17,7 +17,8 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
   const currentForecast = allHours[index];
   const humidity = current.relative_humidity_2m ?? payload.hourly?.relative_humidity_2m?.[index];
   const daily = buildDaily(payload, options.conditionProfile);
-  const precipitationMm = current.precipitation ?? current.rain ?? current.showers ?? current.snowfall ?? 0;
+  const precipitation = [current.precipitation, current.rain, current.showers, current.snowfall].find(value => typeof value === "number" && Number.isFinite(value) && value >= 0);
+  const precipitationMm = precipitation ?? 0;
 
   return {
     id: `weather-${options.locationId}-${options.observedAt ?? current.time ?? "current"}`,
@@ -37,6 +38,7 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
       feelsLikeAvailable: Number.isFinite(current.apparent_temperature),
       humidityAvailable: Number.isFinite(humidity),
       rainProbabilityAvailable: currentForecast?.available?.rainProbability === true,
+      precipitationAvailable: precipitation !== undefined,
       windAvailable: Number.isFinite(current.wind_speed_10m),
       tempC: current.temperature_2m ?? currentForecast?.tempC ?? 0,
       feelsLikeC: current.apparent_temperature ?? current.temperature_2m ?? currentForecast?.tempC ?? 0,
@@ -104,7 +106,7 @@ function buildDaily(payload: OpenMeteoResponse, conditionProfile: WeatherNormali
   const times = daily?.time ?? [];
   if (times.length === 0) return undefined;
   return times.map((date, index) => ({
-    available: { minTemp: Number.isFinite(daily?.temperature_2m_min?.[index]), maxTemp: Number.isFinite(daily?.temperature_2m_max?.[index]), rainProbability: Number.isFinite(daily?.precipitation_probability_max?.[index]) },
+    available: { minTemp: Number.isFinite(daily?.temperature_2m_min?.[index]), maxTemp: Number.isFinite(daily?.temperature_2m_max?.[index]), rainProbability: Number.isFinite(daily?.precipitation_probability_max?.[index]), precipitation: Number.isFinite(daily?.precipitation_sum?.[index]), wind: Number.isFinite(daily?.wind_speed_10m_max?.[index]) },
     date,
     minTempC: daily?.temperature_2m_min?.[index] ?? payload.current?.temperature_2m ?? 0,
     maxTempC: daily?.temperature_2m_max?.[index] ?? payload.current?.temperature_2m ?? 0,

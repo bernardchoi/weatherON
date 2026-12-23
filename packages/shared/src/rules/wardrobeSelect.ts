@@ -1,5 +1,5 @@
 import type { UserPreferenceProfile } from "../types/profile";
-import type { WardrobeCategory, WardrobeItem, WeatherTag } from "../types/wardrobe";
+import type { WardrobeCategory, WardrobeItem, WeatherTag, Purpose } from "../types/wardrobe";
 import type { WeatherSignals } from "./weatherSignals";
 
 export function selectWardrobeItem(
@@ -7,6 +7,7 @@ export function selectWardrobeItem(
   category: WardrobeCategory,
   signals: WeatherSignals,
   profile: UserPreferenceProfile,
+  context?: { purpose?: Purpose; referenceItemId?: string },
 ): WardrobeItem {
   const candidates = wardrobe.filter((item) => item.category === category);
   if (candidates.length === 0) {
@@ -34,7 +35,13 @@ export function selectWardrobeItem(
         : seasonReadyCandidates.length > 0
           ? seasonReadyCandidates
           : candidates;
-  const ranked = [...rankingCandidates].sort((a, b) => scoreItem(b, signals, profile) - scoreItem(a, signals, profile));
+  // A prior suggestion may stay only within the current safe candidate tier;
+  // never let it bypass rain protection or the existing owned-item priority.
+  if (context?.referenceItemId && weatherReadyCandidates.length) {
+    const retained = rankingCandidates.find(item => item.id === context.referenceItemId && weatherReadyCandidates.includes(item));
+    if (retained) return retained;
+  }
+  const ranked = [...rankingCandidates].sort((a, b) => scoreItem(b, signals, profile, context?.purpose) - scoreItem(a, signals, profile, context?.purpose));
   return ranked[0];
 }
 
@@ -52,9 +59,9 @@ function isRainReady(item: WardrobeItem): boolean {
   return item.weatherTags.includes("rain") || (item.category === "outer" && (item.outerwearRainProtection === "waterproof" || item.outerwearRainProtection === "water-repellent"));
 }
 
-function scoreItem(item: WardrobeItem, signals: WeatherSignals, profile: UserPreferenceProfile): number {
+function scoreItem(item: WardrobeItem, signals: WeatherSignals, profile: UserPreferenceProfile, purpose?: Purpose): number {
   const desiredTags = getDesiredWeatherTags(signals);
-  const desiredPurpose = profile.routine === "free" ? "daily" : profile.routine;
+  const desiredPurpose = purpose ?? (profile.routine === "free" ? "daily" : profile.routine);
   const purposeScore = item.purposes.includes(desiredPurpose) ? 14 : item.purposes.includes("daily") ? 7 : 0;
   const weatherScore = desiredTags.reduce((score, tag) => score + (item.weatherTags.includes(tag) ? 18 : 0), 0);
   const seasonScore = item.seasons.some((season) => signals.recommendedSeasons.includes(season)) ? 16 : -30;

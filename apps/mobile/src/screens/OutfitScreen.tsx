@@ -41,6 +41,8 @@ export function OutfitScreen({
   const conditionLabel = ambient || forecastBased ? translateText(condition, language) : condition;
   const { fontScale } = useWindowDimensions();
   const forecastNow = useForecastNow();
+  const compactOverview = ambient && layout.height <= 760 && fontScale <= 1.3;
+  const hasTimeAdvice = state.outfit.timeAdvice.some(item => item.text.trim().length > 0);
   const fullSummary = summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone);
   const preview = buildOutfitPreview(fullSummary, state.outfitContext?.status);
   const overview = getOutfitOverviewGuidance(preview, state.outfitContext);
@@ -63,10 +65,10 @@ export function OutfitScreen({
     : state.outfitContext.reliable ? `현재 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`
     : `최근 관측 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`;
   return (
-      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={!forecastBased && state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 4 : 8}
+      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={!forecastBased && state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? compactOverview ? 8 : 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 4 : 8}
         scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
       >
-        <View style={{ gap: ambient ? 10 : 12 }}>
+        <View style={{ gap: ambient ? compactOverview ? 6 : 10 : 12 }}>
           {ambient ? <View style={{ gap: 4 }}>
             {primaryAdvice ? <Text testID="outfit-summary" style={[pageStyles.body, { color: theme.text, fontSize: 18, lineHeight: 25, fontWeight: "700" }]}>{primaryAdvice}</Text> : null}
             {secondaryAdvice ? <Text style={[pageStyles.compactCaption, { color: theme.text }]}>{secondaryAdvice}</Text> : null}
@@ -77,21 +79,13 @@ export function OutfitScreen({
             <Text style={[pageStyles.body, { color: theme.text }]}>{fullSummary}</Text>
           </>}
           {ambient && state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.currentAvailable) ? <AppButton label="날씨 다시 확인" onPress={onRefreshWeather} tone="secondary" size="sm" /> : null}
-          <OutfitGrid outfit={state.outfit} maxItems={4} mainVisual={ambient} dense singleRow={!ambient && layout.isShort} onItemPress={openDetail} />
+          <OutfitGrid outfit={state.outfit} maxItems={4} mainVisual={ambient} compact={compactOverview} dense singleRow={!ambient && layout.isShort} onItemPress={openDetail} />
           {!ambient || state.outfitContext?.currentAvailable !== false ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{wardrobeCaption}</Text> : null}
-          {state.outfit.timeAdvice.slice(0, 1).map((item) => (
-            <FeedbackPressable key={item.time} accessibilityRole="button" accessibilityLabel="시간별 코디 조언 상세 보기" onPress={openDetail} style={[styles.advicePreview, { minHeight: android ? 48 : 44, backgroundColor: ambient ? "transparent" : theme.card }]}>
-              <View style={[styles.advicePreviewRow, ambient && fontScale > 1.3 && { flexWrap: "wrap" }, android && (fontScale > 1.3 || layout.width < 350) && { flexDirection: "column", alignItems: "stretch" }]}>
-                {ambient ? <Image source={ambientUiIcons.time} style={{ width: 24, height: 24, tintColor: theme.muted }} /> : null}
-                <Text style={[pageStyles.compactCaption, { color: theme.clear }]}>{formatAdviceTime(item.time)}</Text>
-                <Text style={[pageStyles.compactCaption, { color: theme.text, flex: 1, minWidth: 0 }]} numberOfLines={Platform.OS !== "ios" || fontScale > 1.3 ? undefined : 2}>{ambient ? buildOutfitPreview(summarizeHomeOutfit(item.text, forecastNow, state.weather.timezone)).advice.map(clause => translateText(clause, language)).join("\n") : item.text}</Text>
-              </View>
-            </FeedbackPressable>
-          ))}
+          {/* Hourly outfit advice is on C4. Never add a conditional row above the main actions. */}
           <AmbientControlSurface style={ambient ? { paddingHorizontal: 14, paddingVertical: 4 } : undefined}>
           <View style={[styles.actions, ambient && { alignItems: "center", ...(fontScale > 1.3 || layout.width < 360 ? { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" } : {}), justifyContent: "space-between", paddingTop: 4, gap: 12 }]}>
             {ambient ? <>
-              <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 자세히 보기" onPress={openDetail} style={styles.readingAction}>
+              <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 자세히 보기" accessibilityHint={hasTimeAdvice ? "시간별 코디 조언 상세 보기" : undefined} onPress={openDetail} style={styles.readingAction}>
                 <Image source={ambientUiIcons.tabOutfit} style={{ width: 26, height: 26, tintColor: theme.clear }} />
                 <Text style={[pageStyles.body, { color: theme.clear, fontWeight: "700", flexShrink: 1, minWidth: 0 }]}>코디 자세히 보기</Text>
               </FeedbackPressable>
@@ -107,11 +101,11 @@ export function OutfitScreen({
           </AmbientControlSurface>
         </View>
         <View style={[styles.criteriaStats, { gap: 8 }, ambient && fontScale > 1.3 && { flexDirection: "column" }]}>
-          <FeedbackPressable accessibilityRole="button" accessibilityLabel={`내 옷장 ${ownedItemCount}개 보기`} onPress={() => onNavigate("C2")} style={[styles.criteriaStat, { backgroundColor: ambient ? "transparent" : theme.card, minHeight: 60, ...(ambient ? { borderRadius: 0 } : {}), ...(ambient && fontScale > 1.3 ? { flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : {}), borderTopWidth: 0, borderColor: theme.border }]}>
+          <FeedbackPressable accessibilityRole="button" accessibilityLabel={`내 옷장 ${ownedItemCount}개 보기`} onPress={() => onNavigate("C2")} style={[styles.criteriaStat, { backgroundColor: ambient ? "transparent" : theme.card, minHeight: compactOverview ? 48 : 60, ...(compactOverview ? { paddingVertical: 4, gap: 2 } : {}), ...(ambient ? { borderRadius: 0 } : {}), ...(ambient && fontScale > 1.3 ? { flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : {}), borderTopWidth: 0, borderColor: theme.border }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{ambient ? <Image source={ambientUiIcons.wardrobe} style={{ width: 26, height: 26, tintColor: theme.muted }} /> : null}<Text style={[pageStyles.body, { color: theme.text }, Platform.OS === "ios" && { flexShrink: 1 }]}>{Platform.OS === "ios" ? "내 옷장 보기 ›" : "내 옷장"}</Text></View>
             <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{ownedItemCount}개 보유</Text>
           </FeedbackPressable>
-          <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 스타일 기준 수정" onPress={() => onNavigate("O4")} style={[styles.criteriaStat, { backgroundColor: ambient ? "transparent" : theme.card, minHeight: 60, ...(ambient ? { borderRadius: 0 } : {}), ...(ambient && fontScale > 1.3 ? { flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : {}), borderTopWidth: 0, borderColor: theme.border }]}>
+          <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 스타일 기준 수정" onPress={() => onNavigate("O4")} style={[styles.criteriaStat, { backgroundColor: ambient ? "transparent" : theme.card, minHeight: compactOverview ? 48 : 60, ...(compactOverview ? { paddingVertical: 4, gap: 2 } : {}), ...(ambient ? { borderRadius: 0 } : {}), ...(ambient && fontScale > 1.3 ? { flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : {}), borderTopWidth: 0, borderColor: theme.border }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{ambient ? <StyleCriteriaIcon color={theme.muted} size={26} /> : null}<Text style={[pageStyles.body, { color: theme.text }, Platform.OS === "ios" && { flexShrink: 1 }]}>{Platform.OS === "ios" ? "기준 수정 ›" : "스타일 기준"}</Text></View>
             <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{styleProfileSaved ? selectedStyles[0] ?? "수정하기" : "나에게 맞게 설정"}</Text>
           </FeedbackPressable>
@@ -122,15 +116,6 @@ export function OutfitScreen({
 
 function getWeatherLine(feelsLikeC: number, condition: string, language?: AppLanguage) {
   return `${Math.round(feelsLikeC)}도 · ${language ? translateText(getConditionLabel(condition), language) : getConditionLabel(condition)} · 오늘 몸이 느낄 날씨 기준`;
-}
-
-function formatAdviceTime(value: string) {
-  const parsed = new Date(value);
-  if (!Number.isNaN(parsed.getTime())) {
-    return `${String(parsed.getHours()).padStart(2, "0")}:00`;
-  }
-  const match = value.match(/T(\d{2})/);
-  return match ? `${match[1]}:00` : value;
 }
 
 const styles = StyleSheet.create({
@@ -147,19 +132,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: radius.md,
-  },
-  advicePreview: {
-    minHeight: 44,
-    justifyContent: "center",
-    gap: 2,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
-    borderRadius: radius.md,
-  },
-  advicePreviewRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
   },
   actions: {
     flexDirection: "row",

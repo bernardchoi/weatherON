@@ -5,6 +5,7 @@ import { createSavedOutfitSnapshot, getSavedOutfitPhotoUris, getUnusedOutfitPhot
 import { toStoredWardrobePhotoUri } from "../utils/wardrobePhotoUri";
 import { readPendingAccountDeletion, writePendingAccountDeletion } from "../providers/accountDeletionState";
 import { buildTodayOutfit } from "../utils/todayOutfit";
+import { makeOutfitReference, referenceForOutfitJourney, resolveOutfitJourney, resolveOutfitOrigin, type OutfitPurposeChoice, type OutfitReference, type OutfitVisitPurpose } from "../utils/tripOutfit";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createNotificationSync } from "../providers/notificationSync";
 import { AppState, Platform } from "../localization/react-native";
@@ -330,6 +331,11 @@ export function useWeatherOnAppState() {
   const [locationReady, setLocationReady] = useState(false);
   const [permissionReady, setPermissionReady] = useState(false);
   const [savedOutfitSnapshot, setSavedOutfitSnapshot] = useState<SavedOutfitSnapshot | null>(null);
+  // These are transient, per-session recommendation aids, not location history or proof of what is worn.
+  const [outfitPurposeChoice, setOutfitPurposeChoice] = useState<OutfitPurposeChoice | null>(null);
+  const priorOutfitReferenceRef = useRef<{ scope: string; reference: OutfitReference } | null>(null);
+  const visitedHotelRef = useRef<{ id: string; seenAt: number } | undefined>(undefined);
+  const [outfitHomeChoice, setOutfitHomeChoice] = useState<{ id: string; pickedAt: number } | null>(null);
   const [outfitSavePending, setOutfitSavePending] = useState(false);
   const [outfitSaveMessage, setOutfitSaveMessage] = useState<string | null>(null);
   const [gate, setGate] = useState<AccountGateState | null>(null);
@@ -790,6 +796,44 @@ export function useWeatherOnAppState() {
     };
   }, [appStateHydrated]);
 
+  const outfitOrigin = useMemo(() => resolveOutfitOrigin(weatherLocationMode, deviceLocationState, savedDestinations, nowMinuteTick), [weatherLocationMode, deviceLocationState, savedDestinations, nowMinuteTick]);
+  useEffect(() => {
+    if (smartCareScenario !== "travel" || weatherLocationMode !== "auto") visitedHotelRef.current = undefined;
+    else if (outfitOrigin?.kind === "hotel" && outfitOrigin.placeId) visitedHotelRef.current = { id: outfitOrigin.placeId, seenAt: nowMinuteTick };
+  }, [smartCareScenario, weatherLocationMode, outfitOrigin, nowMinuteTick]);
+
+  const outfitTrip = useMemo(() => {
+    // An editor search/selection is not a trip choice. Prefer an explicit saved
+    // destination-weather selection, otherwise the committed care plan only.
+    const explicitWeatherChoice = useDestinationWeather && Boolean(selectedSavedDestination);
+    const committed = smartCareEnabled ? savedDestinations.find(item => item.place.id === committedDepartureDestinationId && item.careEnabled) : undefined;
+    const directHomeChoice = outfitHomeChoice && nowMinuteTick >= outfitHomeChoice.pickedAt - 60_000 && nowMinuteTick - outfitHomeChoice.pickedAt <= 6 * 3_600_000
+      ? savedDestinations.find(item => item.place.id === outfitHomeChoice.id) : undefined;
+    const destination = explicitWeatherChoice ? selectedSavedDestination : committed ?? directHomeChoice;
+    if (!destination) return undefined;
+    const schedule = destination.schedulePreference;
+    const targetAt = getRouteArrivalTimeIso(schedule.targetArrivalTime, destination.place.timezone, nowMinuteTick, schedule.repeatEnabled, schedule.repeatDays) ?? undefined;
+    const timing = placeSearchOrigin && canScheduleTravelEstimate(destination.travelEstimate, nowMinuteTick)
+      ? getDestinationTiming(destination.travelEstimate, schedule, destination.place.timezone, nowMinuteTick, placeSearchOrigin.countryCode, destination.place.countryCode, placeSearchOrigin.locationId)
+      : undefined;
+    const explicitTripChoice = Boolean(outfitHomeChoice?.id === destination.place.id && nowMinuteTick - outfitHomeChoice.pickedAt >= -60_000 && nowMinuteTick - outfitHomeChoice.pickedAt <= 60 * 60_000);
+    const journey = resolveOutfitJourney({ destination, explicitWeatherChoice, explicitTripChoice, targetAt, departureAt: timing?.departureAt, arrivalAt: timing?.arrivalAt,
+      now: nowMinuteTick, origin: outfitOrigin, scenario: smartCareScenario, previouslyVisitedHotelId: visitedHotelRef.current && nowMinuteTick - visitedHotelRef.current.seenAt <= 24 * 3_600_000 ? visitedHotelRef.current.id : undefined, choice: outfitPurposeChoice });
+    return journey;
+  }, [useDestinationWeather, selectedSavedDestination, smartCareEnabled, savedDestinations, committedDepartureDestinationId, nowMinuteTick, placeSearchOrigin, outfitOrigin, smartCareScenario, outfitPurposeChoice, outfitHomeChoice]);
+  const outfitReferenceScope = JSON.stringify([userPreferenceProfile, canReadAccountData, accountLinked]);
+  useEffect(() => { priorOutfitReferenceRef.current = null; }, [outfitReferenceScope]);
+  const outfitTripOptions = useMemo(() => {
+    const reference = priorOutfitReferenceRef.current?.scope === outfitReferenceScope ? priorOutfitReferenceRef.current.reference : null;
+    const referenceItems = referenceForOutfitJourney(outfitTrip, reference, canReadAccountData ? savedOutfitSnapshot : null, outfitOrigin?.timezone, nowMinuteTick);
+    return { journey: outfitTrip, referenceItems };
+  }, [outfitTrip, outfitReferenceScope, canReadAccountData, savedOutfitSnapshot, outfitOrigin?.timezone, nowMinuteTick]);
+  const chooseOutfitVisitPurpose = useCallback((purpose: OutfitVisitPurpose | null) => {
+    if (!outfitTrip?.canChoosePurpose) return;
+    if (purpose !== null && !["commute", "school", "travel", "outdoor", "formal", "daily"].includes(purpose)) return;
+    setOutfitPurposeChoice(purpose ? { key: outfitTrip.key, purpose } : null);
+  }, [outfitTrip]);
+
   const state = useMemo(
     () => {
       const hasSavedDestination = savedDestinations.length > 0;
@@ -824,7 +868,8 @@ export function useWeatherOnAppState() {
         savedDestinations,
         notificationNow: Date.now(),
       });
-      return Platform.OS === "ios" || Platform.OS === "android" ? { ...base, ...buildTodayOutfit(base.weather, userPreferenceProfile, recommendationWardrobe, nowMinuteTick) } : base;
+      return Platform.OS === "ios" || Platform.OS === "android" ? { ...base, ...buildTodayOutfit(base.weather, userPreferenceProfile, recommendationWardrobe, nowMinuteTick,
+        !useDestinationWeather || base.weather.locationId === outfitTripOptions.journey?.destinationId ? outfitTripOptions : undefined) } : base;
     },
     [
       destinationCareEnabled,
@@ -843,6 +888,7 @@ export function useWeatherOnAppState() {
       weatherProviderResult,
       kmaAlertPresentation,
       nowMinuteTick,
+      outfitTripOptions,
     ],
   );
 
@@ -857,6 +903,14 @@ export function useWeatherOnAppState() {
       savedDestinations,
     );
   }, [committedDepartureDestinationId, savedDestinations, smartCareEnabled]);
+
+  useEffect(() => {
+    if (!["H1", "C1", "C4"].includes(route) || !outfitOrigin || !state.outfitContext?.reliable || !state.outfitContext.currentAvailable
+      || (outfitTrip && outfitTrip.stage !== "prepare")) return;
+    if (outfitOrigin.kind !== "home" && !(outfitOrigin.kind === "hotel" && smartCareScenario === "travel")) return;
+    const reference = makeOutfitReference(state.outfit, outfitOrigin.timezone, nowMinuteTick);
+    if (reference) priorOutfitReferenceRef.current = { scope: outfitReferenceScope, reference };
+  }, [outfitOrigin, state.outfit, state.outfitContext, outfitTrip, smartCareScenario, nowMinuteTick, outfitReferenceScope, route]);
 
   const homeState = useMemo(() => {
     const activeDestination = homeDepartureDestination;
@@ -901,8 +955,11 @@ export function useWeatherOnAppState() {
       savedDestinations,
       notificationNow: Date.now(),
     });
+    // Home's committed destination card stays independent of the editor.
+    // The outfit preview, however, must open the exact same outfit and weather
+    // evidence on C1/C4 even when a different saved destination is in preview.
     return Platform.OS === "ios" || Platform.OS === "android"
-      ? { ...base, ...buildTodayOutfit(base.weather, userPreferenceProfile, recommendationWardrobe, nowMinuteTick) }
+      ? { ...base, outfit: state.outfit, outfitContext: state.outfitContext }
       : base;
   }, [
     activeWeatherLocation.countryCode,
@@ -2081,6 +2138,7 @@ export function useWeatherOnAppState() {
     setPreviewDestinationCareEnabled(savedDestination.careEnabled);
     setDestinationSelectionReady(true);
     setUseDestinationWeather(false);
+    setOutfitHomeChoice({ id: savedDestination.place.id, pickedAt: Date.now() });
     // A direct Home choice supersedes an older native owner. The reconciliation
     // effect will replace or end that Activity from the new saved trip.
     departureActivitySyncRevisionRef.current += 1;
@@ -2112,6 +2170,7 @@ export function useWeatherOnAppState() {
         ? current.map((destination) => (destination.place.id === selectedDestinationPlace.id ? nextDestination : destination))
         : [nextDestination, ...current];
     });
+    if (careEnabled) setOutfitHomeChoice(null);
     setDepartureActivityIntentDestinationId((currentIntentDestinationId) => {
       if (careEnabled) return selectedDestinationPlace.id;
       return currentIntentDestinationId === selectedDestinationPlace.id ? null : currentIntentDestinationId;
@@ -2161,6 +2220,7 @@ export function useWeatherOnAppState() {
       return;
     }
     if (destinationSaved) {
+      setOutfitHomeChoice(current => nextCareEnabled || current?.id === selectedDestinationPlace.id ? null : current);
       updateSavedDestinations((current) =>
         current.map((destination) =>
           destination.place.id === selectedDestinationPlace.id ? { ...destination, careEnabled: nextCareEnabled, savedAtLabel: "업데이트됨", changeStatus: "updated" } : destination,
@@ -2193,6 +2253,7 @@ export function useWeatherOnAppState() {
       setRoute("O3");
       return;
     }
+    setOutfitHomeChoice(current => nextCareEnabled || current?.id === placeId ? null : current);
     updateSavedDestinations((current) =>
       current.map((destination) =>
         destination.place.id === placeId ? { ...destination, careEnabled: !destination.careEnabled, savedAtLabel: "업데이트됨", changeStatus: "updated" } : destination,
@@ -2764,6 +2825,7 @@ export function useWeatherOnAppState() {
     termsRequiredAccepted,
     locationReady,
     permissionReady,
+    chooseOutfitVisitPurpose,
     outfitSaved: canReadAccountData && isCurrentOutfitSaved(savedOutfitSnapshot, state.outfit, state.weather),
     savedOutfitSnapshot: canReadAccountData ? savedOutfitSnapshot : null,
     outfitSavePending,

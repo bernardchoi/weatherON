@@ -469,7 +469,7 @@ export function HomeScreen({
         {HOME_OUTFIT_CARD_VISIBLE ? (
           <>
             {cardSpacer}
-            <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone)} locationName={state.weather.locationName} weatherBasis={state.weather.locationId === state.destinationCare.originWeather.locationId ? translateText(originBasis) : translateText("목적지")} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
+            <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={summarizeHomeOutfit(state.outfit.decisionText, forecastNow, outfitAttributionWeather.timezone)} locationName={outfitAttributionWeather.locationName} weatherBasis={outfitAttributionWeather.locationId === state.destinationCare.originWeather.locationId ? translateText(originBasis) : translateText("목적지")} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
           </>
         ) : null}
 

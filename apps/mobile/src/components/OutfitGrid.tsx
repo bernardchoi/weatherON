@@ -34,7 +34,7 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
   const theme = useAppTheme();
   const ambient = useAmbientReadingSurface();
   const { width, height, fontScale } = useWindowDimensions();
-  const imageHeight = ambient && mainVisual ? height >= 900 ? 116 : width < 360 ? 100 : 110 : width < 390 ? 106 : 118;
+  const imageHeight = ambient && mainVisual ? compact ? (width < 360 ? 86 : 96) : height >= 900 ? 116 : width < 360 ? 100 : 110 : width < 390 ? 106 : 118;
   const entries = Object.entries(outfit.items)
     .filter(([, item]) => Boolean(item))
     .slice(0, maxItems);

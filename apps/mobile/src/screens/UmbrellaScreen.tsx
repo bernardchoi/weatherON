@@ -36,8 +36,12 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
   const peakRainProbability = getUmbrellaPeakRainProbability(rainBars);
   const windSpeed = getUmbrellaPeakWindSpeed(rainBars);
   const prioritizeShelter = umbrella.prioritizeShelter === true;
-  const umbrellaOptions = prioritizeShelter ? [] : getUmbrellaOptions(umbrella.level, windSpeed, ios ? umbrella.title : undefined);
-  const recommendedOption = umbrellaOptions.find((item) => item.recommended) ?? umbrellaOptions[0];
+  const umbrellaOptions = prioritizeShelter ? [] : getUmbrellaOptions(umbrella.title);
+  const recommendedOption = umbrellaOptions.find((item) => item.recommended);
+  const unknownAdvice = unavailable || umbrella.title === "강수 정보 확인 중";
+  const heroMeta = unknownAdvice ? "날씨를 다시 확인해 주세요" : prioritizeShelter
+    ? (peakWindow === "—" ? "실외 이동 보류" : `${peakWindow} · 실외 이동 보류`)
+    : recommendedOption ? (peakWindow === "—" ? recommendedOption.title : `${peakWindow} · ${recommendedOption.title}`) : "날씨를 다시 확인해 주세요";
 
   useEffect(() => {
     if (!umbrellaReviewed) onReviewUmbrella();
@@ -82,7 +86,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
           </View>
           <View style={[styles.heroCopy, stacked && styles.fullWidth]}>
             <View style={[styles.heroTopRow, ios && styles.iosHeroTopRow, ios && stacked && styles.iosHeroTopRowStacked]}>
-              {ios ? <Text style={[styles.heroTitle, { color: theme.text }, ambientVisual.heroTitle, styles.iosHeroTitle]}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text> : <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{unavailable ? "—" : getUmbrellaLevelLabel(umbrella.level)}</Text>}
+              {ios ? <Text style={[styles.heroTitle, { color: theme.text }, ambientVisual.heroTitle, styles.iosHeroTitle]}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text> : <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{unknownAdvice ? "—" : getUmbrellaLevelLabel(umbrella.level)}</Text>}
               <Pressable
                 accessibilityRole="button"
                 onPress={() => onOpenAlertSettings("H4", "umbrella")}
@@ -101,7 +105,7 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
               </Pressable>
             </View>
             {!ios && <Text style={[[styles.heroTitle, { color: theme.text }], native && ambientVisual.heroTitle]} numberOfLines={native ? undefined : 2}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text>}
-            {(!ios || unavailable) && <Text style={[[styles.heroMeta, { color: theme.muted }], native && ambientVisual.heroMeta]} numberOfLines={native ? undefined : 1}>{unavailable ? "날씨를 다시 확인해 주세요" : prioritizeShelter ? `${peakWindow} · 실외 이동 보류` : `${peakWindow} · ${recommendedOption?.title}`}</Text>}
+            {(!ios || unavailable) && <Text style={[[styles.heroMeta, { color: theme.muted }], native && ambientVisual.heroMeta]} numberOfLines={native ? undefined : 1}>{heroMeta}</Text>}
           </View>
         </View>
 
@@ -109,14 +113,14 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
           <>
             <View style={[styles.metricRow, stacked && styles.stacked]}>
               <MetricTile icon="clock" label="피크" value={peakWindow} theme={theme} tone={theme.sky} />
-              <MetricTile icon="drop" label="확률" value={`${peakRainProbability}%`} theme={theme} tone={theme.sky} />
-              <MetricTile icon="wind" label="최대 바람" value={`초속 ${windSpeed.toFixed(0)}m`} theme={theme} tone={getWindTone(windSpeed, theme)} />
+              <MetricTile icon="drop" label="확률" value={Number.isFinite(peakRainProbability) ? `${peakRainProbability}%` : "—"} theme={theme} tone={theme.sky} />
+              <MetricTile icon="wind" label="최대 바람" value={Number.isFinite(windSpeed) ? `초속 ${windSpeed.toFixed(0)}m` : "—"} theme={theme} tone={getWindTone(windSpeed, theme)} />
             </View>
 
             <Panel title="비 신호" theme={theme}>
               <ScrollView horizontal contentContainerStyle={[styles.chartBars, ios && styles.iosChartBars]}>
                 {rainBars.map((hour) => {
-                  const amount = formatUmbrellaRainAmount(hour.precipitationMm);
+                  const amount = hour.available?.precipitation === false ? "" : formatUmbrellaRainAmount(hour.precipitationMm);
                   const probability = hour.available?.rainProbability === false || !Number.isFinite(hour.rainProbabilityPct)
                     ? "—" : `${hour.rainProbabilityPct}%`;
                   return (
@@ -233,9 +237,9 @@ function getUmbrellaLevelLabel(level: P0ScreenProps["state"]["umbrella"]["level"
   return "불필요";
 }
 
-function getUmbrellaOptions(level: P0ScreenProps["state"]["umbrella"]["level"], windSpeed: number, decisionTitle?: string) {
-  // iOS uses one decision title rather than a second, independently derived
-  // recommendation. The comparison highlight must reflect that same decision.
+function getUmbrellaOptions(decisionTitle: string) {
+  // A comparison highlight must reflect the actual decision on both platforms;
+  // unknown measurements must not independently select a less safe option.
   const decisionKeys: Record<string, string> = {
     "우산 불필요": "none",
     "소형 우산 선택": "small",
@@ -244,7 +248,7 @@ function getUmbrellaOptions(level: P0ScreenProps["state"]["umbrella"]["level"], 
     "장우산 또는 우비 필요": "long",
     "우비 또는 방수 아우터 우선": "rainwear",
   };
-  const recommendedKey = decisionTitle === undefined ? getRecommendedOptionKey(level, windSpeed) : decisionKeys[decisionTitle];
+  const recommendedKey = decisionKeys[decisionTitle];
   const options = [
     { title: "우산 없이 이동", meta: "강수 낮음", key: "none" },
     { title: "소형 우산", meta: "약한 비·휴대성", key: "small" },
@@ -260,14 +264,6 @@ function getUmbrellaOptions(level: P0ScreenProps["state"]["umbrella"]["level"], 
   }));
 }
 
-function getRecommendedOptionKey(level: P0ScreenProps["state"]["umbrella"]["level"], windSpeed: number) {
-  if (level === "none") return "none";
-  if (windSpeed >= 8) return "rainwear";
-  if (level === "required") return "long";
-  if (level === "recommended") return "compact";
-  return "small";
-}
-
 function getUmbrellaTone(level: P0ScreenProps["state"]["umbrella"]["level"], theme: AppTheme) {
   if (level === "required") return theme.gold;
   if (level === "recommended") return theme.sky;
@@ -276,16 +272,20 @@ function getUmbrellaTone(level: P0ScreenProps["state"]["umbrella"]["level"], the
 }
 
 function getWindTone(windSpeed: number, theme: AppTheme) {
+  if (!Number.isFinite(windSpeed)) return theme.subtle;
   if (windSpeed >= 8) return theme.gold;
   if (windSpeed >= 4) return theme.sky;
   return theme.clear;
 }
 
 function getPeakRainWindow(items: UmbrellaRainSignal[]) {
-  if (items.length === 0) return "현재";
   const peakIndex = getUmbrellaPeakIndex(items);
-  const start = items[Math.max(0, peakIndex - 1)]?.time ?? items[peakIndex]?.time ?? "";
-  const end = items[Math.min(items.length - 1, peakIndex + 1)]?.time ?? start;
+  if (peakIndex < 0) return "—";
+  const peak = items[peakIndex];
+  const preceding = items[peakIndex - 1];
+  const following = items[peakIndex + 1];
+  const start = preceding && preceding.signalPercent > 0 ? preceding.time : peak.time;
+  const end = following && following.signalPercent > 0 ? following.time : peak.time;
   if (!start || start === end) return formatHour(start);
   return `${formatHour(start)}~${formatHour(end)}`;
 }

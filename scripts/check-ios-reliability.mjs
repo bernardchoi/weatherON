@@ -92,6 +92,23 @@ assert.deepEqual(restored.readNotificationIds, ["read-1"]);
 assert.equal((await migrated.api.readAppValue("weatheron.weatherProviderResult.v1", true)).current.current.tempC, 20);
 assert.equal(migrated.files.size, 0);
 const operationCount = migrated.state.operations;
+const weatherKey = "weatheron.weatherProviderResult.v1";
+const withPresence = (available) => ({ ...legacySnapshot,
+  current: { ...legacySnapshot.current, rainProbabilityAvailable: available, precipitationAvailable: available, windAvailable: available, atmosphere: { conditionAvailable: available } },
+  daily: [{ date: "2026-10-04", minTempC: 0, maxTempC: 0, rainProbabilityPct: 0, precipitationMm: 0, windMs: 0, condition: "clear", available: { minTemp: true, maxTemp: true, rainProbability: available, precipitation: available, wind: available } }],
+});
+await migrated.api.writeAppValue(weatherKey, { current: withPresence(false), destination: withPresence(true), destinationSnapshots: [], status: "ready" }, true);
+const cachedPresence = await migrated.api.readAppValue(weatherKey, true);
+for (const [role, expected] of [["current", false], ["destination", true]]) {
+  assert.equal(cachedPresence[role].current.precipitationMm, 0);
+  assert.equal(cachedPresence[role].current.rainProbabilityAvailable, expected);
+  assert.equal(cachedPresence[role].current.precipitationAvailable, expected);
+  assert.equal(cachedPresence[role].current.windAvailable, expected);
+  assert.equal(cachedPresence[role].current.atmosphere.conditionAvailable, expected);
+  assert.equal(cachedPresence[role].daily[0].available.precipitation, expected);
+  assert.equal(cachedPresence[role].daily[0].available.wind, expected);
+}
+
 migrated.db.close();
 
 // Inject at every SQL write/read in the migration transaction, including the

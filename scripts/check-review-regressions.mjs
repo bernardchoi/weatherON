@@ -290,3 +290,7 @@ for (const [date, utcHour] of [["2026-09-05", 13], ["2026-01-15", 14]]) {
 }
 db.close();
 console.log("Review regressions passed: storage failure/retry, durable photo replacement, notification races, overseas timezone/cache.");
+
+await import("./check-outfit-detail-save-layout.mjs");
+
+await import("./check-trip-aware-outfit.mjs");

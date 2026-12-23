@@ -46,6 +46,7 @@ export function normalizeKmaWeather(payload: KmaForecastResponse | KmaForecastIt
       feelsLikeAvailable: firstAvailable?.temp === true && hasNumber(firstBucket?.REH) && firstAvailable.wind,
       humidityAvailable: hasNumber(firstBucket?.REH),
       rainProbabilityAvailable: firstAvailable?.rainProbability === true,
+      precipitationAvailable: firstAvailable?.precipitation === true,
       windAvailable: firstAvailable?.wind === true,
       tempC: first?.tempC ?? 0,
       feelsLikeC: first ? calculateFeelsLikeC(first.tempC, firstHumidityPct, first.windMs) : 0,
@@ -103,7 +104,7 @@ function buildDaily(hourly: HourlyWeather[], sourceBuckets: Record<string, KmaBu
     const items = grouped[date];
     const buckets = Object.entries(sourceBuckets).filter(([time]) => time.startsWith(date.replace(/-/g, ""))).map(([,bucket]) => bucket);
     return {
-      available: { minTemp: buckets.every(bucket => hasNumber(bucket.TMP ?? bucket.TMN ?? bucket.TMX)), maxTemp: buckets.every(bucket => hasNumber(bucket.TMP ?? bucket.TMN ?? bucket.TMX)), rainProbability: buckets.every(bucket => hasNumber(bucket.POP)) },
+      available: { minTemp: buckets.every(bucket => hasNumber(bucket.TMP ?? bucket.TMN ?? bucket.TMX)), maxTemp: buckets.every(bucket => hasNumber(bucket.TMP ?? bucket.TMN ?? bucket.TMX)), rainProbability: buckets.every(bucket => hasNumber(bucket.POP)), precipitation: buckets.every(bucket => hasKmaPrecipitation(bucket.PCP)) || items.some(item => item.available?.precipitation && item.precipitationMm > 0), wind: buckets.some(bucket => hasNumber(bucket.WSD)) },
       date,
       minTempC: Math.min(...items.map((item) => item.tempC)),
       maxTempC: Math.max(...items.map((item) => item.tempC)),

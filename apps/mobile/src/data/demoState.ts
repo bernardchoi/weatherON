@@ -326,6 +326,10 @@ function getWeatherAtDeparture(weather: WeatherSnapshot, departureAt: Date, time
     ...weather,
     current: {
       ...weather.current,
+      rainProbabilityAvailable: closestHour.hour.available?.rainProbability,
+      precipitationAvailable: closestHour.hour.available?.precipitation,
+      windAvailable: closestHour.hour.available?.wind,
+      atmosphere: { conditionAvailable: closestHour.hour.available?.condition !== false && closestHour.hour.condition !== "unknown" },
       rainProbabilityPct: closestHour.hour.rainProbabilityPct,
       precipitationMm: closestHour.hour.precipitationMm,
       windMs: closestHour.hour.windMs,
