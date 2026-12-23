@@ -15,7 +15,7 @@ export type UmbrellaRecommendationOptions = {
    */
   forecastWindowHours?: number;
   /** A caller-supplied, timestamp-resolved near-term horizon. */
-  forecastHours?: readonly HourlyWeather[];
+  forecastHours?: readonly (HourlyWeather & { at?: number })[];
 };
 
 export function recommendUmbrella(weather: WeatherSnapshot, options: UmbrellaRecommendationOptions = {}): RecommendationState {
@@ -43,7 +43,12 @@ export function recommendUmbrella(weather: WeatherSnapshot, options: UmbrellaRec
   // certify dry conditions. Available future hours can still establish a
   // dry forecast when current observation fields are unavailable.
   const evidenceHours = hours.length ? hours : [current];
-  const rainCoverageComplete = evidenceHours.every(hour => Number.isFinite(hour.rainProbabilityPct) && Number.isFinite(hour.precipitationMm));
+  // A current-only observation cannot certify a requested hourly forecast.
+  // The native caller also represents missing intervals as unavailable rows;
+  // defensively check explicit timestamp sequences to handle sparse callers.
+  const requestedForecastComplete = options.forecastHours === undefined
+    || (options.forecastHours.length > 0 && !hasForecastTimeGap(options.forecastHours));
+  const rainCoverageComplete = requestedForecastComplete && evidenceHours.every(hour => Number.isFinite(hour.rainProbabilityPct) && Number.isFinite(hour.precipitationMm));
 
   if (!rainCoverageComplete && !hasWetCondition && !hasPositiveSignal) {
     return { level: "notice", title: "강수 정보 확인 중", reason: "가까운 시간대 강수 정보가 확인되면 우산 종류를 다시 안내" };
@@ -105,6 +110,29 @@ export function recommendUmbrella(weather: WeatherSnapshot, options: UmbrellaRec
     title: "소형 우산 선택",
     reason: `${timeRangeLabel}에 약한 비 가능성은 있으나 강도는 낮아 가벼운 대비로 충분`,
   };
+}
+
+function hasForecastTimeGap(hours: readonly (HourlyWeather & { at?: number })[]): boolean {
+  // Prefer the caller's timezone-resolved epoch. Support legacy ISO/clock
+  // inputs as well; midnight rollover is not an omitted interval.
+  const hourMs = 3_600_000;
+  const dayMs = 24 * hourMs;
+  let previous: number | undefined;
+  let previousClock = false;
+  let dayOffset = 0;
+  for (const hour of hours) {
+    const clock = hour.time.match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+    const clockOnly = !Number.isFinite(hour.at) && !!clock;
+    let at = Number.isFinite(hour.at) ? hour.at! : clockOnly ? (+clock![1] * 60 + +clock![2]) * 60_000 + dayOffset : Date.parse(hour.time);
+    if (previous !== undefined && clockOnly && previousClock && at < previous) {
+      dayOffset += dayMs;
+      at += dayMs;
+    }
+    if (!Number.isFinite(at) || (previous !== undefined && (clockOnly !== previousClock || at <= previous || at - previous > hourMs))) return true;
+    previous = at;
+    previousClock = clockOnly;
+  }
+  return false;
 }
 
 function getRecommendationHours(hours: HourlyWeather[], forecastWindowHours: number | undefined): HourlyWeather[] {

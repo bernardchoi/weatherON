@@ -29,7 +29,7 @@ assert.equal(recommendUmbrella(weather({ hourly: Array.from({ length: 6 }, (_, i
 assert.equal(recommendUmbrella(weather({ hourly: [hour(0, { condition: "hail" }), ...Array.from({ length: 5 }, (_, index) => hour(index + 1))] }), displayedWindow).prioritizeShelter, true, "near-term hail keeps shelter priority");
 assert.equal(recommendUmbrella(weather({ hourly: [hour(0, { rainProbabilityPct: 80, precipitationMm: 2, windMs: 8, condition: "rain" }), ...Array.from({ length: 5 }, (_, index) => hour(index + 1))] }), displayedWindow).title, "우비 또는 방수 아우터 우선");
 assert.equal(recommendUmbrella(weather({ hourly: [...Array.from({ length: 6 }, (_, index) => hour(index)), hour(6, { rainProbabilityPct: 90, precipitationMm: 12, windMs: 9, condition: "rain" })] })).title, "우비 또는 방수 아우터 우선", "Unscoped default retains the full forecast");
-assert.match(signalSource, /forecastHours\(weather\)[\s\S]*?hour\.at \+ hourMs > observedAt[\s\S]*?\.slice\(0, limit\)/, "Native window is timestamp-resolved, not raw-array slice");
+assert.match(signalSource, /forecastHours\(weather\)[\s\S]*?hour\.at \+ hourMs > observedAt[\s\S]*?hour\.at < endAt/, "Native window is timestamp-resolved and capped by elapsed time");
 assert.match(demoStateSource, /Platform.OS === "ios" \|\| Platform.OS === "android"\s+\? \{[^}]*forecastHours: getUmbrellaForecastHours\(activeWeather\)/, "Native recommendations receive the exact chart horizon");
 console.log("PASS umbrella window: displayed 0%/0mm stays dry; measured/current rain, unavailable data, wind rainwear, and near-term hail remain distinct.");
 
@@ -127,3 +127,63 @@ for (const known of [false, true]) {
   assert.equal(recommendUmbrella(next.weather).title, known ? "우산 불필요" : "강수 정보 확인 중");
 }
 console.log("PASS normalized KMA/Open-Meteo/WeatherKit unknown vs true zero; partial data and flags, current/first-hour merge, dry/unknown peak, verified rain and hail.");
+
+// Entire absent hourly rows cannot certify dryness or extend the six-hour
+// window. Real, short contiguous forecasts remain valid; don't pad their tail.
+const omitted = kma(kmaHour("1000", dry), kmaHour("1200", dry));
+const partial = headline(omitted);
+assert.equal(partial.advice.title, "강수 정보 확인 중");
+assert.equal(partial.rows.length, 3);
+assert.equal(partial.rows[1].time, "11:00");
+assert.equal(partial.rows[1].available.rainProbability, false);
+assert.equal(partial.rows[1].available.precipitation, false);
+assert.ok(Number.isNaN(partial.rows[1].signalPercent));
+assert.equal(partial.rows[0].rainProbabilityPct, 0);
+assert.equal(partial.rows[2].rainProbabilityPct, 0);
+assert.equal(partial.peak, -1);
+assert.equal(headline(kmaZero).advice.title, "우산 불필요");
+assert.equal(headline(kmaZero).rows.length, 2, "do not fabricate unrequested trailing rows");
+assert.equal(headline(kma(kmaHour("1000", dry), kmaHour("1200", wet))).advice.title, "3단 우산 추천");
+const currentDryOnly = { ...kmaZero, hourly: [] };
+const currentOnly = headline(currentDryOnly);
+assert.equal(currentOnly.advice.title, "강수 정보 확인 중");
+assert.equal(currentOnly.rows.length, 1);
+assert.equal(currentOnly.rows[0].time, "", "chart labels observation as current");
+assert.equal(currentOnly.rain, 0, "known current zero remains a measured zero");
+assert.equal(headline({ ...currentDryOnly, current: { ...currentDryOnly.current, condition: "rain", precipitationMm: 2, precipitationAvailable: true, atmosphere: { conditionAvailable: true, precipitationMm: 2 } } }).advice.title, "3단 우산 추천");
+const midGapHail = { ...omitted, hourly: omitted.hourly.map((h,i)=>i===1 ? {...h, condition:"hail", available:{...h.available,condition:true}} : h) };
+assert.equal(headline(midGapHail).advice.prioritizeShelter, true);
+const tail = kma(kmaHour("1000", dry), kmaHour("1200", dry), kmaHour("1300", dry), kmaHour("1400", dry), kmaHour("1500", dry), kmaHour("1600", wet));
+const bounded = headline(tail);
+assert.equal(bounded.rows.length, 6);
+assert.equal(bounded.advice.title, "강수 정보 확인 중");
+assert.equal(bounded.rain, 0, "far-out rain after six slots must not leak into the chart");
+const nextTime = v => ({ ...kmaZero.hourly[0], time:v });
+const future = { ...kmaZero, observedAt: now, hourly: [nextTime("2026-12-23T12:00:00+09:00"), nextTime("2026-12-23T13:00:00+09:00")] };
+const leading = headline(future);
+assert.equal(leading.advice.title, "강수 정보 확인 중");
+assert.equal(leading.rows[0].time, "");
+assert.equal(leading.rows[1].time, "11:00");
+assert.ok(Number.isNaN(leading.rows[1].rainProbabilityPct), "current observation never fills a future gap");
+const immediatelyNext = headline({ ...future, hourly: [nextTime("2026-12-23T11:00:00+09:00"), nextTime("2026-12-23T12:00:00+09:00")] });
+assert.equal(immediatelyNext.advice.title, "우산 불필요");
+assert.equal(immediatelyNext.rows.length, 3, "a current observation and next two consecutive forecasts");
+const far = headline({ ...future, hourly: [nextTime("2026-12-23T20:00:00+09:00")] });
+assert.equal(far.advice.title, "강수 정보 확인 중");
+assert.equal(far.rows.length, 1);
+assert.equal(recommendUmbrella(omitted, {forecastHours: [nextTime("10:00"), nextTime("12:00")]}).title, "강수 정보 확인 중", "explicit sparse caller guarded even without placeholders");
+const timeline = (observedAt, timezone, times) => ({ ...kmaZero, observedAt, timezone, hourly: times.map(nextTime) });
+const midnight = timeline("2026-12-23T23:20:00+09:00","Asia/Seoul",["2026-12-23T23:00:00+09:00","2026-12-24T01:00:00+09:00"]);
+assert.equal(headline(midnight).rows[1].time, "00:00");
+assert.equal(headline(midnight).advice.title, "강수 정보 확인 중");
+const dstForward = timeline("2026-03-08T01:15:00-05:00", "America/New_York", ["2026-03-08T01:00:00-05:00","2026-03-08T03:00:00-04:00","2026-03-08T04:00:00-04:00"]);
+assert.equal(headline(dstForward).rows.length, 3);
+assert.equal(headline(dstForward).advice.title, "우산 불필요", "spring-forward skipped clock hour is not missing data");
+const dstBack = timeline("2026-11-01T00:15:00-04:00", "America/New_York", ["2026-11-01T00:00:00-04:00","2026-11-01T01:00:00-04:00","2026-11-01T01:00:00-05:00","2026-11-01T02:00:00-05:00"]);
+assert.equal(headline(dstBack).rows.length, 4);
+assert.equal(headline(dstBack).advice.title, "우산 불필요", "repeated DST hour remains separate");
+const dstMissing = {...dstBack, hourly: dstBack.hourly.filter((_,i)=>i!==2)};
+assert.equal(headline(dstMissing).advice.title, "강수 정보 확인 중");
+assert.equal(headline(dstMissing).rows.length, 4);
+assert.equal(headline(dstMissing).rows[2].available.rainProbability, false);
+console.log("PASS hourly coverage: omitted/leading/far/empty/contiguous rows, current-only observations, retained wet/hail, fixed elapsed horizon, midnight, daylight-saving transitions.");

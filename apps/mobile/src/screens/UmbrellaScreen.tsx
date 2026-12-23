@@ -119,12 +119,12 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
 
             <Panel title="비 신호" theme={theme}>
               <ScrollView horizontal contentContainerStyle={[styles.chartBars, ios && styles.iosChartBars]}>
-                {rainBars.map((hour) => {
+                {rainBars.map((hour, index) => {
                   const amount = hour.available?.precipitation === false ? "" : formatUmbrellaRainAmount(hour.precipitationMm);
                   const probability = hour.available?.rainProbability === false || !Number.isFinite(hour.rainProbabilityPct)
                     ? "—" : `${hour.rainProbabilityPct}%`;
                   return (
-                    <View key={hour.time} accessible accessibilityRole="text"
+                    <View key={`${hour.time}-${index}`} accessible accessibilityRole="text"
                       style={[styles.barColumn, { minWidth: Math.ceil(48 * Math.max(1, fontScale)) }]}>
                       <View style={[styles.barTrack, ios && styles.iosBarTrack, { backgroundColor: theme.cardStrong }]}>
                         <View style={[styles.barFill, {

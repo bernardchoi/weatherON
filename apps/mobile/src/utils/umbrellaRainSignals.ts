@@ -1,5 +1,5 @@
 import { UMBRELLA_FORECAST_WINDOW_HOURS, getUmbrellaCurrentHour, normalizeUmbrellaHour, umbrellaMaximum, type HourlyWeather, type WeatherSnapshot } from "@weatheron/shared";
-import { forecastHours } from "./homeOuting";
+import { forecastHours, forecastTime, type ForecastHour } from "./homeOuting";
 
 const hourMs = 60 * 60 * 1000;
 
@@ -7,25 +7,53 @@ export type UmbrellaRainSignal = HourlyWeather & {
   signalPercent: number;
 };
 
-// The chart and the recommendation share the same timestamp-resolved window.
-// An elapsed provider hour therefore cannot influence an unseen future chart.
-export function getUmbrellaForecastHours(weather: WeatherSnapshot, limit = UMBRELLA_FORECAST_WINDOW_HOURS): HourlyWeather[] {
+// The chart and recommendation share an elapsed-time window, not a row-count
+// window. Missing intervals stay visible as unknown; do not extend the window
+// to compensate for a missing row or extrapolate beyond the last supplied hour.
+export function getUmbrellaForecastHours(weather: WeatherSnapshot, limit = UMBRELLA_FORECAST_WINDOW_HOURS): ForecastHour[] {
   const observedAt = Date.parse(weather.observedAt);
-  if (!Number.isFinite(observedAt)) return [];
-  return forecastHours(weather)
-    .filter((hour) => hour.at + hourMs > observedAt)
-    .slice(0, limit)
-    .map(({ at: _at, ...hour }) => hour);
+  if (!Number.isFinite(observedAt) || !Number.isFinite(limit) || limit < 1) return [];
+  const eligible = forecastHours(weather).filter(hour => hour.at + hourMs > observedAt);
+  if (!eligible.length) return [];
+  const firstAt = eligible[0].at;
+  // If the feed starts at the next hour, the current observation covers now.
+  // If starts later, recover the leading missing hourly slots without inventing
+  // a local UTC offset. Actual epoch intervals also handle midnight/DST.
+  const startAt = firstAt - Math.max(0, Math.ceil((firstAt - observedAt) / hourMs) - 1) * hourMs;
+  const endAt = startAt + Math.floor(limit) * hourMs;
+  const bounded = eligible.filter(hour => hour.at < endAt);
+  if (!bounded.length) return [];
+  const result: ForecastHour[] = [];
+  let expectedAt = startAt;
+  for (const hour of bounded) {
+    while (expectedAt < hour.at && expectedAt < endAt) {
+      result.push({
+        at: expectedAt,
+        time: forecastTime(expectedAt, weather).split(" ").at(-1) ?? "",
+        tempC: NaN, rainProbabilityPct: NaN, precipitationMm: NaN, windMs: NaN,
+        condition: "unknown", available: { temp: false, rainProbability: false, precipitation: false, wind: false, condition: false },
+      });
+      expectedAt += hourMs;
+    }
+    result.push(hour);
+    expectedAt = Math.max(expectedAt, hour.at + hourMs);
+  }
+  return result;
 }
 
 export function buildUmbrellaRainSignals(weather: WeatherSnapshot, limit = UMBRELLA_FORECAST_WINDOW_HOURS): UmbrellaRainSignal[] {
-  const hourly = getUmbrellaForecastHours(weather, limit).map(hour => normalizeUmbrellaHour(hour, !weather.stale));
+  const resolved = getUmbrellaForecastHours(weather, limit);
+  const hourly = resolved.map(hour => normalizeUmbrellaHour(hour, !weather.stale));
   const currentAsHour = getUmbrellaCurrentHour(weather);
 
-  if (hourly.length === 0) return [withRainSignal(currentAsHour)];
+  if (hourly.length === 0) return [withRainSignal({ ...currentAsHour, time: "" })];
 
-  // 추천은 current와 hourly를 모두 보므로 첫 시간대에도 현재 관측 신호를 합쳐
-  // 추천 카드와 그래프가 서로 다른 결론을 보여주지 않게 한다.
+  // A future gap must not be filled with the current observation. Keep the
+  // observed signal separate when the first forecast interval is in the future.
+  const observedAt = Date.parse(weather.observedAt);
+  if (resolved[0].at > observedAt) return [withRainSignal({ ...currentAsHour, time: "" }), ...hourly.map(withRainSignal)];
+
+  // Merge current observation with its own overlapping forecast interval only.
   const first = hourly[0];
   const rainProbabilityPct = umbrellaMaximum([first.rainProbabilityPct, currentAsHour.rainProbabilityPct]);
   const precipitationMm = umbrellaMaximum([first.precipitationMm, currentAsHour.precipitationMm]);
