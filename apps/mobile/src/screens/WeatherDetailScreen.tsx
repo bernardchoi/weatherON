@@ -1,3 +1,4 @@
+import { getWeatherObservationTime } from "@weatheron/shared";
 import { AdaptiveFactGrid } from "../components/AdaptiveFactGrid";
 import { WeatherAttributionFooter } from "../components/ProviderAttribution";
 import { forecastTime, snapshotReliable } from "../utils/homeOuting";
@@ -138,7 +139,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
           {native ? (
             <Text testID="weather-observation-time" style={{ color: theme.muted }}>
               {currentUnavailable ? "날씨 확인 중" : observationLabel}
-              {currentUnavailable ? null : ` · ${forecastTime(Date.parse(weather.observedAt), weather)}`}
+              {currentUnavailable ? null : ` · ${forecastTime(getWeatherObservationTime(weather), weather)}`}
             </Text>
           ) : null}
           {native ? (

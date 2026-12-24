@@ -1,4 +1,4 @@
-import { buildOutfitCommentary, type HourlyWeather, type WeatherSnapshot } from "@weatheron/shared";
+import { getWeatherObservationTime, buildOutfitCommentary, type HourlyWeather, type WeatherSnapshot } from "@weatheron/shared";
 import { judgePreparationConditions, judgeThermal, thermalPreparation, validTemperature, validMeasure } from "../../../../packages/shared/src/rules/thermalJudgment";
 import { addZonedCalendarDays, createDateAtTimeInZone, getZonedDateTimeParts, parseDateTimeInZone } from "./zonedDateTime";
 
@@ -14,7 +14,7 @@ function validZone(zone: string) {
 
 export function snapshotReliable(weather: WeatherSnapshot | undefined, now = Date.now()) {
   if (!weather || weather.locationUnverified || weather.stale || weather.source === "fallback" || weather.source === "cache") return false;
-  const age = now - Date.parse(weather.observedAt);
+  const age = now - getWeatherObservationTime(weather);
   // KMA reports the beginning of the forecast hour, not the fetch time.
   const validFor = weather.source === "kma" ? hourMs : 15 * 60_000;
   return Number.isFinite(age) && age >= -60_000 && age < validFor;
@@ -23,9 +23,10 @@ export function snapshotReliable(weather: WeatherSnapshot | undefined, now = Dat
 export function forecastHours(weather: WeatherSnapshot | undefined): ForecastHour[] {
   if (!weather) return [];
   const zone = weather.timezone ?? (weather.countryCode === "KR" ? "Asia/Seoul" : weather.countryCode === "JP" ? "Asia/Tokyo" : undefined);
-  if (!zone || !validZone(zone) || !Number.isFinite(Date.parse(weather.observedAt))) return [];
+  const observationAt = getWeatherObservationTime(weather);
+  if (!zone || !validZone(zone) || !Number.isFinite(observationAt)) return [];
   try {
-    let day = getZonedDateTimeParts(new Date(weather.observedAt), zone);
+    let day = getZonedDateTimeParts(new Date(observationAt), zone);
     let previous = -Infinity;
     const seen = new Set<number>();
     return weather.hourly.flatMap(hour => {
@@ -37,7 +38,12 @@ export function forecastHours(weather: WeatherSnapshot | undefined): ForecastHou
           at = createDateAtTimeInZone(day, hour.time, zone).getTime();
         }
       } else if (/^\d{4}-\d{2}-\d{2}T/.test(hour.time)) {
-        at = parseDateTimeInZone(hour.time, zone).getTime();
+        // Older Open-Meteo caches may still carry bare provider clocks plus
+        // their response offset. New normalized rows carry explicit offsets.
+        const providerOffset = weather.observedAtUtcOffsetSeconds;
+        at = typeof providerOffset === "number" && Number.isInteger(providerOffset) && Math.abs(providerOffset) <= 18 * 3600
+          ? getWeatherObservationTime({ observedAt: hour.time, observedAtUtcOffsetSeconds: providerOffset })
+          : parseDateTimeInZone(hour.time, zone).getTime();
       } else return [];
       previous = at;
       if (!Number.isFinite(at) || seen.has(at)) return [];

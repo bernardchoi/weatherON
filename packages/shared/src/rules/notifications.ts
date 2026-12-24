@@ -1,6 +1,6 @@
 import type { DestinationAlertCondition, DestinationCare, NotificationRule, NotificationRuleEvaluation } from "../types/recommendation";
 import type { WeatherSnapshot } from "../types/weather";
-import { getForecastLocalDate } from "../weather/timezone";
+import { getForecastLocalDate, getWeatherObservationTime } from "../weather/timezone";
 import { RULE_VERSION } from "./constants";
 import { recommendShoes } from "./shoes";
 import { recommendUmbrella } from "./umbrella";
@@ -320,7 +320,7 @@ function getHeatwaveSignal(weather: WeatherSnapshot, options: NotificationEvalua
   // 미래 체감온도는 공통 예보 계약에 없다. 33/35℃는 앱의 일반 기온 안내
   // 구간이며, 공급자 feels-like나 기상청 체감온도 특보 기준으로 해석하지 않는다.
   const timeZone = getForecastTimeZone(weather, options);
-  const nowMs = options.nowMs ?? Date.parse(weather.observedAt);
+  const nowMs = options.nowMs ?? getWeatherObservationTime(weather);
   if (!timeZone || !Number.isFinite(nowMs) || weather.stale || weather.source === "fallback") return undefined;
   const nowDate = getForecastLocalDate(new Date(nowMs).toISOString(), timeZone);
   const localHour = Number(new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date(nowMs)));

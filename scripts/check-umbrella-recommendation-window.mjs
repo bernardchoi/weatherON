@@ -40,7 +40,7 @@ function bundle(file) {
   new Function("module", "exports", buildSync({ entryPoints: [file], bundle: true, platform: "node", format: "cjs", write: false }).outputFiles[0].text)(module, module.exports);
   return module.exports;
 }
-const { normalizeKmaWeather, normalizeOpenMeteoWeather, normalizeWeatherKitWeather } = bundle("packages/shared/src/index.ts");
+const { normalizeKmaWeather, normalizeOpenMeteoWeather, normalizeWeatherKitWeather, getWeatherObservationTime } = bundle("packages/shared/src/index.ts");
 const signals = bundle("apps/mobile/src/utils/umbrellaRainSignals.ts");
 const { buildUmbrellaRainSignals, getUmbrellaForecastHours, getUmbrellaPeakRainProbability, getUmbrellaPeakWindSpeed, getUmbrellaPeakIndex } = signals;
 const now = "2026-12-23T10:15:00+09:00";
@@ -187,3 +187,70 @@ assert.equal(headline(dstMissing).advice.title, "강수 정보 확인 중");
 assert.equal(headline(dstMissing).rows.length, 4);
 assert.equal(headline(dstMissing).rows[2].available.rainProbability, false);
 console.log("PASS hourly coverage: omitted/leading/far/empty/contiguous rows, current-only observations, retained wet/hail, fixed elapsed horizon, midnight, daylight-saving transitions.");
+
+// Cross-zone observation/time-axis contract: exercise the actual provider,
+// cached snapshots and native recommendation under multiple host timezones.
+const { snapshotReliable, forecastHours: resolveHours } = bundle("apps/mobile/src/utils/homeOuting.ts");
+const providerDry = time => ({
+  current: { time, temperature_2m: 10, precipitation: 0, wind_speed_10m: 0, weather_code: 0 },
+  hourly: { time: [time.slice(0, 13) + ":00"], precipitation_probability: [0], precipitation: [0], wind_speed_10m: [0] },
+});
+for (const [zone, countryCode, clock, utc, offset] of [
+  ["Asia/Seoul", "KR", "2026-12-23T10:15", "2026-12-23T01:15:00Z", 32400],
+  ["Asia/Tokyo", "JP", "2026-12-23T00:15", "2026-12-22T15:15:00Z", 32400],
+  ["America/Los_Angeles", "GLOBAL", "2026-12-23T23:15", "2026-12-24T07:15:00Z", -28800],
+  ["Asia/Kathmandu", "GLOBAL", "2026-12-23T10:15", "2026-12-23T04:30:00Z", 20700],
+  ["Australia/Sydney", "GLOBAL", "2026-12-23T10:15", "2026-12-22T23:15:00Z", 39600],
+]) {
+  const opt = { ...config, timezone: zone, countryCode };
+  for (const payload of [providerDry(clock), {...providerDry(clock), utc_offset_seconds: offset}]) {
+    const normalized = normalizeOpenMeteoWeather(payload, opt);
+    assert.equal(Date.parse(normalized.observedAt), Date.parse(utc), zone);
+    const cachedWall = { ...normalized, observedAt: clock };
+    for (const snapshot of [normalized, cachedWall]) {
+      assert.equal(getWeatherObservationTime(snapshot), Date.parse(utc), zone);
+      assert.equal(snapshotReliable(snapshot, Date.parse(utc) + 1000), true, zone);
+      assert.equal(resolveHours(snapshot).length, 1, zone);
+      assert.equal(headline(snapshot).advice.title, "우산 불필요", zone);
+      assert.equal(headline(snapshot).rain, 0, zone);
+    }
+  }
+}
+const repeated = { observedAt: "2026-11-01T01:15:30.250", timezone: "America/New_York", countryCode: "GLOBAL" };
+assert.ok(Number.isNaN(getWeatherObservationTime(repeated)), "ambiguous fall-back wall time without offset");
+assert.equal(getWeatherObservationTime({...repeated, observedAtUtcOffsetSeconds: -14400}), Date.parse("2026-11-01T05:15:30.250Z"));
+assert.equal(getWeatherObservationTime({...repeated, observedAtUtcOffsetSeconds: -18000}), Date.parse("2026-11-01T06:15:30.250Z"));
+assert.ok(Number.isNaN(getWeatherObservationTime({...repeated, observedAt: "2026-03-08T02:15"})), "nonexistent spring-forward wall time");
+assert.ok(Number.isNaN(getWeatherObservationTime({...repeated, observedAt: "2026-02-30T10:00"})), "invalid calendar date");
+assert.ok(Number.isNaN(getWeatherObservationTime({...repeated, timezone: "unknown"})), "unknown location zone");
+assert.equal(getWeatherObservationTime({...repeated, observedAt: "2026-11-01T01:15:30.250-05:00", observedAtUtcOffsetSeconds: -14400}), Date.parse("2026-11-01T06:15:30.250Z"), "explicit timestamp wins");
+const ambiguous = normalizeOpenMeteoWeather(providerDry("2026-11-01T01:15"), {...config, countryCode:"GLOBAL", timezone:"America/New_York"});
+assert.equal(ambiguous.stale, true);
+assert.equal(ambiguous.observedAt, "");
+assert.equal(headline(ambiguous).advice.title, "강수 정보 확인 중");
+console.log("PASS provider/legacy observation timezone, positive and negative/fractional offsets, date rollover, DST ambiguity, invalid inputs.");
+
+for (const test of [
+  { date:"2027-03-14", hours:["01","02","03"], offset:-18000, expected:["06","07","08"], labels:["01:00","03:00","04:00"] },
+  { date:"2027-11-07", hours:["00","01","02"], offset:-14400, expected:["04","05","06"], labels:["00:00","01:00","01:00"] },
+]) {
+  const clocks = test.hours.map(hour => `${test.date}T${hour}:00`);
+  const opt={...config, countryCode:"GLOBAL", timezone:"America/New_York"};
+  const payload={ ...providerDry(`${test.date}T${test.hours[0]}:15`), utc_offset_seconds:test.offset,
+    hourly:{time:clocks, precipitation_probability:[0,0,0], precipitation:[0,0,0], wind_speed_10m:[0,0,0]} };
+  const expected=test.expected.map(hour=>Date.parse(`${test.date}T${hour}:00:00Z`));
+  const snapshot=normalizeOpenMeteoWeather(payload,opt);
+  const legacy={...snapshot,hourly:snapshot.hourly.map((h,i)=>({...h,time:clocks[i]}))};
+  const overridden=normalizeOpenMeteoWeather(payload,{...opt,observedAt:snapshot.observedAt});
+  for (const weather of [snapshot,legacy,overridden]) {
+    assert.deepEqual(resolveHours(weather).map(h=>h.at),expected,"Open-Meteo fixed offset means consecutive real hours across DST");
+    assert.deepEqual(headline(weather).rows.map(h=>h.time),test.labels,"display destination IANA clock, including both repeated hours");
+    assert.equal(headline(weather).advice.title,"우산 불필요");
+    const missing={...weather,hourly:weather.hourly.filter((_,i)=>i!==1)};
+    const partial=headline(missing);
+    assert.equal(partial.rows.length,3);
+    assert.equal(partial.rows[1].available.rainProbability,false);
+    assert.equal(partial.advice.title,"강수 정보 확인 중");
+  }
+}
+console.log("PASS real provider fixed-offset hour timestamps across spring/fall DST, duplicate labels, actual zero and omitted rows.");

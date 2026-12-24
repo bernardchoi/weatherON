@@ -1,5 +1,6 @@
 import type { DailyWeather, HourlyWeather, WeatherSnapshot } from "../types/weather";
 import { conditionFromOpenMeteo } from "./condition";
+import { getWeatherObservationTime } from "./timezone";
 import type { LifestyleIndexResponse, OpenMeteoResponse, WeatherNormalizeOptions } from "./types";
 
 export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: WeatherNormalizeOptions): WeatherSnapshot {
@@ -20,14 +21,25 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
   const precipitation = [current.precipitation, current.rain, current.showers, current.snowfall].find(value => typeof value === "number" && Number.isFinite(value) && value >= 0);
   const precipitationMm = precipitation ?? 0;
 
+  const observed = options.observedAt ?? current.time;
+  const providerOffset = options.observedAt === undefined ? payload.utc_offset_seconds : undefined;
+  const observationTime = observed ? getWeatherObservationTime({ ...options, observedAt: observed, observedAtUtcOffsetSeconds: providerOffset }) : NaN;
+  // Preserve explicit provider offsets; otherwise store an unambiguous instant.
+  // Missing times keep the legacy epoch sentinel; ambiguous or invalid clocks
+  // must not become a seemingly fresh observation.
+  const observedAt = !observed ? new Date(0).toISOString()
+    : !Number.isFinite(observationTime) ? ""
+    : /(?:Z|[+-]\d{2}:?\d{2})$/u.test(observed) ? observed
+    : observedWithOffset(observed, observationTime);
+
   return {
     id: `weather-${options.locationId}-${options.observedAt ?? current.time ?? "current"}`,
     locationId: options.locationId,
     locationName: options.locationName,
     countryCode: options.countryCode,
     timezone: options.timezone,
-    observedAt: options.observedAt ?? observedTime(current.time, payload.utc_offset_seconds),
-    observedAtUtcOffsetSeconds: options.observedAt === undefined ? payload.utc_offset_seconds : undefined,
+    observedAt,
+    observedAtUtcOffsetSeconds: providerOffset,
     current: {
       atmosphere: {
         kind: [95, 96, 99].includes(current.weather_code ?? -1) ? "thunder" : [45, 48].includes(current.weather_code ?? -1) ? "fog" : undefined,
@@ -49,10 +61,10 @@ export function normalizeOpenMeteoWeather(payload: OpenMeteoResponse, options: W
       humidityPct: humidity ?? 0,
       uvIndex: current.uv_index ?? payload.hourly?.uv_index?.[index],
     },
-    hourly,
+    hourly: normalizeFixedOffsetHours(hourly, payload.utc_offset_seconds, options),
     daily,
     source: "openmeteo",
-    stale: options.stale ?? false,
+    stale: (options.stale ?? false) || Boolean(observed && !Number.isFinite(observationTime)),
   };
 }
 
@@ -70,15 +82,35 @@ export function applyLifestyleIndex(snapshot: WeatherSnapshot, payload: Lifestyl
   };
 }
 
-// Preserve the provider's wall time and disambiguate it for Date.parse on
-// devices in another zone. Already offset-aware values pass through intact.
-function observedTime(time?: string, utcOffsetSeconds?: number): string {
-  if (!time) return new Date(0).toISOString();
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/u.test(time) || utcOffsetSeconds === undefined ||
-      !Number.isInteger(utcOffsetSeconds) || utcOffsetSeconds % 60 !== 0 || Math.abs(utcOffsetSeconds) > 18 * 3600) return time;
-  const minutes = Math.abs(utcOffsetSeconds) / 60;
-  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
-  return `${time}${utcOffsetSeconds < 0 ? "-" : "+"}${hours}:${String(minutes % 60).padStart(2, "0")}`;
+// Keep the provider's calendar date for existing readers that display it,
+// while adding an explicit offset so Date.parse is independent of the device.
+function observedWithOffset(wall: string, epoch: number): string {
+  const minutes = (Date.parse(`${wall}Z`) - epoch) / 60_000;
+  if (!Number.isInteger(minutes) || Math.abs(minutes) > 18 * 60) return new Date(epoch).toISOString();
+  const magnitude = Math.abs(minutes);
+  return `${wall}${minutes < 0 ? "-" : "+"}${String(Math.floor(magnitude / 60)).padStart(2, "0")}:${String(magnitude % 60).padStart(2, "0")}`;
+}
+
+// Open-Meteo encodes every ISO hour in the single response offset, even
+// across DST. Decode that instant first; format each hour in the requested
+// IANA zone for screens that display its local clock directly.
+function normalizeFixedOffsetHours(hours: HourlyWeather[], offset: number | undefined, options: WeatherNormalizeOptions): HourlyWeather[] {
+  if (typeof offset !== "number" || !Number.isInteger(offset) || Math.abs(offset) > 18 * 3600) return hours;
+  const zone = options.timezone ?? (options.countryCode === "KR" ? "Asia/Seoul" : options.countryCode === "JP" ? "Asia/Tokyo" : undefined);
+  let formatter: Intl.DateTimeFormat | undefined;
+  if (zone) {
+    try {
+      formatter = new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+    } catch { /* Preserve the known provider instant if the display zone is unavailable. */ }
+  }
+  return hours.map(hour => {
+    const epoch = getWeatherObservationTime({ observedAt: hour.time, observedAtUtcOffsetSeconds: offset });
+    if (!Number.isFinite(epoch)) return { ...hour, time: "" };
+    if (!formatter) return { ...hour, time: new Date(epoch).toISOString() };
+    const p = Object.fromEntries(formatter.formatToParts(new Date(epoch)).map(part => [part.type, part.value]));
+    const wall = `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`;
+    return { ...hour, time: observedWithOffset(wall, epoch) };
+  });
 }
 
 function buildHourly(payload: OpenMeteoResponse, conditionProfile: WeatherNormalizeOptions["conditionProfile"]): HourlyWeather[] {

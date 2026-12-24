@@ -1,3 +1,4 @@
+import { getWeatherObservationTime } from "@weatheron/shared";
 import { AppleWeatherFooter } from "../components/ProviderAttribution";
 import React from "react";
 import { Image, Linking, Platform, StyleSheet, Text, View } from "../localization/react-native";
@@ -26,7 +27,7 @@ export function IosRainForecastScreen({ state, rainForecastContext, onGoBack, al
       <Text style={{ color: theme.text, fontSize: 22, lineHeight: 30, fontWeight: "600" }}>{forecast.title}</Text>
       <Text style={{ color: theme.muted, fontSize: 12 }}>확인 구간 · {forecast.range}</Text>
       {forecast.missing ? <Text style={{ color: theme.muted }}>일부 시간 예보 없음 · 빈 구간은 강수 없음이 아니에요</Text> : null}
-      {!forecast.bars.length && weather && forecast.usable ? <Text style={{ color: theme.muted }}>{forecastTime(Date.parse(weather.observedAt), weather)} 현재 날씨 기준 · 시간별 미래 예보가 아니에요</Text> : null}
+      {!forecast.bars.length && weather && forecast.usable ? <Text style={{ color: theme.muted }}>{forecastTime(getWeatherObservationTime(weather), weather)} 현재 날씨 기준 · 시간별 미래 예보가 아니에요</Text> : null}
     </View>
     {weather ? <IosRainForecastChart key={`${weather.locationId}:${rainForecastContext?.targetAt ?? "current"}`} weather={weather} context={rainForecastContext} now={now} forecast={forecast} /> : null}
     {Platform.OS === "ios" && (!permissionReady || !smartCareEnabled) ? (
@@ -55,7 +56,7 @@ export function IosRainForecastScreen({ state, rainForecastContext, onGoBack, al
     </FeedbackPressable>}
     <View style={{ gap: 6 }}>
       <Text style={{ color: theme.muted, fontSize: 12 }}>표시된 시간대의 예보예요. 이후 비 그침은 확인되지 않았어요.</Text>
-      {weather && forecast.usable ? <Text style={{ color: theme.muted, fontSize: 12 }}>{forecastTime(Date.parse(weather.observedAt), weather)} 자료 기준</Text> : null}
+      {weather && forecast.usable ? <Text style={{ color: theme.muted, fontSize: 12 }}>{forecastTime(getWeatherObservationTime(weather), weather)} 자료 기준</Text> : null}
     </View>
   </AppScreen>;
 }

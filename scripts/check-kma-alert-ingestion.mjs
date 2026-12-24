@@ -135,7 +135,7 @@ const makeSnapshot = (_payload, input) => ({
   ...input, source: "weatherkit", observedAt: new Date().toISOString(), current: {}, hourly: [], daily: [],
 });
 const { createWeatherProvider, getKmaAlertPresentation } = load("apps/mobile/src/providers/weatherProvider.ts", {
-  "@weatheron/shared": { isValidIanaTimeZone: () => true, normalizeWeatherKitWeather: makeSnapshot, normalizeOpenMeteoWeather: makeSnapshot },
+  "@weatheron/shared": { isValidIanaTimeZone: () => true, getWeatherObservationTime: load("packages/shared/src/weather/timezone.ts").getWeatherObservationTime, normalizeWeatherKitWeather: makeSnapshot, normalizeOpenMeteoWeather: makeSnapshot },
   "./japanWeatherAlerts": japanAlerts, "./kmaAlertBulletin": bulletin, "../localization/react-native": { Platform: { OS: "ios" } },
   "../config/weatherEnv": {}, "./weatherClient": {}, "./weatherLocations": {},
 });

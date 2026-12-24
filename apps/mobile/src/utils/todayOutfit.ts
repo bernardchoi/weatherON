@@ -1,7 +1,7 @@
-import { isValidIanaTimeZone, validTemperature, recommendOutfit, type WeatherSnapshot, type UserPreferenceProfile, type WardrobeItem } from "@weatheron/shared";
+import { getWeatherObservationTime, isValidIanaTimeZone, validTemperature, recommendOutfit, type WeatherSnapshot, type UserPreferenceProfile, type WardrobeItem } from "@weatheron/shared";
 import type { OutfitItemReference, OutfitJourney } from "./tripOutfit";
 import { forecastHours, snapshotReliable, type ForecastHour } from "./homeOuting";
-import { addZonedCalendarDays, createDateAtTimeInZone, getZonedDateTimeParts, parseDateTimeInZone } from "./zonedDateTime";
+import { addZonedCalendarDays, createDateAtTimeInZone, getZonedDateTimeParts } from "./zonedDateTime";
 
 export type TodayOutfitContext = {
   status: string;
@@ -16,23 +16,13 @@ export type TodayOutfitContext = {
 };
 
 const hourMs = 3_600_000;
-const explicitTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/u;
-const wallTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::(\d{2})(\.\d+)?)?$/u;
-
-function observationTime(value: string, zone?: string): number {
-  if (explicitTimestamp.test(value)) return Date.parse(value);
-  const wall = wallTimestamp.exec(value);
-  if (!wall || !zone) return NaN;
-  return parseDateTimeInZone(value, zone).getTime() + Number(wall[1] ?? 0) * 1000 + Number(wall[2] ?? 0) * 1000;
-}
-
 // Scope the recommendation to the selected location's remaining calendar day
 // on both mobile platforms. Never use the device timezone for local timestamps.
 export function buildTodayOutfit(weather: WeatherSnapshot, profile: UserPreferenceProfile, wardrobe: WardrobeItem[], now: number, trip?: { journey?: OutfitJourney; referenceItems?: OutfitItemReference }) {
   const rawZone = weather.source === "kma" && weather.countryCode === "KR" &&
     (!weather.timezone || weather.timezone === "+09:00") ? "Asia/Seoul" : weather.timezone;
   const zone = isValidIanaTimeZone(rawZone) ? rawZone : undefined;
-  const observed = observationTime(weather.observedAt, zone);
+  const observed = getWeatherObservationTime({ ...weather, timezone: zone });
   const normalizedWeather = { ...weather, timezone: zone, observedAt: Number.isFinite(observed) ? new Date(observed).toISOString() : "" };
 
   let end = NaN;

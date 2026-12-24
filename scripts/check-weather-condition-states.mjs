@@ -41,7 +41,7 @@ const normalized = weatherKit.normalizeWeatherKitWeather({
 }, { locationId: "test", locationName: "test", countryCode: "KR", timezone: "Asia/Seoul", observedAt: "2026-10-17T01:00:00Z", conditionProfile: "ambient-v3" });
 assert.equal(normalized.current.condition, "hail"); assert.equal(normalized.hourly[0].condition, "sleet"); assert.equal(normalized.daily[0].condition, "mixed");
 
-const openMeteo = load("packages/shared/src/weather/openMeteoAdapter.ts", { "./condition": conditions });
+const openMeteo = load("packages/shared/src/weather/openMeteoAdapter.ts", { "./condition": conditions, "./timezone": load("packages/shared/src/weather/timezone.ts") });
 const openMeteoHail = openMeteo.normalizeOpenMeteoWeather({
   current: { weather_code: 96, temperature_2m: 7 },
   hourly: { time: ["2026-10-17T02:00"], temperature_2m: [6], weather_code: [99] },
@@ -60,7 +60,7 @@ const zones = load("apps/mobile/src/providers/kmaAlertZones.ts", {
 const bulletin = load("apps/mobile/src/providers/kmaAlertBulletin.ts", { "./kmaAlertZones": zones });
 const weatherProvider = load("apps/mobile/src/providers/weatherProvider.ts", {
   "./japanWeatherAlerts": japanAlerts, "./kmaAlertBulletin": bulletin,
-  "@weatheron/shared": { normalizeKmaWeather: () => { throw new Error("KMA should not run"); }, normalizeOpenMeteoWeather: openMeteo.normalizeOpenMeteoWeather, normalizeWeatherKitWeather: weatherKit.normalizeWeatherKitWeather, openMeteoFixture: { current: { weather_code: 0, temperature_2m: 0 } }, applyLifestyleIndex: (snapshot) => snapshot, isValidIanaTimeZone: () => true },
+  "@weatheron/shared": { normalizeKmaWeather: () => { throw new Error("KMA should not run"); }, normalizeOpenMeteoWeather: openMeteo.normalizeOpenMeteoWeather, normalizeWeatherKitWeather: weatherKit.normalizeWeatherKitWeather, openMeteoFixture: { current: { weather_code: 0, temperature_2m: 0 } }, applyLifestyleIndex: (snapshot) => snapshot, isValidIanaTimeZone: () => true, getWeatherObservationTime: load("packages/shared/src/weather/timezone.ts").getWeatherObservationTime },
   "../localization/react-native": { Platform: { OS: "android" } },
   "../config/weatherEnv": { getWeatherRuntimeConfig: () => ({ clientMode: "fixture" }) },
   "./weatherClient": { runtimeWeatherClient: {}, fixtureWeatherClient: {} },
@@ -118,7 +118,7 @@ assert.equal(meteo.current.rainProbabilityPct, 0);
 assert.equal(meteo.current.rainProbabilityAvailable, true);
 assert.equal(meteo.current.uvIndex, 7);
 assert.equal(meteo.current.humidityPct, 41);
-assert.equal(meteo.hourly[0].time, "2026-10-17T13:00");
+assert.equal(meteo.hourly[0].time, "2026-10-17T13:00:00-07:00");
 assert.equal(meteo.hourly[0].condition, "unknown");
 const kma = load("packages/shared/src/weather/kmaAdapter.ts", { "./condition": conditions });
 const korean = kma.normalizeKmaWeather(["0900", "1000", "1100"].flatMap((fcstTime, i) =>

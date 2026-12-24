@@ -251,9 +251,9 @@ verifier.stop();
 console.log("Notifications: native schedule/cancel failures, verification retries, rapid toggles, foreground reconciliation and stale completions passed.");
 
 const conditions = load("packages/shared/src/weather/condition.ts", ["conditionFromWeatherKit", "conditionFromOpenMeteo"]);
-const { isValidIanaTimeZone } = load("packages/shared/src/weather/timezone.ts", ["isValidIanaTimeZone"]);
+const { isValidIanaTimeZone, getWeatherObservationTime } = load("packages/shared/src/weather/timezone.ts", ["isValidIanaTimeZone", "getWeatherObservationTime"]);
 const { normalizeWeatherKitWeather } = load("packages/shared/src/weather/weatherKitAdapter.ts", ["normalizeWeatherKitWeather"], { ...conditions, isValidIanaTimeZone });
-const { normalizeOpenMeteoWeather } = load("packages/shared/src/weather/openMeteoAdapter.ts", ["normalizeOpenMeteoWeather"], conditions);
+const { normalizeOpenMeteoWeather } = load("packages/shared/src/weather/openMeteoAdapter.ts", ["normalizeOpenMeteoWeather"], { ...conditions, getWeatherObservationTime });
 const location = (id, latitude) => ({ locationId: id, locationName: id, countryCode: "JP", timezone: "Asia/Tokyo", coordinate: { latitude, longitude: 140 } });
 const home = location("home", 35), away = location("away", 36), other = location("other", 37);
 const now = Date.now();
@@ -265,7 +265,7 @@ const weatherBindings = {
   runtimeWeatherClient: {}, fixtureWeatherClient: {},
   defaultSeoulWeatherLocation: home, seongsuWeatherLocation: home,
   defaultGangneungWeatherLocation: away, gangneungWeatherLocation: away,
-  normalizeWeatherKitWeather, normalizeOpenMeteoWeather, isValidIanaTimeZone,
+  normalizeWeatherKitWeather, normalizeOpenMeteoWeather, isValidIanaTimeZone, getWeatherObservationTime,
   openMeteoFixture: { current: { time: new Date(now).toISOString(), temperature_2m: 10 } },
 };
 const { createWeatherProvider } = load("apps/mobile/src/providers/weatherProvider.ts", ["createWeatherProvider"], weatherBindings);
@@ -308,6 +308,12 @@ calls = 0;
 const fresh = { ...old, observedAt: new Date(now).toISOString() };
 await freshness.getSnapshots("ready", { ...options, currentSnapshot: fresh });
 assert.equal(calls, 1, "fresh current can be reused for destination-only changes");
+// A persisted Tokyo wall clock must be fresh in a UTC runner too.
+const legacyTokyo = { ...fresh, observedAt: new Date(now + 9*3_600_000).toISOString().slice(0,-1), timezone: "Asia/Tokyo" };
+calls = 0;
+await freshness.getSnapshots("ready", { ...options, currentSnapshot: legacyTokyo });
+assert.equal(calls, 1, "cached provider-local clock is interpreted in the saved location, not host zone");
+
 const oldJob = deferred(); let round = 0;
 const racingWeather = createWeatherProvider({ fetchWeatherKitForecast: async ({ latitude }) => {
   if (latitude === 35 && round++ === 0) return oldJob.promise;

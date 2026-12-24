@@ -1,6 +1,7 @@
 import {
   applyLifestyleIndex,
   isValidIanaTimeZone,
+  getWeatherObservationTime,
   normalizeKmaWeather,
   normalizeOpenMeteoWeather,
   normalizeWeatherKitWeather,
@@ -88,8 +89,12 @@ export function createWeatherProvider(client: WeatherClient = runtimeWeatherClie
     if (snapshot.source === "fallback") return snapshot;
     const previous = cache.get(snapshot.locationId);
     // An older/slower response must not regress a newer observation.
-    if (previous && (Date.parse(previous.observedAt) > Date.parse(snapshot.observedAt)
-      || (previous.observedAt === snapshot.observedAt && !previous.stale && snapshot.stale))) return previous;
+    if (previous) {
+      const previousAt = getWeatherObservationTime(previous);
+      const incomingAt = getWeatherObservationTime(snapshot);
+      if (Number.isFinite(previousAt) && (!Number.isFinite(incomingAt) || previousAt > incomingAt
+        || (previousAt === incomingAt && !previous.stale && snapshot.stale))) return previous;
+    }
     cache.delete(snapshot.locationId);
     cache.set(snapshot.locationId, snapshot);
     if (cache.size > 32) cache.delete(cache.keys().next().value!);
@@ -287,7 +292,7 @@ async function resolveCurrentWeatherSnapshot(
   if (forceRefresh) return fetchWeatherSnapshot(client, location, stale, options, language);
   if (!currentSnapshot) return fetchWeatherSnapshot(client, location, stale, options, language);
   if (currentSnapshot.locationId !== location.locationId) return fetchWeatherSnapshot(client, location, stale, options, language);
-  const age = Date.now() - Date.parse(currentSnapshot.observedAt);
+  const age = Date.now() - getWeatherObservationTime(currentSnapshot);
   if (currentSnapshot.stale || currentSnapshot.source === "fallback" || !Number.isFinite(age) || age < 0 || age >= 15 * 60_000) {
     return fetchWeatherSnapshot(client, location, stale, options, language);
   }
@@ -468,7 +473,7 @@ function getPendingSnapshot(snapshot: WeatherSnapshot | undefined, location: Wea
     || snapshot.countryCode !== location.countryCode || snapshot.timezone !== location.timezone)) {
     return buildFallbackSnapshotForLocation(location);
   }
-  const age = snapshot ? Date.now() - Date.parse(snapshot.observedAt) : NaN;
+  const age = snapshot ? Date.now() - getWeatherObservationTime(snapshot) : NaN;
   if (preserveFresh && snapshot && snapshot.source !== "fallback" && snapshot.source !== "cache" && !snapshot.stale && !snapshot.locationUnverified
     && snapshot.locationId === location.locationId && snapshot.countryCode === location.countryCode
     && snapshot.timezone === location.timezone && Number.isFinite(age) && age >= 0

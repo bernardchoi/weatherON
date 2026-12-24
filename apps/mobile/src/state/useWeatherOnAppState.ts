@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createNotificationSync } from "../providers/notificationSync";
 import { AppState, Platform } from "../localization/react-native";
 import type { PlaceSearchResult, WardrobeItem } from "@weatheron/shared";
-import { getPlaceSearchQueryAlias, presetWardrobe, recommendOutfit, recommendUmbrella, type UserPreferenceProfile } from "@weatheron/shared";
+import { getWeatherObservationTime, getPlaceSearchQueryAlias, presetWardrobe, recommendOutfit, recommendUmbrella, type UserPreferenceProfile } from "@weatheron/shared";
 import { buildDemoStateFromWeatherResult } from "../data/demoState";
 import { isLaunchHiddenRoute, isP0Route, type AppRouteId, type P0RouteId } from "../navigation/routes";
 import {
@@ -1151,7 +1151,7 @@ export function useWeatherOnAppState() {
     if (!appStateHydrated || AppState.currentState !== "active" || isWeatherLoading) return;
     const snapshot = currentWeatherSnapshotRef.current;
     if (!snapshot) return;
-    const age = nowMinuteTick - Date.parse(snapshot.observedAt);
+    const age = nowMinuteTick - getWeatherObservationTime(snapshot);
     const expired = snapshot.stale || !Number.isFinite(age) || age < 0 || age >= 15 * 60_000;
     if (expired && nowMinuteTick - weatherRefreshAttemptAtRef.current >= 15 * 60_000) {
       setWeatherRefreshTick((value) => value + 1);

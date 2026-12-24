@@ -60,7 +60,7 @@ const { createWeatherProvider } = load("apps/mobile/src/providers/weatherProvide
   "../config/weatherEnv": { getWeatherRuntimeConfig: () => ({ clientMode: "proxy" }) },
   "./weatherClient": {},
   "./weatherLocations": { defaultSeoulWeatherLocation: kr, seongsuWeatherLocation: kr, defaultGangneungWeatherLocation: kr, gangneungWeatherLocation: kr },
-  "@weatheron/shared": { isValidIanaTimeZone: () => true, normalizeOpenMeteoWeather: (_, params) => ({ ...params, source: "openmeteo", observedAt: iso(now), current: {}, hourly: [] }), normalizeWeatherKitWeather: (_, params) => ({
+  "@weatheron/shared": { isValidIanaTimeZone: () => true, getWeatherObservationTime: load("packages/shared/src/weather/timezone.ts").getWeatherObservationTime, normalizeOpenMeteoWeather: (_, params) => ({ ...params, source: "openmeteo", observedAt: iso(now), current: {}, hourly: [] }), normalizeWeatherKitWeather: (_, params) => ({
     ...params, source: "weatherkit", observedAt: iso(now), current: {}, hourly: [],
   }) },
 });

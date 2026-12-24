@@ -1,4 +1,4 @@
-import { UMBRELLA_FORECAST_WINDOW_HOURS, getUmbrellaCurrentHour, normalizeUmbrellaHour, umbrellaMaximum, type HourlyWeather, type WeatherSnapshot } from "@weatheron/shared";
+import { getWeatherObservationTime, UMBRELLA_FORECAST_WINDOW_HOURS, getUmbrellaCurrentHour, normalizeUmbrellaHour, umbrellaMaximum, type HourlyWeather, type WeatherSnapshot } from "@weatheron/shared";
 import { forecastHours, forecastTime, type ForecastHour } from "./homeOuting";
 
 const hourMs = 60 * 60 * 1000;
@@ -11,7 +11,7 @@ export type UmbrellaRainSignal = HourlyWeather & {
 // window. Missing intervals stay visible as unknown; do not extend the window
 // to compensate for a missing row or extrapolate beyond the last supplied hour.
 export function getUmbrellaForecastHours(weather: WeatherSnapshot, limit = UMBRELLA_FORECAST_WINDOW_HOURS): ForecastHour[] {
-  const observedAt = Date.parse(weather.observedAt);
+  const observedAt = getWeatherObservationTime(weather);
   if (!Number.isFinite(observedAt) || !Number.isFinite(limit) || limit < 1) return [];
   const eligible = forecastHours(weather).filter(hour => hour.at + hourMs > observedAt);
   if (!eligible.length) return [];
@@ -35,7 +35,7 @@ export function getUmbrellaForecastHours(weather: WeatherSnapshot, limit = UMBRE
       });
       expectedAt += hourMs;
     }
-    result.push(hour);
+    result.push({ ...hour, time: forecastTime(hour.at, weather).split(" ").at(-1) ?? "" });
     expectedAt = Math.max(expectedAt, hour.at + hourMs);
   }
   return result;
@@ -50,7 +50,7 @@ export function buildUmbrellaRainSignals(weather: WeatherSnapshot, limit = UMBRE
 
   // A future gap must not be filled with the current observation. Keep the
   // observed signal separate when the first forecast interval is in the future.
-  const observedAt = Date.parse(weather.observedAt);
+  const observedAt = getWeatherObservationTime(weather);
   if (resolved[0].at > observedAt) return [withRainSignal({ ...currentAsHour, time: "" }), ...hourly.map(withRainSignal)];
 
   // Merge current observation with its own overlapping forecast interval only.

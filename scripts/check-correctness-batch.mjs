@@ -91,7 +91,7 @@ for(const [age,attemptAge,active,loading,expected] of [
  [16*60_000,60_000,true,false,0], [16*60_000,16*60_000,false,false,0], [16*60_000,16*60_000,true,true,0],
 ]) {
  let refreshes=0;const now=Date.now();
- const bindings={appStateHydrated:true,AppState:{currentState:active?'active':'background'},isWeatherLoading:loading,
+ const bindings={getWeatherObservationTime:load("packages/shared/src/weather/timezone.ts",["getWeatherObservationTime"]).getWeatherObservationTime,appStateHydrated:true,AppState:{currentState:active?'active':'background'},isWeatherLoading:loading,
  nowMinuteTick:now,currentWeatherSnapshotRef:{current:{observedAt:new Date(now-age).toISOString()}},weatherRefreshAttemptAtRef:{current:now-attemptAge},setWeatherRefreshTick:()=>refreshes++};
  new Function(...Object.keys(bindings),hook.slice(ttlStart,ttlEnd))(...Object.values(bindings));
  assert.equal(refreshes,expected);
