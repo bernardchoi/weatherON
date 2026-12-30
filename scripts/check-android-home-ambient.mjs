@@ -114,7 +114,7 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
     count++;
   }
 }
-assert.match(home, /androidHome \? currentWeather : state\.outfitContext\?\.weather/);
+assert.match(home, /const mascotWeather = currentWeather;/);
 assert.match(home, /<HomeAmbientPortal enabled=\{nativeHome\}[^>]*scrolling: ambientScrolling/);
 assert.match(home, /reducedMotion=\{reducedMotion\}/);
 assert.match(home, /scrolling=\{ambientScrolling\}/);
