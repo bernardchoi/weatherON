@@ -5,7 +5,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outputDir = join(root, "assets/store");
-const sourceIcon = "assets/brand/ambient-b-platform-20261008/android/store/WeatherON-Ambient-B-Play-512.png";
+const sourceIcon = "assets/brand/ambient-ab/play-512.png";
 const sourceIconPath = join(root, sourceIcon);
 const appIconPath = join(outputDir, "android-app-icon-512.png");
 const featureGraphicPath = join(outputDir, "android-feature-graphic-v1.png");

@@ -86,7 +86,9 @@ for(const [key,value]of Object.entries(oldLock.packages)) {
 const currentLock = JSON.parse(fs.readFileSync("package-lock.json","utf8"));
 assert.equal(currentLock.packages["node_modules/react-native-svg"].version, currentLock.packages["apps/mobile"].dependencies["react-native-svg"]);
 const component=fs.readFileSync("apps/mobile/src/components/IosHomeWordmark.tsx","utf8");
-assert.ok(component.includes('width={180} height={30}'));
+assert.ok(component.includes('width = 180'));
+assert.ok(component.includes('width={width} height={30}'));
+assert.ok(component.includes('preserveAspectRatio="xMinYMid meet"'));
 assert.ok(component.includes('accessibilityLabel="WeatherON"'));
 assert.ok(fs.readFileSync(home,"utf8").includes('Platform.OS === "ios"\n  ? require("../components/IosHomeWordmark")'));
 console.log("PASS selected02 SVG is lazily evaluated on iOS only; 180x30 slot and accessibility identity; existing lock entries unchanged.");

@@ -92,6 +92,10 @@ reduced=false;render(true,'pending',{active:false});advance(500);render(true,'pe
 tree=render(false,'경로 확인 실패 · 다시 시도해 주세요');assert.equal(tree.props.accessibilityState.busy,false);assert.equal(tree.children[1].children[0],'경로 확인 실패 · 다시 시도해 주세요');
 assert.equal(tree.children[1].props.numberOfLines,undefined,'Large text wraps instead of truncating');assert.equal(tree.props.style.height,undefined,'No clipping height');assert.equal(tree.props.accessibilityLiveRegion,undefined,'No repeated partial-response announcements');
 let retries=0;tree=render(false,'경로 확인 실패',{onRetry:()=>retries++});assert.equal(tree.children[1].props.accessibilityRole,'button');assert.equal(retries,0);tree.children[1].props.onPress();assert.equal(retries,1,'Retry reuses explicit user action, never a new automatic request');
+assert.equal(tree.props.style.alignItems,'center','Center the dot against the full retry button');
+assert.equal(tree.children[0].props.style.marginTop,0);
+assert.ok(tree.children[1].props.style.minHeight>=44);
+assert.equal(tree.children[1].props.style.justifyContent,'center');
 for(const e of effects)e?.cleanup?.();assert.equal(timers.size,0);
 const home=fs.readFileSync('apps/mobile/src/screens/HomeScreen.tsx','utf8');assert.match(home,/changeKey=\{`\$\{selectedDestination\?\.place\.id\}:\$\{departureSummary\.value\}`\}/);assert.ok(!home.includes('outputRange: [3, 0]'),'Result transition never translates the control');
 assert.match(home,/active=\{homeMotionActive && !lowPowerMode\}/);

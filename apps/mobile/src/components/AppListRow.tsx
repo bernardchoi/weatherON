@@ -71,6 +71,8 @@ export function AppListRow({
   const { width } = useResponsiveLayout();
   // Opt-in for M1/M3 only; other reading routes keep their current geometry.
   const editorial = ambient && ambientLayout !== undefined;
+  // In a very narrow pane, reserve the row for its label and navigation cue.
+  const hideMenuIcon = editorial && ambientLayout === "menu" && width < 260;
   const stackControl = editorial && ambientLayout === "setting" && right !== undefined
     && accessibilityRole !== "switch" && (width < 390 || fontScale > 1.15);
   const color = getToneColor(theme, tone);
@@ -78,9 +80,9 @@ export function AppListRow({
   const content = (
     <>
       {divider && !ambient ? <View style={[styles.divider, { backgroundColor: theme.border }]} /> : null}
-      <View style={[styles.iconFrame, { backgroundColor: `${color}16` }, pageStyles.quietIcon, editorial && styles.ambientIconFrame]}>
+      {!hideMenuIcon && <View style={[styles.iconFrame, { backgroundColor: `${color}16` }, pageStyles.quietIcon, editorial && styles.ambientIconFrame]}>
         <Image source={icon} style={[styles.icon, { tintColor: editorial ? theme.text : color }, editorial && styles.ambientIcon]} resizeMode="contain" accessibilityElementsHidden={editorial ? true : undefined} importantForAccessibility={editorial ? "no-hide-descendants" : undefined} />
-      </View>
+      </View>}
       <View style={styles.copy}>
         <Text style={[styles.title, pageStyles.body, { color: theme.text }, editorial && styles.ambientTitle]} numberOfLines={ambient ? undefined : 1}>{title}</Text>
         {subtitle ? <Text style={[styles.subtitle, pageStyles.compactCaption, { color: theme.subtle }, editorial && styles.ambientSubtitle]} numberOfLines={ambient ? undefined : 1}>{subtitle}</Text> : null}

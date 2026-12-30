@@ -16,7 +16,7 @@ import { writeAmbientTouchEvidence } from "../debug/ambientTouchEvidence";
 import { File, Paths } from "expo-file-system";
 import { createAmbientTouchController, type AmbientContact, type AmbientTouchSample } from "../utils/ambientTouch";
 import type { AmbientReadRegion } from "../utils/ambientSky";
-import { resolveHomeCardDensity, resolveHomeViewportSpacing } from "../theme/homeViewport";
+import { prioritizeHomeDeparture, resolveHomeCardDensity, resolveHomeViewportSpacing } from "../theme/homeViewport";
 import { HomeViewportContext } from "../components/HomeViewportContext";
 import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Animated, AppState, Easing, Image, Platform, Pressable, RawText, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
@@ -145,7 +145,7 @@ export function HomeScreen({
     : viewportHeight;
   const viewportSpacing = resolveHomeViewportSpacing(availableCardHeight);
   // Share spare space between cards. At the scroll limit each spacer returns to the original gap.
-  const cardSpacer = nativeHome ? <View pointerEvents="none" style={{ flexGrow: 1, minHeight: viewportSpacing.contentGap, maxHeight: 20 }} /> : null;
+  const cardSpacer = nativeHome ? <View pointerEvents="none" style={{ flexGrow: 1, minHeight: viewportSpacing.contentGap, maxHeight: viewportSpacing.maxContentGap }} /> : null;
   const density = resolveHomeCardDensity(nativeHome ? availableCardHeight : 0, layout.width, fontScale);
   // Debug evidence is limited to layout numbers; never user content or stored records.
   useEffect(() => {
@@ -165,6 +165,8 @@ export function HomeScreen({
   const activeWeatherAlert = state.officialSpecialAlert.active ? state.officialSpecialAlert : null;
   const unreadNotificationCount = notificationHistoryUnreadCount(notificationHistory, readNotificationIds);
   const destinationReady = state.hasDestination;
+  const planFirst = Platform.OS === "ios" && destinationReady && !layout.useSideNavigation
+    && prioritizeHomeDeparture(layout.width, layout.height, fontScale);
   const homeDecision = nativeHome ? null : buildHomeDecision(state.destinationCare, destinationReady, temperatureUnit);
   // Native transitions can keep a previously rendered screen alive for a
   // moment. Use the state payload as the single source for the Home trip so
@@ -374,6 +376,20 @@ export function HomeScreen({
     return () => clearTimeout(timer);
   }, [refreshCompletedAt]);
 
+  // In a narrow pane the location row needs the full width below the bell.
+  const narrowHeader = Platform.OS === "ios" && !statusInline && layout.width < 320 * Math.max(1, fontScale);
+  const wordmarkWidth = narrowHeader
+    ? Math.max(1, Math.min(180, layout.width - 2 * layout.screenHorizontalPadding - 44 - spacing.xs))
+    : undefined;
+  const notificationBell = (
+    <NotificationBellButton
+      unreadCount={unreadNotificationCount}
+      smartCareEnabled={smartCareEnabled}
+      theme={theme}
+      onPress={() => onNavigate("H3")}
+    />
+  );
+
   return (
     <View ref={surfaceRef} collapsable={false} {...(Platform.OS === "ios" ? {
       // RN's native phased touch events observe input before child bubbling.
@@ -426,11 +442,14 @@ export function HomeScreen({
       >
         <View ref={readHeaderRef} onLayout={() => measureReadArea("header", readHeaderRef.current)} style={[styles.topBar, nativeHome && { marginBottom: viewportSpacing.contentGap }]}>
           <View style={styles.iosLocationHeader}>
-            {IosHomeWordmark ? <IosHomeWordmark theme={theme} /> : <RawText accessibilityLabel="WeatherON" style={[styles.homeWordmark, { color: theme.muted }]}>Weather<RawText style={{ color: ambientPalette(theme).wordmarkOn }}>ON</RawText></RawText>}
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${currentLocationName}, ${locationStatus.value}, 위치 변경`} onPress={() => onNavigate("H2")} style={[styles.homeLocationAction, { flex: statusInline ? undefined : 1, flexShrink: 1 }]}>
+            <View style={narrowHeader && [styles.topBar, { alignItems: "center" }]}>
+              {IosHomeWordmark ? <IosHomeWordmark theme={theme} width={wordmarkWidth} /> : <RawText accessibilityLabel="WeatherON" style={[styles.homeWordmark, { color: theme.muted }]}>Weather<RawText style={{ color: ambientPalette(theme).wordmarkOn }}>ON</RawText></RawText>}
+              {narrowHeader && notificationBell}
+            </View>
+            <View style={narrowHeader ? { alignItems: "stretch" } : { flexDirection: "row", alignItems: "center" }}>
+              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${currentLocationName}, ${locationStatus.value}, 위치 변경`} onPress={() => onNavigate("H2")} style={[styles.homeLocationAction, { flex: statusInline || narrowHeader ? undefined : 1, flexShrink: 1 }]}>
                 <Image source={ambientUiIcons.location} style={{ width: 18, height: 18, tintColor: theme.clear }} />
-                <RawText style={[styles.iosLocationName, { color: theme.text }, statusInline || Platform.OS === "ios" ? { flexShrink: 1 } : { flex: 1 }]} numberOfLines={2}>{currentLocationName}</RawText>
+                <RawText style={[styles.iosLocationName, { color: theme.text }, statusInline || Platform.OS === "ios" ? { flexShrink: 1 } : { flex: 1 }]} numberOfLines={narrowHeader && layout.width < 260 ? undefined : 2}>{currentLocationName}</RawText>
                 {nativeHome && <Image source={ambientUiIcons.expand} style={{ width: 15, height: 15, tintColor: theme.clear }} />}
               </FeedbackPressable>
               {statusInline && <View style={{ flex: 1, marginLeft: 10, paddingTop: 4 }}>{updateStatus}</View>}
@@ -438,12 +457,7 @@ export function HomeScreen({
             </View>
             {!statusInline && updateStatus}
           </View>
-          <NotificationBellButton
-            unreadCount={unreadNotificationCount}
-            smartCareEnabled={smartCareEnabled}
-            theme={theme}
-            onPress={() => onNavigate("H3")}
-          />
+          {!narrowHeader && notificationBell}
         </View>
 
         <View testID="home-decision-stack" style={styles.decisionStack}>
@@ -489,24 +503,19 @@ export function HomeScreen({
           ) : null}
         </View>
 
-        {HOME_OUTFIT_CARD_VISIBLE ? (
-          <>
-            {cardSpacer}
-            <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={outfitSummary} locationName={outfitAttributionWeather.locationName} weatherBasis={outfitAttributionWeather.locationId === state.destinationCare.originWeather.locationId ? originBasis : "목적지"} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
-          </>
-        ) : null}
-
-        {cardSpacer}
+        <HomeCards planFirst={planFirst} spacer={cardSpacer} outfit={HOME_OUTFIT_CARD_VISIBLE ? (
+          <HomeOutfitPreviewCard entranceOrder={planFirst ? 2 : 1} onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={outfitSummary} locationName={outfitAttributionWeather.locationName} weatherBasis={outfitAttributionWeather.locationId === state.destinationCare.originWeather.locationId ? originBasis : "목적지"} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
+        ) : null}>
         <View
           ref={readPlanRef} onLayout={() => measureReadArea("plan", readPlanRef.current)}
           testID="home-plan-card"
           style={[
             styles.homePlanCard,
             {
-              paddingVertical: nativeHome ? (density.short ? 6 : density.compact ? 10 : 14) : layout.homePanelPadding,
+              paddingVertical: nativeHome ? viewportSpacing.planPadding : layout.homePanelPadding,
               marginTop: nativeHome && !density.compact ? 4 : 0,
               gap: planGap,
-              paddingHorizontal: nativeHome ? 20 : 0,
+              paddingHorizontal: nativeHome ? (layout.width < 260 ? 10 : 20) : 0,
               backgroundColor: androidHome ? theme.card : "transparent",
               borderColor: theme.border,
               borderRadius: nativeHome ? 24 : undefined,
@@ -515,7 +524,7 @@ export function HomeScreen({
           ]}
         >
           {Platform.OS === "ios" ? <HomePlanMaterial theme={theme} /> : null}
-          <AmbientReveal testID="home-plan-content" order={2} style={{ gap: planGap }}>
+          <AmbientReveal testID="home-plan-content" order={planFirst ? 1 : 2} style={{ gap: planGap }}>
           <AmbientChange changeKey={`${selectedDestination?.place.id}:${departureSummary.value}`} testID="home-plan-controls" style={nativeHome ? { flexDirection: stackedPlanControls ? "column" : "row", alignItems: stackedPlanControls ? "stretch" : "center", gap: density.compact ? 8 : 14 } : undefined}>
           <View style={{ flex: nativeHome && stackedPlanControls ? undefined : 1, minWidth: 0 }}>
           <DestinationSelectorCard
@@ -618,6 +627,7 @@ export function HomeScreen({
           </HomeValueTransition> : null}
           </AmbientReveal>
         </View>
+        </HomeCards>
 
         {alertWeatherProvider ? <View style={[styles.cardStack, Platform.OS === "ios" && { marginTop: viewportSpacing.contentGap }]}>
             <WeatherStatusPanel
@@ -1154,7 +1164,23 @@ function VisualDecisionCard({
     );
 }
 
+// Preserve native reading order and direct ScrollView coordinates for ambient effects.
+function HomeCards({ planFirst, outfit, spacer, children }: {
+  planFirst: boolean;
+  outfit: React.ReactNode;
+  spacer: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return <>
+    {!planFirst && outfit && <>{spacer}{outfit}</>}
+    {spacer}
+    {children}
+    {planFirst && outfit && <>{spacer}{outfit}</>}
+  </>;
+}
+
 function HomeOutfitPreviewCard({
+  entranceOrder = 1,
   onReadingLayout,
   viewportSpacing,
   density,
@@ -1166,6 +1192,7 @@ function HomeOutfitPreviewCard({
   theme,
   onPress,
 }: {
+  entranceOrder?: number;
   onReadingLayout?: (event: import("react-native").LayoutChangeEvent) => void;
   viewportSpacing: ReturnType<typeof resolveHomeViewportSpacing>;
   density: ReturnType<typeof resolveHomeCardDensity>;
@@ -1183,7 +1210,7 @@ function HomeOutfitPreviewCard({
   const { language } = useContext(LocalizationContext);
   const [copyWidth, setCopyWidth] = useState(0);
   const [overflowKey, setOverflowKey] = useState<string>();
-  const entrance = useAmbientEntrance(1);
+  const entrance = useAmbientEntrance(entranceOrder);
   const { advice, precipitation } = buildOutfitPreview(summary, forecastStatus);
   const androidOutfit = Platform.OS === "android";
   const itemNames = Object.values(outfit.items).filter(Boolean).map(item => translateText(item!.name)).join(" + ");
@@ -1227,7 +1254,7 @@ function HomeOutfitPreviewCard({
   return (
     <FeedbackPressable testID="home-outfit-card" onLayout={onReadingLayout} accessibilityLabel={`${getDisplayLocationName(locationName)} 기준 코디. ${previewSummary}. 코디 자세히 보기`} accessibilityRole="button" onPress={onPress}
       style={[styles.ambientOutfit, { borderColor: theme.border }, native && {
-        borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 20,
+        borderTopWidth: 0, borderRadius: 24, paddingHorizontal: layout.width < 260 ? 10 : 20,
         paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, gap: density.cardGap,
         backgroundColor: theme.card,
       }, entrance]}>

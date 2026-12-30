@@ -5,7 +5,7 @@
     "scheme": "weatheron",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "../../assets/icon/icon-light-v2-1024.png",
+    "icon": "../../assets/brand/ambient-ab/icon-light-1024.png",
     "userInterfaceStyle": "automatic",
     "androidStatusBar": {
       "backgroundColor": "#071E33",
@@ -26,17 +26,17 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#F5F9FC",
-          "image": "../../assets/icon/icon-light-v2-512.png",
+          "image": "../../assets/brand/ambient-ab/mark-light.png",
           "imageWidth": 108,
           "resizeMode": "contain",
           "dark": {
             "backgroundColor": "#071E33",
-            "image": "../../assets/icon/icon-dark-512.png"
+            "image": "../../assets/brand/ambient-ab/mark-dark.png"
           },
           "android": {
-            "image": "../../assets/brand/ambient-b-platform-20261008/ios/composites/WeatherON-Ambient-B-iOS-light-foreground.png",
+            "image": "../../assets/brand/ambient-ab/mark-light.png",
             "dark": {
-              "image": "../../assets/brand/ambient-b-platform-20261008/ios/composites/WeatherON-Ambient-B-iOS-dark-foreground.png"
+              "image": "../../assets/brand/ambient-ab/mark-dark.png"
             }
           },
           "ios": {
@@ -80,8 +80,8 @@
       },
       "bundleIdentifier": "com.weatheron.mobile",
       "icon": {
-        "light": "../../assets/icon/icon-light-v2-1024.png",
-        "dark": "../../assets/icon/icon-dark-1024.png"
+        "light": "../../assets/brand/ambient-ab/icon-light-1024.png",
+        "dark": "../../assets/brand/ambient-ab/icon-dark-1024.png"
       },
       "infoPlist": {
         "CFBundleDevelopmentRegion": "en",
@@ -102,7 +102,7 @@
     "android": {
       "package": "com.weatheron.mobile",
       "versionCode": 19,
-      "icon": "../../assets/brand/ambient-b-platform-20261008/android/store/WeatherON-Ambient-B-Play-512.png",
+      "icon": "../../assets/brand/ambient-ab/play-512.png",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",

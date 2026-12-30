@@ -8,12 +8,12 @@ import { formatTemperature } from "../utils/units";
 import { getConditionIcon, getConditionLabel } from "../utils/weatherPresentation";
 import type { P0ScreenProps } from "../navigation/types";
 
-export function IosDailyForecastRow({ item, scale, temperatureUnit, theme, dateLabel }: {
-  item: DailyWeather; scale: ReturnType<typeof dailyTemperatureScale>;
+export function IosDailyForecastRow({ item, scale, contentWidth, temperatureUnit, theme, dateLabel }: {
+  item: DailyWeather; scale: ReturnType<typeof dailyTemperatureScale>; contentWidth: number;
   temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme; dateLabel: string;
 }) {
-  const { width, fontScale } = useWindowDimensions();
-  const expanded = width < 360 || fontScale > 1.15;
+  const { fontScale } = useWindowDimensions();
+  const expanded = contentWidth < 328 || fontScale > 1.15;
   const range = dailyTemperatureRange(item, scale);
   const min = dailyValueAvailable(item, "minTemp") ? formatTemperature(item.minTempC, temperatureUnit) : "—";
   const max = dailyValueAvailable(item, "maxTemp") ? formatTemperature(item.maxTempC, temperatureUnit) : "—";
@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
   drop: { width: 12, height: 14, flexShrink: 0 },
   rainValue: { fontSize: 14, lineHeight: 20, fontWeight: "400", fontVariant: ["tabular-nums"] },
   expanded: { flexWrap: "wrap", rowGap: 8 },
-  expandedDay: { flex: 1, width: "auto" },
+  expandedDay: { flexGrow: 1 },
   expandedRain: { flexShrink: 0 },
   expandedTemperatures: { flexBasis: "100%" },
 });

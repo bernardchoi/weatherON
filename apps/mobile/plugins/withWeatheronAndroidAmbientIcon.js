@@ -2,7 +2,7 @@ const { copyFile, mkdir, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const { AndroidConfig, withAndroidManifest, withDangerousMod } = require("@expo/config-plugins");
 
-const brand = "../../assets/brand/ambient-b-platform-20261008/android/res";
+const brand = "../../assets/brand/ambient-ab/android/res";
 const vectorLayers = ["background", "foreground", "monochrome"];
 
 module.exports = function withWeatheronAndroidAmbientIcon(config) {
@@ -24,11 +24,14 @@ module.exports = function withWeatheronAndroidAmbientIcon(config) {
     const source = path.resolve(root, brand);
     const target = path.join(root, "android/app/src/main/res");
 
-    await mkdir(path.join(target, "drawable"), { recursive: true });
-    await Promise.all(vectorLayers.map((layer) => {
-      const name = `weatheron_ambient_b_${layer}.xml`;
-      return copyFile(path.join(source, "drawable", name), path.join(target, "drawable", name));
-    }));
+    for (const dir of ["drawable", "drawable-night"]) {
+      await mkdir(path.join(target, dir), { recursive: true });
+      for (const layer of vectorLayers) {
+        if (dir === "drawable-night" && layer === "monochrome") continue;
+        const name = `weatheron_ambient_b_${layer}.xml`;
+        await copyFile(path.join(source, dir, name), path.join(target, dir, name));
+      }
+    }
 
     // The manifest already refers to these names. Expo supplies their API 24/25
     // bitmap fallbacks; these overrides add the approved adaptive/themed layers.

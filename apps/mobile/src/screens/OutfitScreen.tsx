@@ -41,6 +41,7 @@ export function OutfitScreen({
   const { fontScale } = useWindowDimensions();
   const forecastNow = useForecastNow();
   const compactOverview = ambient && layout.height <= 760 && fontScale <= 1.3;
+  const spaciousOverview = ambient && layout.height >= 830 && fontScale <= 1.15;
   const stackedActions = fontScale > 1.3 || layout.width < 360;
   const hasTimeAdvice = state.outfit.timeAdvice.some(item => item.text.trim().length > 0);
   const fullSummary = summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone);
@@ -65,10 +66,18 @@ export function OutfitScreen({
     : state.outfitContext.reliable ? `현재 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`
     : `최근 관측 · ${Math.round(state.outfitContext.temperature!.value)}도 · ${conditionLabel}`;
   return (
-      <AppScreen title="코디" titleStyle={ambient ? { fontSize: 28, lineHeight: 36, fontWeight: "700" } : undefined} subtitle={!forecastBased && state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine} showWordmark={false} compactHeader contentGap={ambient ? compactOverview ? 8 : 12 : layout.destinationContentGap} contentPaddingTop={layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2} contentPaddingBottom={ambient ? 4 : 8}
+      <AppScreen
+        title="코디"
+        titleStyle={ambient ? pageStyles.tabTitle : undefined}
+        subtitle={!forecastBased && state.outfitContext?.temperature?.basis === "air" ? `${ambient ? translateText(weatherLine, language) : weatherLine} · 현재 기온 기준` : weatherLine}
+        showWordmark={false}
+        compactHeader
+        contentGap={ambient ? compactOverview ? 8 : spaciousOverview ? 18 : 12 : layout.destinationContentGap}
+        contentPaddingTop={ambient ? layout.weatherTopPadding : layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2}
+        contentPaddingBottom={ambient ? 4 : 8}
         scrollFooter={<AppleWeatherFooter modified source={(state.outfitContext?.weather ?? state.weather).source} />}
       >
-        <View style={{ gap: ambient ? compactOverview ? 6 : 10 : 12 }}>
+        <View style={{ gap: ambient ? compactOverview ? 6 : spaciousOverview ? 14 : 10 : 12 }}>
           {ambient ? <View style={{ gap: 4 }}>
             {primaryAdvice ? <Text testID="outfit-summary" style={[pageStyles.body, { color: theme.text, fontSize: 20, lineHeight: 27, fontWeight: "700" }]}>{primaryAdvice}</Text> : null}
             {secondaryAdvice ? <Text style={[pageStyles.caption, { color: theme.muted }]}>{secondaryAdvice}</Text> : null}

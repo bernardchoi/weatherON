@@ -13,8 +13,23 @@ for(const available of [450,600,757,790,850]){
   assert.ok(!('fontSize' in values)&&!('height' in values));
 }
 const density=context.exports.resolveHomeCardDensity;
+for (let h=450; h<=850; h++) {
+  const current=resolve(h), previous=resolve(h-1);
+  assert.ok(current.maxContentGap>=current.contentGap);
+  for(const key of ['topPadding','contentGap','maxContentGap','planPadding','outfitTop','outfitBottom']){
+    assert.ok(current[key]>=previous[key]&&current[key]<=previous[key]+1, key+' at '+h);
+  }
+}
+assert.ok(resolve(700).outfitTop>resolve(600).outfitTop && resolve(600).outfitTop>resolve(500).outfitTop);
+const planFirst=context.exports.prioritizeHomeDeparture;
+for(const [w,h] of [[375,647],[382,644],[390,763],[424,635]]) {
+  assert.equal(planFirst(w,h,1),false);
+  assert.equal(planFirst(w,h,1.3),true);
+}
+assert.equal(planFirst(320,548,1),true);
+assert.equal(planFirst(440,860,1.3),false);
 for(const height of [0,390,580,679,680,757,799,800,950])
-for(const width of [288,320,335,375,390,440,744])
+for(const width of [181,288,320,335,375,390,440,744])
 for(const scale of [1,1.3,1.31,2,3.12]) {
  const d=density(height,width,scale);
  assert.equal(d.compact,height>0&&height<800&&scale<=1.3);

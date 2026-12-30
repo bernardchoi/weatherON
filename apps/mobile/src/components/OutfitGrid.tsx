@@ -6,6 +6,7 @@ import { getOutfitImageSource } from "../assets";
 import { FeedbackPressable } from "./FeedbackPressable";
 import { useAppTheme } from "../theme/AppThemeContext";
 import { pageStyles } from "../theme/pageStyles";
+import { useResponsiveLayout } from "../theme/responsiveLayout";
 import { radius, semanticColor, spacing } from "../theme/tokens";
 import { AmbientReveal } from "./AmbientReveal";
 import { OutfitMotionImage } from "./OutfitMotion";
@@ -32,7 +33,8 @@ const slotLabel: Record<string, string> = {
 export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = false, dense = false, onePage = false, singleRow = false, onItemPress }: OutfitGridProps) {
   const theme = useAppTheme();
   const ambient = useAmbientReadingSurface();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, contentMaxWidth, screenHorizontalPadding } = useResponsiveLayout();
+  const { fontScale } = useWindowDimensions();
   const entries = Object.entries(outfit.items)
     .filter(([, item]) => Boolean(item))
     .slice(0, maxItems);
@@ -40,15 +42,24 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
   const isExtra = (slot: string) => slot === "shoes" || slot === "accessory";
   const garments = entries.filter(([slot]) => !isExtra(slot));
   const extras = entries.filter(([slot]) => isExtra(slot));
-  const garmentHeight = compact ? 116 : height >= 900 ? 170 : 148;
-  const stackGarments = fontScale > 1.3 || (garments.length === 3 && (width < 360 || fontScale > 1.15));
-  const stackExtras = width < 360 || fontScale > 1.15;
+  // The reading pane can be much narrower than the window in split layouts.
+  const padding = compact ? spacing.sm : spacing.md;
+  const gridWidth = Math.min(width, contentMaxWidth) - 2 * (screenHorizontalPadding + padding);
+  const columns = Math.max(garments.length, 1);
+  const columnWidth = (gridWidth - (columns - 1) * spacing.sm) / columns;
+  const stackGarments = columnWidth < 92 * Math.max(1, fontScale);
+  const garmentHeight = Math.min(compact ? 116 : 156, Math.round(columnWidth * 1.25));
+  const thumbnailSize = compact ? 46 : 54;
+  const stackExtras = gridWidth < (thumbnailSize + spacing.sm + 80 * fontScale) * 2 + spacing.sm;
+  const inlineLabels = gridWidth >= thumbnailSize + spacing.sm + 66 * fontScale;
 
   function renderItem([slot, item]: typeof entries[number], index: number) {
     if (!item) return null;
     const imageSource = getOutfitImageSource(item.imageUrl);
     const extra = showcase && isExtra(slot);
-    const imageHeight = extra ? compact ? 46 : 54
+    const thumbnail = showcase && (extra || stackGarments);
+    const inline = thumbnail && inlineLabels;
+    const imageHeight = thumbnail ? thumbnailSize
       : showcase ? garmentHeight
       : ambient ? width < 390 ? 106 : 118
       : singleRow ? 54 : 100;
@@ -67,8 +78,8 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
         singleRow && styles.itemNameSingleRow,
         ambient && styles.readingName,
         showcase && !extra && styles.garmentName,
-        showcase && !extra && garments.length === 3 && styles.layerName,
-        extra && styles.extraName,
+        showcase && !thumbnail && garments.length === 3 && styles.layerName,
+        inline && styles.inlineName,
         { color: theme.text },
       ]}>{item.name}</ItemName>
     );
@@ -89,7 +100,7 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
             ambient && styles.readingCell,
             ambient && fontScale > 1.5 && styles.fullWidth,
           ],
-          extra && styles.extra,
+          inline && styles.inline,
           showcase && (extra ? stackExtras : stackGarments) && styles.stackedItem,
         ]}
       >
@@ -102,7 +113,7 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
               borderRadius: extra ? radius.pill : radius.md,
               padding: 3,
             },
-            showcase ? extra && { width: imageHeight } : {
+            showcase ? thumbnail && { width: imageHeight } : {
               backgroundColor: semanticColor(theme, "outfitImageSurface"),
               borderRadius: radius.md,
               padding: spacing.xs,
@@ -120,8 +131,8 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
             />
           ) : null}
         </AmbientReveal>
-        {extra ? <View style={styles.extraCopy}>{slotText}{name}</View> : slotText}
-        {!extra && name}
+        {inline ? <View style={styles.inlineCopy}>{slotText}{name}</View> : slotText}
+        {!inline && name}
       </FeedbackPressable>
     );
   }
@@ -134,12 +145,10 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
     );
   }
 
-  // Keep the whole look on one surface. Narrow or enlarged text flows below
-  // each image instead of shrinking or truncating a user-supplied item name.
   return (
     <View style={[
       styles.showcase,
-      { backgroundColor: theme.card, padding: compact ? spacing.sm : spacing.md },
+      { backgroundColor: theme.card, padding },
       stackGarments && styles.stacked,
     ]}>
       {garments.map(renderItem)}
@@ -168,7 +177,7 @@ const styles = StyleSheet.create({
     flexBasis: 0,
     minWidth: 0,
     alignItems: "center",
-    gap: 2,
+    gap: spacing.xs,
     borderRadius: 0,
   },
   showcaseImage: { width: "100%", height: "100%" },
@@ -179,9 +188,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.sm,
   },
-  extra: { flexDirection: "row", gap: spacing.xs },
-  extraCopy: { flex: 1, minWidth: 0 },
-  extraName: { textAlign: "left", fontWeight: "600" },
+  inline: { flexDirection: "row", gap: spacing.sm },
+  inlineCopy: { flex: 1, minWidth: 0, gap: 2 },
+  inlineName: { textAlign: "left", fontWeight: "600" },
   stackedItem: { flexBasis: "auto", flexGrow: 0 },
   stacked: { flexDirection: "column", flexWrap: "nowrap" },
   outfitGrid: {

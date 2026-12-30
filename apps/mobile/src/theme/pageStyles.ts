@@ -4,6 +4,8 @@ import { Platform, StyleSheet } from "../localization/react-native";
 const isAndroid = Platform.OS !== "ios";
 export const pageStyles = StyleSheet.create({
   header: { minHeight: isAndroid ? 48 : 44, paddingTop: 0, alignItems: "center" },
+  // One 44pt title row at the default size, with room for Dynamic Type to grow.
+  tabTitle: { fontSize: 28, lineHeight: 36, fontWeight: "700", paddingVertical: 4 },
   title: { fontSize: isAndroid ? 22 : 21, lineHeight: isAndroid ? 28 : 27, fontWeight: isAndroid ? "500" : "700" },
   sectionTitle: { fontSize: isAndroid ? 16 : 17, lineHeight: isAndroid ? 24 : 23, fontWeight: isAndroid ? "500" : "600" },
   body: { fontSize: 16, lineHeight: 23, fontWeight: "500" },

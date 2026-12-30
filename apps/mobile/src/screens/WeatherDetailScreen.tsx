@@ -32,9 +32,9 @@ const uvBadgeWidth = 76;
 export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin, onGoBack }: P0ScreenProps) {
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const expandedText = native && fontScale > 1.3;
-  const compactFacts = width < 390 || fontScale > 1.35;
+  const compactFacts = layout.width < 390 || fontScale > 1.35;
   const contentWidth = Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding;
   // Show whole hours at rest, including on split screens and with larger system text.
   const minimumHourWidth = 12 + Math.ceil(46 * Math.max(1, fontScale));
@@ -73,7 +73,12 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   const uv = weatherUnavailable ? undefined : validIndex(current.uvIndex);
   const uvIndex = android && uv === undefined ? null : getUvIndexSummary(uv);
   const temperature = temperatureText(current.tempC, current.tempAvailable);
-  const heroCopyWidth = contentWidth - heroIconWidth - spacing.md - (uvIndex && !expandedText ? uvBadgeWidth + spacing.md : 0);
+  // Give the observation a readable line before reserving space for the badge or icon.
+  const minimumCopyWidth = Math.ceil(112 * Math.max(1, fontScale));
+  const widthBesideIcon = contentWidth - heroIconWidth - spacing.md;
+  const stackHero = native && widthBesideIcon < minimumCopyWidth;
+  const stackUv = native && (expandedText || widthBesideIcon - uvBadgeWidth - spacing.md < minimumCopyWidth);
+  const heroCopyWidth = stackHero ? contentWidth : widthBesideIcon - (uvIndex && !stackUv ? uvBadgeWidth + spacing.md : 0);
   // Leave room for a sign or a three-digit Fahrenheit value at large text sizes.
   const temperatureSize = Math.min(64, Math.max(24, heroCopyWidth / (0.64 * temperature.length * fontScale)));
   const airQualityIndices = weatherUnavailable ? [] : getAirQualityIndices(current, Platform.OS);
@@ -114,11 +119,11 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
       >
         <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], native && ambientVisual.atmosphere]} />
 
-        <View style={styles.header}>
+        <View style={[styles.header, stackHero && ambientVisual.headerStacked]}>
           <BackButton onPress={onGoBack} />
-          <View style={styles.headerCopy}>
+          <View style={stackHero ? ambientVisual.fullWidth : styles.headerCopy}>
             <Text accessibilityRole="header" style={[[styles.title, { color: theme.text }], native && ambientVisual.title]}>날씨 상세</Text>
-            <RawText style={[styles.subtitle, { color: theme.subtle }]} numberOfLines={1}>{getDisplayLocationName(weather.locationName)}</RawText>
+            <RawText style={[styles.subtitle, { color: theme.subtle }]} numberOfLines={native ? undefined : 1}>{getDisplayLocationName(weather.locationName)}</RawText>
           </View>
         </View>
 
@@ -133,7 +138,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             cardShadow(theme),
           ], native && ambientVisual.heroCard, android && { elevation: 0 }]}
         >
-          <View style={[styles.heroMain, expandedText && ambientVisual.heroMainExpanded]}>
+          <View style={[styles.heroMain, stackHero ? ambientVisual.heroStacked : stackUv && ambientVisual.heroMainExpanded]}>
             <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && ambientVisual.weatherIconBox]}>
               <Image
                 source={nativeWeatherIcon?.source ?? getConditionIcon(condition, currentIsNight)}
@@ -141,23 +146,23 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
                 resizeMode="contain"
               />
             </View>
-            <View style={styles.heroCopy}>
+            <View style={stackHero ? ambientVisual.fullWidth : styles.heroCopy}>
               <Text
-                style={[styles.heroTemp, { color: theme.text }, native && { fontSize: temperatureSize, lineHeight: Math.ceil(temperatureSize * 1.15), fontWeight: "500" }]}
+                style={[styles.heroTemp, { color: theme.text }, native && { fontSize: temperatureSize, lineHeight: Math.ceil(temperatureSize * 1.15), fontWeight: "500" }, stackHero && ambientVisual.centered]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
               >{temperature}</Text>
-              <Text style={[[styles.heroCondition, { color: theme.muted }], native && ambientVisual.heroCondition]} numberOfLines={native ? undefined : 1}>
+              <Text style={[[styles.heroCondition, { color: theme.muted }], native && ambientVisual.heroCondition, stackHero && ambientVisual.centered]} numberOfLines={native ? undefined : 1}>
                 {getConditionLabel(condition)} · 체감 {temperatureText(current.feelsLikeC, current.feelsLikeAvailable)}
               </Text>
               {native ? (
-                <Text testID="weather-observation-time" style={[ambientVisual.observation, { color: theme.muted }]}>
+                <Text testID="weather-observation-time" style={[ambientVisual.observation, { color: theme.muted }, stackHero && ambientVisual.centered]}>
                   {currentUnavailable ? "날씨 확인 중" : observationLabel}
                   {currentUnavailable ? null : ` · ${forecastTime(getWeatherObservationTime(weather), weather)}`}
                 </Text>
               ) : null}
             </View>
-            {uvIndex ? <UvSummaryBadge item={uvIndex} theme={theme} /> : null}
+            {uvIndex ? <UvSummaryBadge item={uvIndex} theme={theme} expanded={stackUv} /> : null}
           </View>
           {native ? (
             <View style={[ambientVisual.factStrip, { backgroundColor: theme.card, paddingHorizontal: layout.weatherPanelPadding }]}>
@@ -217,7 +222,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
         >
           <View style={styles.dailyList}>
             {displayedDaily.map((item) => (
-              native ? <IosDailyForecastRow key={item.date} item={item} scale={temperatureScale} dateLabel={formatDateLabel(item.date)} temperatureUnit={temperatureUnit} theme={theme} /> : <DailyRow key={item.date} item={item} temperatureUnit={temperatureUnit} theme={theme} />
+              native ? <IosDailyForecastRow key={item.date} item={item} scale={temperatureScale} contentWidth={contentWidth} dateLabel={formatDateLabel(item.date)} temperatureUnit={temperatureUnit} theme={theme} /> : <DailyRow key={item.date} item={item} temperatureUnit={temperatureUnit} theme={theme} />
             ))}
           </View>
         </ForecastPanel>
@@ -261,13 +266,12 @@ function WeatherFact({ icon, label, value, color, valueColor, theme, inline }: {
   );
 }
 
-function UvSummaryBadge({ item, theme }: { item: LifestyleIndexItem; theme: AppTheme }) {
-  const { fontScale } = useWindowDimensions();
+function UvSummaryBadge({ item, theme, expanded }: { item: LifestyleIndexItem; theme: AppTheme; expanded: boolean }) {
   const color = getIndexColor(theme, item.severity);
   return (
     <LocalizedView
       accessible accessibilityRole="text" testID="weather-uv-index"
-      style={[styles.uvBadge, { backgroundColor: theme.card }, native && fontScale > 1.3 && ambientVisual.uvBadgeExpanded]}
+      style={[styles.uvBadge, { backgroundColor: theme.card }, expanded && ambientVisual.uvBadgeExpanded]}
       accessibilityLabel={`자외선 지수 ${item.value}, ${item.grade}`}
     >
       <View style={styles.uvBadgeLabelRow}>
@@ -602,6 +606,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   uvBadgeLabelRow: {
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
@@ -832,6 +837,10 @@ const screenIcons = native ? { ...uiIconAssets, ...ambientScreenIconOverrides } 
 
 // Approved Ambient reading hierarchy; responsive sizes still follow the platform.
 const ambientVisual = StyleSheet.create({
+  fullWidth: { width: "100%" },
+  centered: { textAlign: "center" },
+  headerStacked: { flexDirection: "column", alignItems: "flex-start", gap: spacing.xs },
+  heroStacked: { flexDirection: "column", gap: spacing.xs },
   heroMainExpanded: { flexWrap: "wrap" },
   uvBadgeExpanded: { width: "100%", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, paddingHorizontal: 12, minHeight: 0 },
   panelHeader: { flexWrap: "wrap", alignItems: "center", rowGap: 4 },

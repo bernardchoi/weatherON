@@ -44,6 +44,7 @@ export function MyScreen({
   const { language } = React.use(LocalizationContext);
   const stackedProfile = fontScale > 1.2 || layout.width < (ambient ? 360 : 400);
   const compactProfile = ambient && !stackedProfile && layout.width < 380;
+  const spaciousProfile = ambient && !stackedProfile && layout.height >= 830;
   const accountSize = compactProfile && fontScale <= 1 ? 128 : layout.height >= 900 ? 144 : 136;
   const profileTitleFontSize = fontScale > 1.5 || compactProfile ? 21 : 24;
   const isAccountReady = accountLinked && termsRequiredAccepted;
@@ -81,7 +82,7 @@ export function MyScreen({
           {
             width: "100%",
             maxWidth: layout.contentMaxWidth,
-            gap: layout.settingsContentGap,
+            gap: spaciousProfile ? 20 : layout.settingsContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
             ...(ambient ? { paddingBottom: 20 } : {}),
@@ -90,7 +91,7 @@ export function MyScreen({
         showsVerticalScrollIndicator={false}
       >
 
-        <AmbientReveal order={0} testID="my-header" style={[styles.header, { minHeight: 44, paddingTop: 0, justifyContent: "center" }]}>
+        <AmbientReveal order={0} testID="my-header" style={styles.header}>
           <Text
             style={[
               styles.title,
@@ -100,7 +101,7 @@ export function MyScreen({
                 lineHeight: layout.screenTitleLineHeight,
               },
               pageStyles.title,
-              ambient && ambientVisual.title,
+              ambient && pageStyles.tabTitle,
             ]}
           >
             마이
@@ -167,7 +168,7 @@ export function MyScreen({
         <AmbientReveal order={2} testID="my-settings">
         <AmbientControlSurface style={{ padding: ambient ? 8 : 12, gap: 0 }}>
           {ambient && recommendation ? <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${recommendation.title}, ${recommendation.action}`} onPress={() => onNavigate(recommendation.route)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingHorizontal: 12, paddingBottom: 16 }}>
-            <Image source={recommendation.route === "M4" ? ambientUiIcons.location : ambientUiIcons.notifications} style={{ width: 28, height: 28, tintColor: theme.warm }} />
+            {layout.width >= 260 && <Image source={recommendation.route === "M4" ? ambientUiIcons.location : ambientUiIcons.notifications} style={{ width: 28, height: 28, tintColor: theme.warm }} />}
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={[pageStyles.body, { color: theme.text }]}>{recommendation.title}</Text>
               <Text style={[pageStyles.caption, { color: theme.muted }]}>{recommendation.body}</Text>
@@ -332,7 +333,6 @@ function Chevron({ color }: { color: string }) {
 }
 
 const ambientVisual = StyleSheet.create({
-  title: { fontSize: 28, lineHeight: 36, fontWeight: "700" },
   account: { flexDirection: "row", alignItems: "center", gap: 18, paddingVertical: 8 },
   accountStacked: { flexDirection: "column", gap: 10 },
   accountCopy: { flex: 1, minWidth: 0, gap: 4, alignItems: "flex-start" },
@@ -344,7 +344,7 @@ const ambientVisual = StyleSheet.create({
     borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth,
   },
   policy: { paddingHorizontal: 20 },
-  version: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
+  version: { fontSize: 14, lineHeight: 20, fontWeight: "400", marginTop: "auto" },
 });
 
 const styles = StyleSheet.create({
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    minHeight: "100%",
+    flexGrow: 1,
     paddingBottom: spacing.xl,
     alignSelf: "center",
   },
@@ -369,8 +369,8 @@ const styles = StyleSheet.create({
     borderRadius: 78,
   },
   header: {
-    gap: 8,
-    paddingTop: 16,
+    minHeight: 44,
+    justifyContent: "center",
   },
   title: {
     fontSize: 22,

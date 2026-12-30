@@ -33,6 +33,24 @@ for(const [width,fontScale] of [[320,1],[390,1],[430,1],[320,3.2],[768,2]])for(c
  const account=n.find(node=>node.type==='FeedbackPressable'&&node.props.accessibilityLabel===(linked?(terms?'계정 관리':'약관 동의'):'계정 연결'));assert.ok(account);account.props.onPress();assert.equal(action,linked&&terms?'A4':'gate');
 }
 console.log('PASS Android My JSX: narrow/wide and large-text layouts retain separate character/account controls and account gating.');
+// The window stays wide while the reading pane changes under split view.
+const rowContext = {
+  ...base, useAmbientReadingSurface: () => true, getToneColor: () => '#fff',
+  androidMaterialRipple: () => undefined,
+};
+vm.createContext(rowContext);
+vm.runInContext(extract('apps/mobile/src/components/AppListRow.tsx', ['AppListRow']), rowContext);
+for (const [width, layout, icons] of [[181, 'menu', 0], [324.5, 'menu', 1], [181, 'setting', 1]]) {
+  rowContext.useResponsiveLayout = () => ({ width });
+  const row = rowContext.AppListRow({
+    ambientLayout: layout, title: '앱 권한 관리', subtitle: '위치 허용됨',
+    onPress: () => {}, right: jsx('Chevron', {}),
+  });
+  assert.equal(nodes(row).filter(n => n.type === 'Image').length, icons);
+  assert.equal(row.props.accessibilityLabel, '앱 권한 관리');
+  assert.ok(nodes(row).some(n => n.type === 'Chevron'));
+  assert.ok(nodes(row).filter(n => n.type === 'Text').every(n => n.props.numberOfLines === undefined));
+}
 let i=0,pending=[],slots=[],feedback=0,action;const react={createElement:jsx,useRef:v=>slots[i++]??={current:v},useEffect(fn,deps){const n=i++,old=slots[n];if(!old||deps.some((v,j)=>old[j]!==v)){pending.push(fn);slots[n]=deps}}};
 let cards=['a','b','c'].map(id=>({id,place:{id},careEnabled:true,departureTime:"09:00",arrivalTime:"10:00"}));
 const c={...base,ambientVisual:style,React:react,buildDestinationCards:()=>cards,toUserPreferenceProfile:()=>({}),getDestinationResultBanner:()=>null,triggerConfirmedSelectionHaptic:()=>feedback++,AmbientDestinationSummary:'AmbientDestinationSummary',DestinationCard:'DestinationCard',EmptyDestinationState:'EmptyDestinationState',MaterialSnackbar:'MaterialSnackbar',GoogleMapsAttribution:'GoogleMapsAttribution',WeatherAttributionFooter:'WeatherAttributionFooter'};
@@ -95,6 +113,17 @@ for(const OS of ['ios','android']) {
  }
 }
 console.log('PASS Android and iOS route warnings and spoken departure/arrival details.');
+for (const width of [324.5, 440]) {
+  summary.useResponsiveLayout = () => ({ width });
+  const card = featured => summary.AmbientDestinationSummary({
+    item: { title: '집', place: {}, departureTime: '09:06', arrivalTime: '09:30', arrivalLabel: '예상 도착' },
+    theme: {}, selected: featured, featured, permissionReady: true,
+  });
+  const selected = card(true);
+  assert.equal(selected.props.style.paddingHorizontal, card(false).props.style.paddingHorizontal);
+  const weather = nodes(selected).find(n => n.type === 'Text' && n.props.children[0] === '날씨 확인 중');
+  assert.equal(weather.props.style.at(-1).textAlign, width < 360 ? 'left' : 'right');
+}
 // Execute the actual settings switch effect: unknown/reduced motion settles immediately.
 for (const motion of [null,true,false]) for (const enabled of [false,true]) {
  let animations=0,settled;

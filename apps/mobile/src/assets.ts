@@ -6,9 +6,9 @@ import { resolveWardrobePhotoUri } from "./utils/wardrobePhotoUri";
 export const brandAssets = {
   wordmarkDark: require("../../../assets/wordmark/wordmark-h-dark-preview.png"),
   wordmarkLight: require("../../../assets/wordmark/wordmark-h-light-v2-preview.png"),
-  iconPrimary: Platform.OS === "android" ? require("../../../assets/store/android-app-icon-512.png") : require("../../../assets/icon/icon-primary-512.png"),
-  iconLight: require("../../../assets/icon/icon-light-v2-512.png"),
-  iconDark: require("../../../assets/icon/icon-dark-512.png"),
+  iconPrimary: Platform.OS === "android" ? require("../../../assets/brand/ambient-ab/play-512.png") : require("../../../assets/brand/ambient-ab/mark-light.png"),
+  iconLight: require("../../../assets/brand/ambient-ab/mark-light.png"),
+  iconDark: require("../../../assets/brand/ambient-ab/mark-dark.png"),
 };
 
 export const outfitImageAssets: Record<string, number> = {

@@ -32,8 +32,8 @@ export function HomeUpdateStatus({ label, pending, color, testID, onRetry, activ
   }, [pending, sustained, motionActive, reducedMotion, pulse]);
   // Do not announce each partial response or timestamp. The final label remains
   // readable by VoiceOver/TalkBack without repeated automatic interruptions.
-  return <View testID={testID} accessibilityState={{ busy: pending }} style={{ minHeight: 24, flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-    <Animated.View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 5, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: color, opacity: pending && sustained ? pulse : 0.4 }} />
+  return <View testID={testID} accessibilityState={{ busy: pending }} style={{ minHeight: 24, flexDirection: "row", alignItems: onRetry ? "center" : "flex-start", gap: 6 }}>
+    <Animated.View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 5, height: 5, borderRadius: 3, marginTop: onRetry ? 0 : 8, backgroundColor: color, opacity: pending && sustained ? pulse : 0.4 }} />
     {onRetry ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onRetry} style={{ flex: 1, minHeight: 44, justifyContent: "center" }}>
       <Text style={{ color, fontSize: Platform.OS === "ios" ? 12 : 13, lineHeight: 20 }}>{label} ›</Text>
     </Pressable> : <Text style={{ flex: 1, flexShrink: 1, color, fontSize: Platform.OS === "ios" ? 12 : 13, lineHeight: 20 }}>{label}</Text>}

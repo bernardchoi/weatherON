@@ -26,8 +26,9 @@ final class LiquidGlassNavigationSurfaceView: UIView {
   private var hasLayout = false
   private var selectionAnimator: UIViewPropertyAnimator?
   private var tabWidth: CGFloat { bounds.width / 4 }
-  private var selectionDiameter: CGFloat { max(0, min(tabWidth - 8, bounds.height - 8)) }
-  private var selectionInset: CGFloat { (tabWidth - selectionDiameter) / 2 }
+  private var selectionHeight: CGFloat { max(0, bounds.height - 8) }
+  private var selectionWidth: CGFloat { max(0, min(tabWidth - 8, selectionHeight)) }
+  private var selectionInset: CGFloat { (tabWidth - selectionWidth) / 2 }
   private var selectedIndex: Int { max(0, min(3, activeIndex.intValue)) }
 
   override init(frame: CGRect) {
@@ -62,8 +63,8 @@ final class LiquidGlassNavigationSurfaceView: UIView {
   }
 
   private func selectionFrame(_ index: Int) -> CGRect {
-    CGRect(x: CGFloat(index) * tabWidth + selectionInset, y: (bounds.height - selectionDiameter) / 2,
-           width: selectionDiameter, height: selectionDiameter)
+    CGRect(x: CGFloat(index) * tabWidth + selectionInset, y: (bounds.height - selectionHeight) / 2,
+           width: selectionWidth, height: selectionHeight)
   }
 
   private func updateTheme() {

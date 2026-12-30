@@ -63,6 +63,42 @@ const png = fs.readFileSync("assets/store/android-app-icon-512.png");
 assert.equal(png.readUInt32BE(16), 512);
 assert.equal(png.readUInt32BE(20), 512);
 assert.ok(png.length < 1024*1024);
-const playAsset = fs.readFileSync("assets/brand/ambient-b-platform-20261008/android/store/WeatherON-Ambient-B-Play-512.png");
+const playAsset = fs.readFileSync("assets/brand/ambient-ab/play-512.png");
 assert.deepEqual(png, playAsset);
-console.log("Android Ambient parity: complete shared icon map, distinct place marks, layout boundary, and launcher/Play assets passed.");
+
+// Expo can regenerate native resources, so validate the source as well as
+// the checked-in fallback. An older icon must not reappear on prebuild.
+const expo = JSON.parse(fs.readFileSync("apps/mobile/app.json", "utf8")).expo;
+const iosRoot = "apps/mobile/ios/WeatherON";
+const composer = iosRoot + "/WeatherON-Ambient-B.icon";
+const layers = JSON.parse(fs.readFileSync(composer + "/icon.json", "utf8")).groups.flatMap(group => group.layers);
+assert.equal(expo.icon, expo.ios.icon.light);
+assert.equal(path.resolve("apps/mobile/src", android.brandAssets.iconPrimary), path.resolve("apps/mobile", expo.android.icon));
+assert.equal(layers.length, 5);
+assert.match(fs.readFileSync(iosRoot + ".xcodeproj/project.pbxproj", "utf8"), /ASSETCATALOG_COMPILER_APPICON_NAME = "WeatherON-Ambient-B"/);
+for (const mode of ["light", "dark"]) {
+  const light = mode === "light";
+  const fallback = fs.readFileSync(path.join("apps/mobile", expo.ios.icon[mode]));
+  assert.deepEqual([fallback.readUInt32BE(16), fallback.readUInt32BE(20), fallback[25]], [1024, 1024, 2], "RGB without alpha");
+  const file = light ? "App-Icon-1024x1024@1x.png" : "App-Icon-Dark-1024x1024@1x.png";
+  assert.deepEqual(fallback, fs.readFileSync(iosRoot + "/Images.xcassets/AppIcon.appiconset/" + file));
+  const drawable = "assets/brand/ambient-ab/android/res/" + (light ? "drawable" : "drawable-night");
+  for (const layer of layers) {
+    const isBackground = layer.name === "00-background";
+    const xml = fs.readFileSync(drawable + "/weatheron_ambient_b_" + (isBackground ? "background" : "foreground") + ".xml", "utf8");
+    const { value } = layer["fill-specializations"].find(s => (s.appearance ?? "light") === mode);
+    const stops = value["linear-gradient"];
+    assert.equal(stops.length, 2);
+    for (const stop of stops) {
+      const components = stop.split(":")[1].split(",").map(Number);
+      assert.equal(components.pop(), 1);
+      const hex = components.map(c => Math.round(c * 255).toString(16).padStart(2, "0")).join("");
+      assert.ok(xml.includes("#" + hex), layer.name + " " + mode + " gradient");
+    }
+    if (!isBackground) {
+      const svg = fs.readFileSync(composer + "/Assets/" + layer["image-name"], "utf8");
+      assert.ok(xml.includes(svg.match(/ d="([^"]+)"/)[1]), layer.name + " path");
+    }
+  }
+}
+console.log("Android Ambient parity: shared map, place marks, layout, day/night launcher gradients and Play assets passed.");

@@ -140,7 +140,7 @@ export function DestinationListScreen({
                 lineHeight: layout.screenTitleLineHeight,
               },
               pageStyles.title,
-              ambient && { fontSize: 28, lineHeight: 36, fontWeight: "700" },
+              ambient && pageStyles.tabTitle,
             ]}
           >
             출발
@@ -335,8 +335,12 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
   item: DestinationCardModel; theme: AppTheme; permissionReady: boolean; selected: boolean; featured: boolean; onOpen: () => void;
 }) {
   const { language } = React.use(LocalizationContext);
-  const { width, fontScale } = useWindowDimensions();
+  const { width, screenHorizontalPadding } = useResponsiveLayout();
+  const { fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale > 1.2;
+  const rowPadding = 16;
+  // Keep HH:mm together even when a split pane and Dynamic Type coincide.
+  const compactClock = width - 2 * (screenHorizontalPadding + rowPadding) < 90 * fontScale;
   const isNight = useIsNightHour({ coordinate: item.place.coordinate, timeZone: resolveWeatherTimeZone(item.place.countryCode, item.place.timezone) });
   const weatherIcon = item.weatherCondition ? ambientWeatherIcon(item.weatherCondition, isNight, theme) : undefined;
   const hasTime = item.departureTime.includes(":");
@@ -377,12 +381,12 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
       <Text accessible={false} style={{ fontSize: 22, color: theme.muted }}>›</Text>
     </View>
     <View style={[styles.routeSummary, stacked && styles.routeStacked]}>
-      <View style={{ flex: stacked ? undefined : 1, minWidth: 0, gap: 2 }}>
+      <View style={{ flex: stacked ? undefined : 1, minWidth: 0, maxWidth: "100%", gap: 2 }}>
         <View style={styles.routeClock}>
           <Text style={[
-            hasTime ? pageStyles.number : styles.routeTitle,
+            hasTime ? [pageStyles.number, compactClock && pageStyles.sectionTitle] : styles.routeTitle,
             featured && hasTime && !stacked && styles.featuredTime,
-            { color: selected && hasTime ? theme.clear : theme.text },
+            { maxWidth: "100%", color: selected && hasTime ? theme.clear : theme.text },
           ]}>{item.departureTime}</Text>
           {hasTime ? <Text style={[pageStyles.caption, { color: theme.muted }]}>출발</Text> : null}
         </View>
@@ -411,8 +415,8 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
     ? <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} />
     : null;
   return selected
-    ? <AmbientControlSurface style={{ paddingHorizontal: 18, paddingVertical: 16 }}>{content}{attribution}</AmbientControlSurface>
-    : <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}{attribution}</View>;
+    ? <AmbientControlSurface style={{ paddingHorizontal: rowPadding, paddingVertical: 16 }}>{content}{attribution}</AmbientControlSurface>
+    : <View style={{ paddingHorizontal: rowPadding, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}{attribution}</View>;
 }
 
 function DestinationCard({
@@ -772,6 +776,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     flexDirection: "row",
     flexWrap: "wrap",
+    alignContent: "center",
     alignItems: "center",
     justifyContent: "space-between",
     columnGap: spacing.md,

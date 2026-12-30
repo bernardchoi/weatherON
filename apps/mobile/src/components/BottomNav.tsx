@@ -34,12 +34,22 @@ type BottomNavProps = {
   onNavigate: (route: P0RouteId) => void;
 };
 
+function iosDockInsets(width: number, preferredPadding: number, hairline: number) {
+  // Spend only the space left after the four touch targets on the outline and margins.
+  const available = Math.max(0, (width - 44 * bottomNavRoutes.length) / 2);
+  const borderWidth = available >= hairline ? hairline : 0;
+  return { borderWidth, padding: Math.min(preferredPadding, Math.floor(available - borderWidth)) };
+}
+
 export function BottomNav({ activeRoute, onNavigate, transparentBackground = false, placement = "bottom" }: BottomNavProps) {
   const theme = useAppTheme();
   const { language } = React.use(LocalizationContext);
   const layout = useResponsiveLayout();
   const isIos = Platform.OS === "ios";
   const sideRail = placement === "side";
+  const dockInsets = isIos && !sideRail
+    ? iosDockInsets(Math.min(layout.width, layout.bottomNavMaxWidth), layout.bottomNavHorizontalPadding, StyleSheet.hairlineWidth)
+    : { borderWidth: isIos ? StyleSheet.hairlineWidth : 1, padding: sideRail ? 8 : layout.bottomNavHorizontalPadding };
   const useNativeSurface = !sideRail && hasNativeLiquidGlassNavigationSurface && !theme.reducedTransparency;
   const activeTabRoute = getActiveTabRoute(activeRoute);
   const activeIndex = Math.max(0, bottomNavRoutes.findIndex((route) => route.id === activeTabRoute));
@@ -48,11 +58,13 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
   reducedMotionRef.current = reducedMotion;
   const selectionX = useRef(new Animated.Value(0)).current;
   const [dockWidth, setDockWidth] = useState(0);
+  const tabWidth = dockWidth / bottomNavRoutes.length;
+  const selectionWidth = Math.max(0, Math.min(74, tabWidth - 8));
   const draggingRef = useRef(false);
   const dragStartRef = useRef(0);
   const snapSelection = (index: number) => {
     selectionX.stopAnimation();
-    const toValue = index * Math.max(0, dockMetricsRef.current.width - 2) / bottomNavRoutes.length;
+    const toValue = index * dockMetricsRef.current.width / bottomNavRoutes.length;
     if (reducedMotionRef.current !== false) selectionX.setValue(toValue);
     else Animated.spring(selectionX, { toValue, stiffness: 310, damping: 32, mass: 1, useNativeDriver: true }).start();
   };
@@ -108,12 +120,12 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
           selectionX.stopAnimation((value) => {
             if (draggingRef.current) dragStartRef.current = value;
           });
-          dragStartRef.current = activeIndexRef.current * (dockMetricsRef.current.width - 2) / bottomNavRoutes.length;
+          dragStartRef.current = activeIndexRef.current * dockMetricsRef.current.width / bottomNavRoutes.length;
         }
       },
       onPanResponderMove: (event, gesture) => {
         if (isIos) {
-          const tabWidth = (dockMetricsRef.current.width - 2) / bottomNavRoutes.length;
+          const tabWidth = dockMetricsRef.current.width / bottomNavRoutes.length;
           if (tabWidth <= 0) return;
           const position = Math.max(0, Math.min(tabWidth * (bottomNavRoutes.length - 1), dragStartRef.current + gesture.dx));
           selectionX.setValue(position);
@@ -149,17 +161,20 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
   }, []);
 
   const handleDockLayout = (event: LayoutChangeEvent) => {
+    // Use the same inner bounds as the pressables and the native glass surface.
+    const border = isIos ? dockInsets.borderWidth : 0;
+    const innerWidth = Math.max(0, event.nativeEvent.layout.width - 2 * border);
     // First layout has no previous selection position to animate from.
     if (dockMetricsRef.current.width === 0) {
-      selectionX.setValue(activeIndexRef.current * Math.max(0, event.nativeEvent.layout.width - 2) / bottomNavRoutes.length);
+      selectionX.setValue(activeIndexRef.current * innerWidth / bottomNavRoutes.length);
     }
-    setDockWidth(event.nativeEvent.layout.width);
+    setDockWidth(innerWidth);
     dockMetricsRef.current = {
       ...dockMetricsRef.current,
-      width: event.nativeEvent.layout.width,
+      width: innerWidth,
     };
     dockRef.current?.measureInWindow((windowX, _windowY, width) => {
-      dockMetricsRef.current = { windowX, width, measuredInWindow: true };
+      dockMetricsRef.current = { windowX: windowX + border, width: Math.max(0, width - 2 * border), measuredInWindow: true };
     });
   };
 
@@ -172,7 +187,7 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
           isIos ? sideRail ? styles.railIosDockFrame : styles.iosDockFrame : !sideRail && styles.androidDockFrame,
           {
             maxWidth: layout.bottomNavMaxWidth,
-            paddingHorizontal: sideRail ? 8 : layout.bottomNavHorizontalPadding,
+            paddingHorizontal: dockInsets.padding,
           },
         ]}
       >
@@ -185,7 +200,7 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
             sideRail && styles.rail,
             isIos ? styles.iosDock : styles.androidDock,
             navigationBackground,
-            isIos ? { borderRadius: 42, borderWidth: StyleSheet.hairlineWidth, borderColor: colorWithAlpha(ambientPalette(theme).muted, 0.14), shadowColor: theme.text, shadowOpacity: theme.name === "dark" ? 0 : 0.08, shadowRadius: 14 } : null,
+            isIos ? { borderRadius: 42, borderWidth: dockInsets.borderWidth, borderColor: colorWithAlpha(ambientPalette(theme).muted, 0.14), shadowColor: theme.text, shadowOpacity: theme.name === "dark" ? 0 : 0.08, shadowRadius: 14 } : null,
             !isIos ? { borderRadius: 20, backgroundColor: ambientPalette(theme).surface, elevation: 0 } : null,
           ]}
         >
@@ -198,8 +213,8 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
                 const route = bottomNavRoutes[nativeEvent.index];
                 if (route) onNavigate(route.id);
               }} />
-          ) : isIos && !sideRail && dockWidth > 2 ? (
-            <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, height: Math.min(74, (dockWidth - 2) / bottomNavRoutes.length - 8), left: ((dockWidth - 2) / bottomNavRoutes.length - Math.min(74, (dockWidth - 2) / bottomNavRoutes.length - 8)) / 2, width: Math.min(74, (dockWidth - 2) / bottomNavRoutes.length - 8), transform: [{ translateX: selectionX }] }}>
+          ) : isIos && !sideRail && selectionWidth > 0 ? (
+            <Animated.View pointerEvents="none" style={{ position: "absolute", top: 4, bottom: 4, left: (tabWidth - selectionWidth) / 2, width: selectionWidth, transform: [{ translateX: selectionX }] }}>
               <View style={[StyleSheet.absoluteFill, { borderRadius: 40, borderWidth: 0, backgroundColor: iosColors.activeBackground, borderColor: iosColors.activeBorder }]} />
             </Animated.View>
           ) : null}

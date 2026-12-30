@@ -24,11 +24,12 @@ const react = {
 };
 const layout = { width: 400, contentMaxWidth: 420, screenHorizontalPadding: 16, weatherPanelPadding: 12 };
 let fontScale = 1;
+let windowWidth;
 const native = {
   Platform: { OS: "android" },
   Image: "Image", LocalizedView: "LocalizedView", RawText: "RawText", ScrollView: "ScrollView", Text: "Text", View: "View",
   StyleSheet: { create: (v) => v },
-  useWindowDimensions: () => ({ width: layout.width, fontScale }),
+  useWindowDimensions: () => ({ width: windowWidth ?? layout.width, fontScale }),
 };
 const gap = 6;
 const daily = load("apps/mobile/src/utils/iosDailyForecast.ts");
@@ -139,6 +140,27 @@ for (const os of ["ios", "android"]) {
   for (const amount of ["18%", "66%", "42%", "13%"]) {
     const probability = forecast.find(node => node.type === "Text" && copy(node).join("") === amount);
     assert.equal(style(probability).color, theme.sky, `${os} consistent precipitation color for ${amount}`);
+  }
+  if (os === "ios") {
+    // A reserved region and a hinge can leave only 181pt in a 466pt window.
+    const weather = { ...observedIndex({ uvIndex: 7 }), daily: [longWeek[0]], locationName: "서울특별시 성수동 서울숲길 12-3" };
+    windowWidth = 466;
+    layout.width = 181;
+    for (fontScale of [1, 1.3, 1.6]) {
+      const pane = details(weather);
+      const location = pane.find(node => node.type === "RawText" && copy(node).join("") === weather.locationName);
+      const conditions = pane.find(node => node.type === "View" && node.children.some(child => child?.props?.testID === "weather-observation-time"));
+      assert.equal(location.props.numberOfLines, undefined);
+      assert.equal(style(conditions).width, "100%");
+      assert.equal(style(pane.find(node => node.props?.testID === "weather-uv-index")).width, "100%");
+      assert.equal(style(pane.find(node => node.props?.testID === "ios-daily-forecast-row")).flexWrap, "wrap");
+    }
+    windowWidth = undefined;
+    layout.width = 400;
+    fontScale = 1;
+    const regular = details(weather);
+    assert.equal(style(regular.find(node => node.props?.testID === "weather-uv-index")).width, 76);
+    assert.equal(style(regular.find(node => node.props?.testID === "ios-daily-forecast-row")).flexWrap, undefined);
   }
 }
 

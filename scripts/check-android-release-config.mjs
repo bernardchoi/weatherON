@@ -95,11 +95,11 @@ assertDocIncludes(androidManifestPath, [
 assertAssetExists(appConfig.icon, "expo.icon");
 assertAssetExists(splashPluginConfig?.image, "expo-splash-screen image");
 assertAssetExists(appConfig.android.icon, "android.icon");
-assert.match(appConfig.android.icon, /ambient-b-platform-20261008\/android\/store\/WeatherON-Ambient-B-Play-512\.png$/u);
+assert.match(appConfig.android.icon, /ambient-ab\/play-512\.png$/u);
 assertAssetExists(splashPluginConfig?.android?.image, "Android splash image");
 assertAssetExists(splashPluginConfig?.android?.dark?.image, "Android dark splash image");
 assert.ok(appConfig.plugins.includes("./plugins/withWeatheronAndroidAmbientIcon"), "Android adaptive icon plugin is enabled");
-const androidAmbientRes = "assets/brand/ambient-b-platform-20261008/android/res";
+const androidAmbientRes = "assets/brand/ambient-ab/android/res";
 const androidAmbientXml = (path) => readFileSync(join(rootDir, androidAmbientRes, path), "utf8");
 assert.doesNotMatch(androidAmbientXml("mipmap-anydpi-v26/weatheron_ambient_b.xml"), /monochrome/u);
 assert.match(androidAmbientXml("mipmap-anydpi-v33/weatheron_ambient_b.xml"), /@drawable\/weatheron_ambient_b_monochrome/u);
