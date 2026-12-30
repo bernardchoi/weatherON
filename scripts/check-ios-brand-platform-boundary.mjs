@@ -70,7 +70,8 @@ const styleSource=s=>s.slice(s.indexOf("const styles = StyleSheet.create("));
 assert.equal(styleSource(brandRevision(home)),styleSource(original(home)),"Home styles/font sizes/spacing");
 assert.equal(ios.appThemes.light.background,"#E9F6F8");
 assert.equal(ios.appThemes.dark.background,"#102B38");
-assert.ok(fs.readFileSync(native,"utf8").includes("UIColor(red: 26/255, green: 57/255, blue: 69/255, alpha: 1) : UIColor(red: 221/255, green: 239/255, blue: 242/255, alpha: 1)"));
+assert.equal(ios.appThemes.light.card, "#FFFFFF");
+assert.ok(fs.readFileSync(native,"utf8").includes("UIColor(red: 26/255, green: 57/255, blue: 69/255, alpha: 1) : UIColor.white"));
 console.log("PASS current iOS and Android palettes, opaque native colors, and original branding change scope.");
 
 // Dependency lock may add SVG and its dependencies, but must not re-resolve existing packages.

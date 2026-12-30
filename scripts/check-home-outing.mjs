@@ -190,10 +190,17 @@ console.log('PASS: actual WeatherKit missing-field normalization and navigation 
         // Two supplied hours plus the missing 11:00 interval must all remain selectable.
         assert.equal(buttons(nodes).length, ['absent', 'removed'].includes(variant) ? 0 : 3);
         const toggle = byId(nodes, 'rain-alert-toggle');
-        assert.equal(toggle.props.accessibilityRole, 'switch');
-        assert.equal(toggle.props.accessibilityState.checked, enabled);
-        toggle.props.onPress();
-        assert.deepEqual(events, !enabled && !permitted ? ['rainDetail', ['notification', 'H5', 'rain']] : ['rainDetail']);
+        if (native.Platform.OS === 'ios' && !permitted) {
+          assert.equal(toggle, undefined);
+          const request = nodes.find(node => node.props.accessibilityRole === 'button' && text(flatten(node)).includes('알림 권한 허용'));
+          request.props.onPress();
+          assert.deepEqual(events, [['notification', 'H5', 'rain']]);
+        } else {
+          assert.equal(toggle.props.accessibilityRole, 'switch');
+          assert.equal(toggle.props.accessibilityState.checked, enabled);
+          toggle.props.onPress();
+          assert.deepEqual(events, !enabled && !permitted ? ['rainDetail', ['notification', 'H5', 'rain']] : ['rainDetail']);
+        }
         if (['absent', 'removed'].includes(variant)) continue;
         const ids = buttons(nodes).map(node => node.props.testID);
         assert.match(byId(nodes, 'rain-selected-detail').props.accessibilityLabel, /10\/10 10:00, 강수확률 70%, 시간당 강수량 0.5mm/);
@@ -391,7 +398,7 @@ for(const os of ['ios','android'])for(const version of [25,27])for(const availab
  if(rendered.type==='View'){assert.match(rendered.props.style[1].backgroundColor,/^#[A-F0-9]{6}$/);assert.equal(rendered.props.style[1].backgroundColor,mode==='light'?'#EEF7F9':'#173642');}
 }
 assert.doesNotMatch(home,/시간별 강수 ·/);
-assert.ok(home.includes('layout.width < (density.compact ? 370 : 390) || fontScale > 1.3'));
+assert.ok(home.includes('layout.width < (density.compact && fontScale <= 1.1 ? 350 : 390)'));
 assert.ok(home.includes('testID="home-weather-details"'));
 assert.ok(home.includes('marginTop: 20, marginBottom: 8'));
 const nativeHomeGlass=fs.readFileSync('apps/mobile/ios/WeatherON/LiquidGlassNavigationView.swift','utf8').split('final class HomePlanGlassSurfaceView')[1];

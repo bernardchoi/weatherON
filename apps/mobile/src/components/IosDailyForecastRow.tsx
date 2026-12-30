@@ -21,7 +21,7 @@ export function IosDailyForecastRow({ item, scale, temperatureUnit, theme, dateL
   const icon = ambientWeatherIcon(item.condition, false, theme);
   const rainNode = <View style={[styles.rain, expanded && styles.expandedRain]}>
       <Image source={ambientUiIcons.droplet} style={[styles.drop, { tintColor: theme.sky }]} resizeMode="contain" />
-      <Text style={[styles.rainValue, { color: theme.muted }]}>{rain}</Text>
+      <Text style={[styles.rainValue, { color: theme.sky }]}>{rain}</Text>
     </View>;
   return <LocalizedView testID="ios-daily-forecast-row" accessible accessibilityRole="text"
     accessibilityLabel={`${dateLabel}, ${getConditionLabel(item.condition)}, 최저 ${min === "—" ? "확인 중" : min}, 최고 ${max === "—" ? "확인 중" : max}, 강수 확률 ${rain === "—" ? "확인 중" : rain}`}
@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 48, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", gap: 8 },
   day: { minWidth: 70, flexDirection: "row", alignItems: "center", gap: 6 },
   date: { fontSize: 14, lineHeight: 20, fontWeight: "500", fontVariant: ["tabular-nums"] },
-  icon: { width: 22, height: 22, flexShrink: 0 },
+  icon: { width: 24, height: 24, flexShrink: 0 },
   temperatures: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 5 },
   temperature: { minWidth: 30, textAlign: "center", fontSize: 14, lineHeight: 20, fontWeight: "500", fontVariant: ["tabular-nums"] },
   track: { flex: 1, minWidth: 16, height: 5, borderRadius: 3, overflow: "hidden" },

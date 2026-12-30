@@ -52,7 +52,6 @@ export function TomorrowBriefScreen({
   const weatherTone = getConditionColor(tomorrow.weather.current.condition, theme);
   const nativeWeatherIcon = Platform.OS === "ios" || Platform.OS === "android"
     ? ambientWeatherIcon(tomorrow.weather.current.condition, false, theme, "hero") : undefined;
-  const rainTone = getRainTone(tomorrow.summary.rainProbabilityPct, theme);
   const weatherHeadline = getTomorrowWeatherHeadline(tomorrow.summary.rainProbabilityPct, tomorrow.weather.current.condition);
   const umbrellaAction = umbrella.prioritizeShelter ? "실외 이동 보류" : getUmbrellaActionShort(umbrella.level);
 
@@ -112,7 +111,7 @@ export function TomorrowBriefScreen({
           >
             <Image
               source={nativeWeatherIcon?.source ?? getConditionIcon(tomorrow.weather.current.condition)}
-              style={[styles.weatherIcon, layout.isShort ? styles.weatherIconShort : null, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? weatherTone }]}
+              style={[styles.weatherIcon, layout.isShort ? styles.weatherIconShort : null, { tintColor: nativeWeatherIcon ? nativeWeatherIcon.tintColor : weatherTone }]}
               resizeMode="contain"
             />
           </View>
@@ -124,7 +123,7 @@ export function TomorrowBriefScreen({
             </Text>
           </View>
           <View style={styles.rainSummary}>
-            <Text style={[styles.rainPct, { color: rainTone }]}>{tomorrow.summary.rainProbabilityPct}%</Text>
+            <Text style={[styles.rainPct, { color: theme.sky }]}>{tomorrow.summary.rainProbabilityPct}%</Text>
             <Text style={[styles.rainLabel, { color: theme.subtle }]}>비 올 확률</Text>
           </View>
         </View>
@@ -260,10 +259,6 @@ function BriefFact({ icon, label, value, color, theme }: { icon: ImageSourceProp
 
 function formatHour(value: string, timezone?: string) {
   return /[zZ]$|[+-]\d{2}:?\d{2}$/.test(value) ? formatDisplayTime(value, timezone) : formatDisplayClockTime(value);
-}
-
-function getRainTone(rainProbabilityPct: number, theme: ReturnType<typeof useAppTheme>) {
-  return rainProbabilityPct >= 60 ? theme.sky : rainProbabilityPct >= 30 ? theme.gold : theme.clear;
 }
 
 function getUmbrellaActionShort(level: ReturnType<typeof recommendUmbrella>["level"]) {

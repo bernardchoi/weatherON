@@ -1,8 +1,7 @@
 import React from "react";
-import { RawText, StyleSheet, Text, View } from "../localization/react-native";
+import { RawText, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import type { OutfitRecommendation } from "@weatheron/shared";
 import { useAmbientReadingSurface } from "./AmbientReadingSurface";
-import { useWindowDimensions } from "../localization/react-native";
 import { getOutfitImageSource } from "../assets";
 import { FeedbackPressable } from "./FeedbackPressable";
 import { useAppTheme } from "../theme/AppThemeContext";
@@ -34,80 +33,160 @@ export function OutfitGrid({ outfit, maxItems, mainVisual = false, compact = fal
   const theme = useAppTheme();
   const ambient = useAmbientReadingSurface();
   const { width, height, fontScale } = useWindowDimensions();
-  const imageHeight = ambient && mainVisual ? compact ? (width < 360 ? 86 : 96) : height >= 900 ? 116 : width < 360 ? 100 : 110 : width < 390 ? 106 : 118;
   const entries = Object.entries(outfit.items)
     .filter(([, item]) => Boolean(item))
     .slice(0, maxItems);
+  const showcase = mainVisual && entries.length > 0;
+  const isExtra = (slot: string) => slot === "shoes" || slot === "accessory";
+  const garments = entries.filter(([slot]) => !isExtra(slot));
+  const extras = entries.filter(([slot]) => isExtra(slot));
+  const garmentHeight = compact ? 116 : height >= 900 ? 170 : 148;
+  const stackGarments = fontScale > 1.3 || (garments.length === 3 && (width < 360 || fontScale > 1.15));
+  const stackExtras = width < 360 || fontScale > 1.15;
+
+  function renderItem([slot, item]: typeof entries[number], index: number) {
+    if (!item) return null;
+    const imageSource = getOutfitImageSource(item.imageUrl);
+    const extra = showcase && isExtra(slot);
+    const imageHeight = extra ? compact ? 46 : 54
+      : showcase ? garmentHeight
+      : ambient ? width < 390 ? 106 : 118
+      : singleRow ? 54 : 100;
+    const ItemName = item.source === "photo" ? RawText : Text;
+    const slotText = (
+      <Text
+        style={[pageStyles.compactCaption, { color: ambient ? theme.muted : theme.clear }]}
+        numberOfLines={showcase ? undefined : 1}
+      >{slotLabel[slot] ?? "아이템"}</Text>
+    );
+    const name = (
+      <ItemName style={[
+        styles.itemName,
+        dense && styles.itemNameDense,
+        onePage && styles.itemNameOnePage,
+        singleRow && styles.itemNameSingleRow,
+        ambient && styles.readingName,
+        showcase && !extra && styles.garmentName,
+        showcase && !extra && garments.length === 3 && styles.layerName,
+        extra && styles.extraName,
+        { color: theme.text },
+      ]}>{item.name}</ItemName>
+    );
+    return (
+      <FeedbackPressable
+        key={slot}
+        accessibilityLabel={`${slotLabel[slot] ?? "아이템"} ${item.name}${onItemPress ? " 상세 보기" : ""}`}
+        accessibilityRole={onItemPress ? "button" : undefined}
+        disabled={!onItemPress}
+        onPress={onItemPress ? () => onItemPress(slot) : undefined}
+        style={[
+          pageStyles.unboxed,
+          showcase ? styles.showcaseItem : [
+            styles.itemCell,
+            dense && styles.itemCellDense,
+            onePage && styles.itemCellOnePage,
+            singleRow && styles.itemCellSingleRow,
+            ambient && styles.readingCell,
+            ambient && fontScale > 1.5 && styles.fullWidth,
+          ],
+          extra && styles.extra,
+          showcase && (extra ? stackExtras : stackGarments) && styles.stackedItem,
+        ]}
+      >
+        <AmbientReveal testID={`outfit-image-${slot}`} order={index}
+          style={[
+            styles.imageWell,
+            { height: imageHeight },
+            showcase && theme.name === "dark" && {
+              backgroundColor: semanticColor(theme, "outfitImageSurface"),
+              borderRadius: extra ? radius.pill : radius.md,
+              padding: 3,
+            },
+            showcase ? extra && { width: imageHeight } : {
+              backgroundColor: semanticColor(theme, "outfitImageSurface"),
+              borderRadius: radius.md,
+              padding: spacing.xs,
+            },
+          ]}
+        >
+          {imageSource ? (
+            <OutfitMotionImage outfitItemId={item.id} imageKey={item.imageUrl}
+              source={imageSource}
+              style={showcase ? styles.showcaseImage : {
+                width: ambient && slot === "bottom" ? "74%" : "92%",
+                height: ambient ? slot === "shoes" ? imageHeight * 0.70 : slot === "accessory" ? imageHeight * 0.65 : imageHeight - spacing.md : singleRow ? 42 : 86,
+              }}
+              resizeMode="contain"
+            />
+          ) : null}
+        </AmbientReveal>
+        {extra ? <View style={styles.extraCopy}>{slotText}{name}</View> : slotText}
+        {!extra && name}
+      </FeedbackPressable>
+    );
+  }
+
+  if (!showcase) {
+    return (
+      <View style={[styles.outfitGrid, singleRow && styles.outfitGridSingleRow]}>
+        {entries.map(renderItem)}
+      </View>
+    );
+  }
+
+  // Keep the whole look on one surface. Narrow or enlarged text flows below
+  // each image instead of shrinking or truncating a user-supplied item name.
   return (
-    <View style={[styles.outfitGrid, onePage ? styles.outfitGridOnePage : null, singleRow ? styles.outfitGridSingleRow : null, ambient && mainVisual && { rowGap: 8 }]}>
-      {entries.map(([slot, item], index) => {
-        const imageSource = getOutfitImageSource(item?.imageUrl);
-        return item ? (
-          <FeedbackPressable
-            key={slot}
-            accessibilityLabel={`${slotLabel[slot] ?? "아이템"} ${item.name}${onItemPress ? " 상세 보기" : ""}`}
-            accessibilityRole={onItemPress ? "button" : undefined}
-            disabled={!onItemPress}
-            onPress={onItemPress ? () => onItemPress(slot) : undefined}
-            style={[
-              styles.itemCell,
-              compact ? styles.itemCellCompact : null,
-              dense ? styles.itemCellDense : null,
-              onePage ? styles.itemCellOnePage : null,
-              singleRow ? styles.itemCellSingleRow : null,
-              { backgroundColor: theme.cardMuted, borderColor: theme.border },
-              { ...pageStyles.unboxed, borderRadius: 0, padding: 0, minHeight: singleRow ? 102 : 142 },
-              ambient && { gap: 3, minHeight: 0, alignItems: "center", ...(fontScale > 1.5 ? { flexBasis: "100%", maxWidth: "100%" } : {}) },
-            ]}
-          >
-            <AmbientReveal testID={`outfit-image-${slot}`} order={index}
-              style={[
-                styles.imageWell,
-                compact ? styles.imageWellCompact : null,
-                dense ? styles.imageWellDense : null,
-                onePage ? styles.imageWellOnePage : null,
-                singleRow ? styles.imageWellSingleRow : null,
-                { backgroundColor: theme.cardMuted },
-                { height: singleRow ? 54 : 100, borderRadius: 18 },
-                ambient && { height: imageHeight, width: "100%" },
-                { backgroundColor: semanticColor(theme, "outfitImageSurface"), borderRadius: radius.md, padding: spacing.xs },
-              ]}
-            >
-              {imageSource ? (
-                <OutfitMotionImage outfitItemId={item.id} imageKey={item.imageUrl}
-                  source={imageSource}
-                  style={[
-                    styles.itemImage,
-                    compact ? styles.itemImageCompact : null,
-                    dense ? styles.itemImageDense : null,
-                    onePage ? styles.itemImageOnePage : null,
-                    singleRow ? styles.itemImageSingleRow : null,
-                    { height: singleRow ? 42 : 86 },
-                    ambient && { height: slot === "shoes" ? imageHeight * 0.70 : slot === "accessory" ? imageHeight * 0.65 : imageHeight - spacing.md, width: slot === "bottom" ? "74%" : "92%" },
-                  ]}
-                  resizeMode="contain"
-                />
-              ) : null}
-            </AmbientReveal>
-            <Text style={[styles.itemSlot, singleRow ? styles.itemSlotSingleRow : null, pageStyles.compactCaption, { color: ambient ? theme.muted : theme.clear }]} numberOfLines={ambient && mainVisual ? undefined : 1}>{slotLabel[slot] ?? "아이템"}</Text>
-            {item.source === "photo" ? <RawText style={[styles.itemName,
-                { fontWeight: "500" }, dense ? styles.itemNameDense : null, onePage ? styles.itemNameOnePage : null, singleRow ? styles.itemNameSingleRow : null, { color: theme.text }, ambient && { fontSize: 14, lineHeight: 19, textAlign: "center" }]}>{item.name}</RawText> : <Text style={[styles.itemName,
-                { fontWeight: "500" }, dense ? styles.itemNameDense : null, onePage ? styles.itemNameOnePage : null, singleRow ? styles.itemNameSingleRow : null, { color: theme.text }, ambient && { fontSize: 14, lineHeight: 19, textAlign: "center" }]}>{item.name}</Text>}
-          </FeedbackPressable>
-        ) : null;
-      })}
+    <View style={[
+      styles.showcase,
+      { backgroundColor: theme.card, padding: compact ? spacing.sm : spacing.md },
+      stackGarments && styles.stacked,
+    ]}>
+      {garments.map(renderItem)}
+      {extras.length > 0 ? (
+        <View style={[
+          styles.extras,
+          garments.length > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingTop: spacing.sm },
+          stackExtras && styles.stacked,
+        ]}>
+          {extras.map((entry, index) => renderItem(entry, garments.length + index))}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  showcase: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    borderRadius: radius.xl,
+  },
+  showcaseItem: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    alignItems: "center",
+    gap: 2,
+    borderRadius: 0,
+  },
+  showcaseImage: { width: "100%", height: "100%" },
+  garmentName: { fontSize: 15, lineHeight: 21, fontWeight: "600" },
+  layerName: { fontSize: 14, lineHeight: 19 },
+  extras: {
+    width: "100%",
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  extra: { flexDirection: "row", gap: spacing.xs },
+  extraCopy: { flex: 1, minWidth: 0 },
+  extraName: { textAlign: "left", fontWeight: "600" },
+  stackedItem: { flexBasis: "auto", flexGrow: 0 },
+  stacked: { flexDirection: "column", flexWrap: "nowrap" },
   outfitGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    columnGap: spacing.sm,
-    rowGap: spacing.sm,
-  },
-  outfitGridOnePage: {
     columnGap: spacing.sm,
     rowGap: spacing.sm,
   },
@@ -122,76 +201,23 @@ const styles = StyleSheet.create({
     maxWidth: "49%",
     minHeight: 142,
     gap: 7,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    borderRadius: 0,
   },
-  itemCellCompact: {
-    minHeight: 118,
-  },
-  itemCellDense: {
-    minHeight: 112,
-    gap: 5,
-    padding: spacing.sm,
-  },
-  itemCellOnePage: {
-    minHeight: 88,
-    gap: 4,
-    padding: spacing.sm,
-  },
-  itemCellSingleRow: {
-    flexBasis: 0,
-    maxWidth: undefined,
-    minHeight: 74,
-    gap: 2,
-    padding: 5,
-  },
+  itemCellDense: { gap: 5 },
+  itemCellOnePage: { gap: 4 },
+  itemCellSingleRow: { flexBasis: 0, maxWidth: undefined, minHeight: 102, gap: 2 },
+  readingCell: { gap: 3, minHeight: 0, alignItems: "center" },
+  fullWidth: { flexBasis: "100%", maxWidth: "100%" },
   imageWell: {
-    height: 70,
+    width: "100%",
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: radius.sm,
   },
-  imageWellCompact: {
-    height: 56,
-  },
-  imageWellDense: {
-    height: 58,
-  },
-  imageWellOnePage: {
-    height: 42,
-    borderRadius: radius.xs,
-  },
-  imageWellSingleRow: {
-    height: 28,
-  },
-  itemImage: {
-    width: "92%",
-    height: 64,
-  },
-  itemImageCompact: {
-    height: 52,
-  },
-  itemImageDense: {
-    height: 54,
-  },
-  itemImageOnePage: {
-    height: 39,
-  },
-  itemImageSingleRow: {
-    height: 26,
-  },
-  itemSlot: {
-    fontSize: 10,
-    fontWeight: "900",
-  },
-  itemSlotSingleRow: {
-    fontSize: 9,
-  },
+  readingName: { fontSize: 14, lineHeight: 19, textAlign: "center" },
   itemName: {
     fontSize: 14,
     lineHeight: 19,
-    fontWeight: "800",
+    fontWeight: "500",
   },
   itemNameDense: {
     fontSize: 13,

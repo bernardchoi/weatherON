@@ -84,8 +84,12 @@ for (const width of layouts) for (const fontScale of scales) for (const mode of 
     assert.ok(reading.children.indexOf(summary) < reading.children.indexOf(slot));
     assert.equal(slot.props.pointerEvents, "none");
     assert.equal(slot.props.importantForAccessibility, "no-hide-descendants");
-    assert.ok(width - 40 - 8 - size >= 190);
-    assert.ok(size <= 112 && size >= 80);
+    // The sky scene grows on ordinary phones. Reserve enough space for
+    // the scaled number and let the multi-line text below it wrap.
+    const copyWidth = width - 40 - 8 - size;
+    assert.ok(copyWidth >= 145 && copyWidth >= fontSize * 2);
+    assert.ok(size <= 176 && size >= 80);
+    if (width >= 390 && fontScale === 1) assert.ok(size >= 150);
   }
   for (const precipitation of ["오늘 12:00 무렵 비 예보", "오늘 12:00 무렵 얼음·혼합 강수 예보", undefined]) {
     const summary = ["겉옷을 챙겨요", "얼음·혼합 강수에 조심해요", precipitation].filter(Boolean).join(" · ");

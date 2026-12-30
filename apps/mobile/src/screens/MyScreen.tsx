@@ -42,15 +42,16 @@ export function MyScreen({
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
   const { language } = React.use(LocalizationContext);
-  const compactSpacing = ambient && layout.height <= 850 && fontScale <= 1;
-  const accountSize = layout.height >= 900 ? 144 : 136;
-  const stackedProfile = fontScale > 1.2 || layout.width < 400;
-  const profileTitleFontSize = fontScale > 1.5 ? 21 : 24;
-  const profileTitleLineHeight = fontScale > 1.5 ? 29 : 32;
+  const stackedProfile = fontScale > 1.2 || layout.width < (ambient ? 360 : 400);
+  const compactProfile = ambient && !stackedProfile && layout.width < 380;
+  const accountSize = compactProfile && fontScale <= 1 ? 128 : layout.height >= 900 ? 144 : 136;
+  const profileTitleFontSize = fontScale > 1.5 || compactProfile ? 21 : 24;
   const isAccountReady = accountLinked && termsRequiredAccepted;
   const needsTerms = accountLinked && !termsRequiredAccepted;
   const profileTitle = isAccountReady ? "연결된 계정" : needsTerms ? "약관 동의 필요" : "게스트 모드";
-  const profileBody = isAccountReady ? (accountProfile?.provider === "line" ? "LINE으로 연결했어요" : `${getProviderLabel(accountProfile?.provider)}로 연결했어요`) : needsTerms ? "필수 약관 확인 필요" : "계정을 연결하면 저장할 수 있어요";
+  const profileBody = isAccountReady
+    ? !accountProfile?.provider ? null : accountProfile.provider === "line" ? "LINE으로 연결했어요" : `${getProviderLabel(accountProfile?.provider)}로 연결했어요`
+    : needsTerms ? "필수 약관 확인 필요" : "계정을 연결하면 저장할 수 있어요";
   const profileAction = isAccountReady ? "계정 관리" : needsTerms ? "약관 동의" : "계정 연결";
   const alertState = getAlertState(smartCareEnabled, permissionReady, permissionGateResult);
   const locationState = getLocationState(locationReady, weatherLocationMode);
@@ -80,11 +81,10 @@ export function MyScreen({
           {
             width: "100%",
             maxWidth: layout.contentMaxWidth,
-            gap: ambient ? 8 : layout.settingsContentGap,
+            gap: layout.settingsContentGap,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
             ...(ambient ? { paddingBottom: 20 } : {}),
-            ...(compactSpacing ? { gap: 4, paddingBottom: 6 } : {}),
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -107,11 +107,21 @@ export function MyScreen({
           </Text>
         </AmbientReveal>
 
-        {ambient ? <AmbientReveal order={1} testID="my-profile" style={[ambientVisual.account, compactSpacing && { paddingVertical: 4 }]}>
+        {ambient ? <AmbientReveal order={1} testID="my-profile" style={[ambientVisual.account, stackedProfile && ambientVisual.accountStacked, compactProfile && { gap: 12 }]}>
           <ProfileCharacterButton id={character.id} size={accountSize} onPress={() => setCharacterPickerOpen(true)} />
-          <Text style={{ fontSize: profileTitleFontSize, lineHeight: profileTitleLineHeight, fontWeight: "700", color: theme.text, textAlign: "center" }}>{profileTitle}</Text>
-          <Text style={[pageStyles.caption, { color: theme.muted, textAlign: "center" }]}>{profileBody}</Text>
-          <View style={{ alignSelf: isAccountReady ? "center" : "stretch", marginTop: isAccountReady ? 12 : 6 }}><FeedbackPressable accessibilityRole="button" accessibilityLabel={profileAction} onPress={openProfile} hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"} style={{ minHeight: isAccountReady ? Platform.OS === "android" ? 48 : 44 : 52, paddingHorizontal: 24, paddingVertical: 10, borderRadius: radius.pill, borderWidth: isAccountReady ? StyleSheet.hairlineWidth : 0, borderColor: theme.border, backgroundColor: isAccountReady ? theme.cardStrong : "#FFBF45", alignItems: "center", justifyContent: "center" }}><Text style={{ color: isAccountReady ? theme.text : "#152E38", fontSize: isAccountReady ? 16 : 18, lineHeight: isAccountReady ? 23 : 25, fontWeight: "600", textAlign: "center" }}>{profileAction}</Text></FeedbackPressable></View>
+          <View style={[ambientVisual.accountCopy, stackedProfile && ambientVisual.accountCopyStacked]}>
+            <Text style={{ fontSize: profileTitleFontSize, lineHeight: profileTitleFontSize + 8, fontWeight: "700", color: theme.text, textAlign: stackedProfile ? "center" : "left" }}>{profileTitle}</Text>
+            {profileBody ? <Text style={[pageStyles.caption, { color: theme.muted, textAlign: stackedProfile ? "center" : "left" }]}>{profileBody}</Text> : null}
+            <FeedbackPressable
+              accessibilityRole="button"
+              accessibilityLabel={profileAction}
+              onPress={openProfile}
+              hapticFeedback={Platform.OS === "ios" ? "none" : "automatic"}
+              style={[ambientVisual.accountAction, { backgroundColor: theme.cardStrong, borderColor: theme.border }]}
+            >
+              <Text style={[pageStyles.body, { color: theme.clear, fontWeight: "600", textAlign: "center" }]}>{profileAction}</Text>
+            </FeedbackPressable>
+          </View>
         </AmbientReveal> : <View
           style={[
             styles.profileCard,
@@ -130,7 +140,7 @@ export function MyScreen({
           <ProfileCharacterButton id={character.id} size={accountSize} onPress={() => setCharacterPickerOpen(true)} />
           <View style={[styles.profileCopy, stackedProfile && { flex: 0 }]}>
             <Text style={[styles.profileName, pageStyles.sectionTitle, { color: theme.text }]}>{profileTitle}</Text>
-            <Text style={[styles.profileEmail, pageStyles.caption, { color: theme.subtle }]}>{profileBody}</Text>
+            {profileBody ? <Text style={[styles.profileEmail, pageStyles.caption, { color: theme.subtle }]}>{profileBody}</Text> : null}
             <FeedbackPressable accessibilityRole="button" accessibilityLabel={isAccountReady ? "계정 관리" : needsTerms ? "약관 동의 이어가기" : "계정 연결"} onPress={openProfile} style={[styles.profilePill, { minHeight: 48, paddingVertical: 10, backgroundColor: "transparent", borderColor: theme.border }]}>
               <Text style={[styles.profilePillText, pageStyles.caption, { color: theme.text, textAlign: "center" }]}>{profileAction}</Text>
             </FeedbackPressable>
@@ -207,18 +217,20 @@ export function MyScreen({
         </AmbientReveal>
         {!ambient ? <Text style={[styles.groupLabel, { color: theme.subtle }]}>정보</Text> : null}
 
-        <AppListGroup>
-          <AppListRow
-            ambientLayout="menu"
-            icon={ambient ? ambientUiIcons.policyDocument : uiIconAssets.myPolicy}
-            title="정책 및 법적 고지"
-            subtitle="개인정보 · 약관 · 오픈소스"
-            right={ambient ? <Chevron color={theme.subtle} /> : undefined}
-            value={ambient ? undefined : "보기"}
-            tone="sky"
-            onPress={() => onNavigate("R1")}
-          />
-        </AppListGroup>
+        <View style={ambient && ambientVisual.policy}>
+          <AppListGroup>
+            <AppListRow
+              ambientLayout="menu"
+              icon={ambient ? ambientUiIcons.policyDocument : uiIconAssets.myPolicy}
+              title="정책 및 법적 고지"
+              subtitle="개인정보 · 약관 · 오픈소스"
+              right={ambient ? <Chevron color={theme.subtle} /> : undefined}
+              value={ambient ? undefined : "보기"}
+              tone="sky"
+              onPress={() => onNavigate("R1")}
+            />
+          </AppListGroup>
+        </View>
 
         <Text style={[styles.appVersion, { color: theme.subtle }, ambient && ambientVisual.version]}>WeatherON v1.0.0</Text>
 
@@ -320,8 +332,18 @@ function Chevron({ color }: { color: string }) {
 }
 
 const ambientVisual = StyleSheet.create({
-  title: { fontSize: 28, lineHeight: 36 },
-  account: { alignItems: "center", gap: 6, paddingVertical: 8 },
+  title: { fontSize: 28, lineHeight: 36, fontWeight: "700" },
+  account: { flexDirection: "row", alignItems: "center", gap: 18, paddingVertical: 8 },
+  accountStacked: { flexDirection: "column", gap: 10 },
+  accountCopy: { flex: 1, minWidth: 0, gap: 4, alignItems: "flex-start" },
+  accountCopyStacked: { flex: 0, alignSelf: "stretch", alignItems: "center" },
+  accountAction: {
+    marginTop: 6, minHeight: 48, maxWidth: "100%",
+    justifyContent: "center", alignItems: "center",
+    paddingHorizontal: 18, paddingVertical: 8,
+    borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth,
+  },
+  policy: { paddingHorizontal: 20 },
   version: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
 });
 

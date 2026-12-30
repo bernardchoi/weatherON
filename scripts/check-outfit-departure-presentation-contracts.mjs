@@ -4,8 +4,8 @@ import fs from 'node:fs';import assert from 'node:assert/strict';import {execFil
 const revisions = {
   'OutfitDetailScreen.tsx': 'b179cd72', // Weather evidence and Android availability.
   'DestinationListScreen.tsx': '3b76c0dd', // Destination-specific forecast and attribution.
-  'todayOutfit.ts': 'b179cd72',
-  'homeOuting.ts': '4239009b',
+  'todayOutfit.ts': 'fadfc12a', // Updated snapshot time and day boundaries.
+  'homeOuting.ts': 'fadfc12a', // Observation timezone and DST-aware coverage.
   'confirmedInteractionFeedback.ts': '02f68c1b',
   'WardrobeFilterControls.tsx': '36e94575', // Preset category picker.
   'HomePlanMaterial.tsx': 'cde6163f', // Native glass boundaries.

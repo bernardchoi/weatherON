@@ -47,7 +47,23 @@ for(const platform of ['ios','android'])for(const width of [320,375,390,440])for
  const departureAction=nodes(departure).find(n=>n.type==='Pressable');
  assert.equal(flatten(departureAction.props.style).justifyContent,'center','Vertically center the native timing label in its touch target');
  assert.ok(!nodes(departure).some(n=>n.type==='Image'&&n.props.source==='time'),'Keep the decorative disc out of the native timing label');
- assert.equal(text(controls).includes('도착 예상 20:17'),status!=='loading','Show estimated arrival in the existing time chip');
+ const clock = all.find(n=>n.props.testID==='home-plan-clock');
+ assert.equal(Boolean(clock),status!=='loading','Only a usable arrival time gets an emphasized clock');
+ if(clock){
+   assert.ok(text(controls).includes('도착 예상') && text(clock).includes('20:17'));
+   assert.ok(flatten(clock.props.style).fontSize >= 28);
+   assert.match(departureAction.props.accessibilityLabel,/도착 예상 20:17/);
+ }
+ if(width===375&&fontScale===1&&status==='ready'){
+   const compactTree=vm.runInNewContext(code('('+plan.getText(ast)+')'),project({
+     density:{compact:true},layout:{...env.layout,width:360},homeSchedulePreference:{timeBasis:'arrival'},
+     routeAdvice:{travelStatus:'ready',targetArrivalTime:'20:42'},departureSummaryLabel:'추천 출발',homeTimingText:'추천 출발 20:17',
+   }));
+   const row=nodes(compactTree).find(n=>n.props.testID==='home-plan-controls');
+   assert.equal(flatten(row.props.style).flexDirection,'row');
+   assert.equal(nodes(row).find(n=>n.type==='Selector').props.targetTime,'20:42');
+   assert.match(text(row),/추천 출발.*20:17/);
+ }
  assert.ok(!text(controls).includes(body),'Explanation must not compete for horizontal name width');
  assert.equal(!!explanation,status!=='ready');
  if(explanation){assert.equal(text(explanation),body);assert.equal(explanation.props.numberOfLines,undefined);assert.equal(flatten(explanation.props.style).fontSize,12,'Preserve approved warning text size');}
@@ -120,8 +136,8 @@ for(const platform of ['ios','android'])for(const width of [320,375,390,440])for
  const selector=vm.runInNewContext(code(fn.getText(ast)+'\nDestinationSelectorCard(input)'),env);const children=nodes(selector);
  const button=children.find(n=>n.props.accessibilityLabel?.startsWith('오늘의 목적지'));
  assert.ok(button.props.accessibilityLabel.includes(name),'Full name remains accessible');assert.equal(flatten(button.props.style({pressed:false})).minHeight,hitTarget);
- const title=children.find(n=>n.type==='RawText'&&text(n)===name);assert.equal(title.props.numberOfLines,2);assert.equal(flatten(title.props.style).fontSize,platform==='android'?18:24);
- if(platform==='android') assert.equal(flatten(title.props.style).flex,1,'The label receives the width between fixed icons');
+ const title=children.find(n=>n.type==='RawText'&&text(n)===name);assert.equal(title.props.numberOfLines,2);assert.equal(flatten(title.props.style).fontSize,20);
+ assert.equal(flatten(title.props.style).flexShrink,1,'The label can shrink between fixed icons');
  const expand=children.find(n=>n.props.source==='expand');assert.equal(flatten(expand.props.style).flexShrink,0);
 }
 const outfitCard = ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='HomeOutfitPreviewCard');

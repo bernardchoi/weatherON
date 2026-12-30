@@ -28,7 +28,7 @@ const declarationIndex = name => statements.findIndex(node =>
 const androidHomeIndex = declarationIndex("androidHome");
 const nativeHomeIndex = declarationIndex("nativeHome");
 const start = declarationIndex("compactSameDestination");
-const end = declarationIndex("refreshMessage");
+const end = declarationIndex("alertWeatherProvider");
 assert.ok(androidHomeIndex >= 0 && nativeHomeIndex > androidHomeIndex && nativeHomeIndex < start && end > start,
   "Expected the production Android platform flag before the departure declarations.");
 // The departure slice reads this flag when calculating its Android layout.
@@ -105,13 +105,13 @@ for (const destinationReady of [true, false]) {
     translateText: value => value, language: "ko",
     React: { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) },
     Platform: { OS: platform }, styles: {}, theme: {}, selectedDestination: { place: { id: "test" } },
-    HomeValueTransition: "Transition", FeedbackPressable: "Pressable", View: "View", Image: "Image", Text: "Text",
+    HomeValueTransition: "Transition", FeedbackPressable: "Pressable", View: "View", Image: "Image", Text: "Text", RawText: "RawText",
     ambientUiIcons: {}, isHomeTightLayout: () => false, onNavigate() {},
   };
   vm.runInNewContext(renderCode, context);
   const all = nodes(context.result);
   const label = `${platform}/${timeBasis}/${past ? "past" : "future"}/${name}/${travelStatus}/${destinationReady}`;
-  assert.equal(context.renderedPlanGap, { ios: 12, android: 8, web: 16 }[platform], `${label}: platform plan gap`);
+  assert.equal(context.renderedPlanGap, { ios: 12, android: 12, web: 16 }[platform], `${label}: platform plan gap`);
   assert.equal(JSON.stringify(state), before, `${label}: rendering must not mutate scheduled advice`);
   if (!destinationReady) { assert.equal(all.length, 0, label); continue; }
   const body = getHomeDepartureSummary(state.destinationCare, true, homeDepartureAt, now, timeBasis).body;
@@ -134,7 +134,12 @@ for (const destinationReady of [true, false]) {
   if (description) assert.ok(button.props.accessibilityLabel.includes(description), label);
   if (!past && travelStatus === "ready") {
     assert.match(button.props.accessibilityLabel, timeBasis === "arrival" ? /^추천 출발 10:00.*목표 도착 10:40.*예상 소요 40분/ : /^도착 예상 10:40.*예상 소요 40분/, label);
-    if (platform !== "web") assert.equal(text, (timeBasis === "arrival" ? "추천 출발 10:00" : "도착 예상 10:40") + (platform === "ios" ? " ›" : ""), label);
+    if (platform !== "web") {
+      const clock = all.find(n => n.props.testID === "home-plan-clock");
+      assert.ok(clock, label);
+      assert.equal(visibleText(clock), timeBasis === "arrival" ? "10:00 ›" : "10:40 ›", label);
+      assert.equal(text, timeBasis === "arrival" ? "추천 출발10:00 ›" : "도착 예상10:40 ›", label);
+    }
   }
   const iosExplanation = all.find(n => n.props.testID === "home-departure-explanation");
   if (iosExplanation) {

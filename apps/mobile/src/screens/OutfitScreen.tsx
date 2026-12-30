@@ -2,7 +2,6 @@ import { AppleWeatherFooter } from "../components/ProviderAttribution";
 import React from "react";
 import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import { ambientUiIcons } from "../ambientAssets";
-import { AmbientControlSurface } from "../components/AmbientControlSurface";
 import { AppButton } from "../components/AppButton";
 import { AppScreen } from "../components/AppScreen";
 import { FeedbackPressable } from "../components/FeedbackPressable";
@@ -42,6 +41,7 @@ export function OutfitScreen({
   const { fontScale } = useWindowDimensions();
   const forecastNow = useForecastNow();
   const compactOverview = ambient && layout.height <= 760 && fontScale <= 1.3;
+  const stackedActions = fontScale > 1.3 || layout.width < 360;
   const hasTimeAdvice = state.outfit.timeAdvice.some(item => item.text.trim().length > 0);
   const fullSummary = summarizeHomeOutfit(state.outfit.decisionText, forecastNow, state.weather.timezone);
   const preview = buildOutfitPreview(fullSummary, state.outfitContext?.status);
@@ -70,8 +70,8 @@ export function OutfitScreen({
       >
         <View style={{ gap: ambient ? compactOverview ? 6 : 10 : 12 }}>
           {ambient ? <View style={{ gap: 4 }}>
-            {primaryAdvice ? <Text testID="outfit-summary" style={[pageStyles.body, { color: theme.text, fontSize: 18, lineHeight: 25, fontWeight: "700" }]}>{primaryAdvice}</Text> : null}
-            {secondaryAdvice ? <Text style={[pageStyles.compactCaption, { color: theme.text }]}>{secondaryAdvice}</Text> : null}
+            {primaryAdvice ? <Text testID="outfit-summary" style={[pageStyles.body, { color: theme.text, fontSize: 20, lineHeight: 27, fontWeight: "700" }]}>{primaryAdvice}</Text> : null}
+            {secondaryAdvice ? <Text style={[pageStyles.caption, { color: theme.muted }]}>{secondaryAdvice}</Text> : null}
             <OutfitPrecipitationRow testID="outfit-precipitation" forecast={preview.precipitation} theme={theme} />
             {overview.coverageNotice ? <Text testID="outfit-coverage-notice" style={[pageStyles.compactCaption, { color: theme.muted }]}>{overview.coverageNotice}</Text> : null}
           </View> : <>
@@ -79,35 +79,60 @@ export function OutfitScreen({
             <Text style={[pageStyles.body, { color: theme.text }]}>{fullSummary}</Text>
           </>}
           {ambient && state.outfitContext && (!state.outfitContext.reliable || !state.outfitContext.currentAvailable) ? <AppButton label="날씨 다시 확인" onPress={onRefreshWeather} tone="secondary" size="sm" /> : null}
-          <OutfitGrid outfit={state.outfit} maxItems={4} mainVisual={ambient} compact={compactOverview} dense singleRow={!ambient && layout.isShort} onItemPress={openDetail} />
-          {!ambient || state.outfitContext?.currentAvailable !== false ? <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{wardrobeCaption}</Text> : null}
+          <OutfitGrid outfit={state.outfit} maxItems={ambient ? 5 : 4} mainVisual={ambient} compact={compactOverview} dense singleRow={!ambient && layout.isShort} onItemPress={openDetail} />
+          {!ambient || state.outfitContext?.currentAvailable !== false ? <Text style={[pageStyles.compactCaption, { color: theme.muted, textAlign: "center" }]}>{wardrobeCaption}</Text> : null}
           {/* Hourly outfit advice is on C4. Never add a conditional row above the main actions. */}
-          <AmbientControlSurface style={ambient ? { paddingHorizontal: 14, paddingVertical: 4 } : undefined}>
-          <View style={[styles.actions, ambient && { alignItems: "center", ...(fontScale > 1.3 || layout.width < 360 ? { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch" } : {}), justifyContent: "space-between", paddingTop: 4, gap: 12 }]}>
+          <View style={[styles.actions, stackedActions && styles.stacked]}>
             {ambient ? <>
-              <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 자세히 보기" accessibilityHint={hasTimeAdvice ? "시간별 코디 조언 상세 보기" : undefined} onPress={openDetail} style={styles.readingAction}>
-                <Image source={ambientUiIcons.tabOutfit} style={{ width: 26, height: 26, tintColor: theme.clear }} />
-                <Text style={[pageStyles.body, { color: theme.clear, fontWeight: "700", flexShrink: 1, minWidth: 0 }]}>코디 자세히 보기</Text>
+              <FeedbackPressable
+                accessibilityRole="button"
+                accessibilityLabel="코디 자세히 보기"
+                accessibilityHint={hasTimeAdvice ? "시간별 코디 조언 상세 보기" : undefined}
+                onPress={openDetail}
+                style={[styles.readingAction, styles.detailAction, { backgroundColor: theme.actionFill }]}
+              >
+                <Image source={ambientUiIcons.tabOutfit} style={[styles.actionIcon, { tintColor: theme.onAccent }]} />
+                <Text style={[pageStyles.body, styles.actionCopy, { color: theme.onAccent, fontWeight: "700" }]}>코디 자세히 보기</Text>
               </FeedbackPressable>
-              <FeedbackPressable accessibilityRole="button" accessibilityLabel="우산 추천" onPress={() => onNavigate("H4")} style={styles.readingAction}>
-                <Image source={ambientUiIcons.umbrella} style={{ width: 24, height: 24, tintColor: theme.muted }} />
-                <Text style={[pageStyles.body, { color: theme.text, flexShrink: 1, minWidth: 0 }]}>우산 추천</Text>
+              <FeedbackPressable
+                accessibilityRole="button"
+                accessibilityLabel="우산 추천"
+                onPress={() => onNavigate("H4")}
+                style={[styles.readingAction, styles.rainAction]}
+              >
+                <Image source={ambientUiIcons.umbrella} style={[styles.actionIcon, { tintColor: theme.sky }]} />
+                <Text style={[pageStyles.body, styles.actionCopy, { color: theme.sky, fontWeight: "600" }]}>우산 추천</Text>
               </FeedbackPressable>
             </> : <>
               <AppButton label="코디 자세히 보기" onPress={openDetail} size="sm" />
               <AppButton label="우산 추천" onPress={() => onNavigate("H4")} tone="secondary" size="sm" />
             </>}
           </View>
-          </AmbientControlSurface>
         </View>
-        <View style={[styles.criteriaStats, { gap: 8 }, ambient && fontScale > 1.3 && { flexDirection: "column" }]}>
-          <FeedbackPressable accessibilityRole="button" accessibilityLabel={`내 옷장 ${ownedItemCount}개 보기`} onPress={() => onNavigate("C2")} style={[styles.criteriaStat, { backgroundColor: ambient ? "transparent" : theme.card, minHeight: compactOverview ? 48 : 60, ...(compactOverview ? { paddingVertical: 4, gap: 2 } : {}), ...(ambient ? { borderRadius: 0 } : {}), ...(ambient && fontScale > 1.3 ? { flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : {}), borderTopWidth: 0, borderColor: theme.border }]}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{ambient ? <Image source={ambientUiIcons.wardrobe} style={{ width: 26, height: 26, tintColor: theme.muted }} /> : null}<Text style={[pageStyles.body, { color: theme.text }, Platform.OS === "ios" && { flexShrink: 1 }]}>{Platform.OS === "ios" ? "내 옷장 보기 ›" : "내 옷장"}</Text></View>
-            <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{ownedItemCount}개 보유</Text>
+        <View style={[styles.criteriaStats, { borderColor: theme.border }, stackedActions && styles.stacked]}>
+          <FeedbackPressable
+            accessibilityRole="button"
+            accessibilityLabel={`내 옷장 ${ownedItemCount}개 보기`}
+            onPress={() => onNavigate("C2")}
+            style={styles.criteriaStat}
+          >
+            <Image source={ambientUiIcons.wardrobe} style={[styles.settingsIcon, { tintColor: theme.muted }]} />
+            <View style={styles.settingsCopy}>
+              <Text style={[pageStyles.caption, { color: theme.text, fontWeight: "600" }]}>{Platform.OS === "ios" ? "내 옷장 보기 ›" : "내 옷장"}</Text>
+              <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{ownedItemCount}개 보유</Text>
+            </View>
           </FeedbackPressable>
-          <FeedbackPressable accessibilityRole="button" accessibilityLabel="코디 스타일 기준 수정" onPress={() => onNavigate("O4")} style={[styles.criteriaStat, { backgroundColor: ambient ? "transparent" : theme.card, minHeight: compactOverview ? 48 : 60, ...(compactOverview ? { paddingVertical: 4, gap: 2 } : {}), ...(ambient ? { borderRadius: 0 } : {}), ...(ambient && fontScale > 1.3 ? { flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : {}), borderTopWidth: 0, borderColor: theme.border }]}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>{ambient ? <StyleCriteriaIcon color={theme.muted} size={26} /> : null}<Text style={[pageStyles.body, { color: theme.text }, Platform.OS === "ios" && { flexShrink: 1 }]}>{Platform.OS === "ios" ? "기준 수정 ›" : "스타일 기준"}</Text></View>
-            <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{styleProfileSaved ? selectedStyles[0] ?? "수정하기" : "나에게 맞게 설정"}</Text>
+          <FeedbackPressable
+            accessibilityRole="button"
+            accessibilityLabel="코디 스타일 기준 수정"
+            onPress={() => onNavigate("O4")}
+            style={styles.criteriaStat}
+          >
+            <StyleCriteriaIcon color={theme.muted} size={26} />
+            <View style={styles.settingsCopy}>
+              <Text style={[pageStyles.caption, { color: theme.text, fontWeight: "600" }]}>{Platform.OS === "ios" ? "기준 수정 ›" : "스타일 기준"}</Text>
+              <Text style={[pageStyles.compactCaption, { color: theme.muted }]}>{styleProfileSaved ? selectedStyles[0] ?? "수정하기" : "나에게 맞게 설정"}</Text>
+            </View>
           </FeedbackPressable>
         </View>
       </AppScreen>
@@ -119,23 +144,41 @@ function getWeatherLine(feelsLikeC: number, condition: string, language?: AppLan
 }
 
 const styles = StyleSheet.create({
-  readingAction: { minHeight: Platform.OS === "android" ? 48 : 44, minWidth: 0, maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 2, paddingVertical: 8, flexShrink: 1 },
+  actions: { flexDirection: "row", gap: spacing.sm },
+  readingAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    minHeight: 48,
+    minWidth: 0,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    flexShrink: 1,
+  },
+  detailAction: { flexGrow: 2 },
+  rainAction: { flexGrow: 1 },
+  actionIcon: { width: 22, height: 22 },
+  actionCopy: { flexShrink: 1, minWidth: 0, textAlign: "center" },
   criteriaStats: {
     flexDirection: "row",
-    gap: 7,
+    gap: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.xs,
   },
   criteriaStat: {
-    flex: 1,
-    minHeight: 44,
-    justifyContent: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radius.md,
-  },
-  actions: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.xs,
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 48,
+    minWidth: 0,
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
   },
+  settingsIcon: { width: 26, height: 26 },
+  settingsCopy: { flex: 1, minWidth: 0, gap: 2 },
+  stacked: { flexDirection: "column" },
 });

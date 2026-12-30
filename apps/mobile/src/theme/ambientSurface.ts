@@ -2,7 +2,7 @@ import { Platform } from "../localization/react-native";
 import { brandPalettes } from "./brandPalette";
 import type { AppTheme } from "./tokens";
 
-// Final core v3 / Final v1 icons. The subdued ON color belongs only to the home wordmark.
+// Keep the wordmark distinct from the filled action color.
 export function ambientPalette(theme: AppTheme) {
   if (Platform.OS === "ios" || Platform.OS === "android") {
     const p = brandPalettes[theme.name];
@@ -25,8 +25,10 @@ export function ambientHomeTheme(theme: AppTheme, iosReadingSurface = false): Ap
   const p = ambientPalette(theme);
   if (Platform.OS === "android") {
     const brand = brandPalettes[theme.name];
+    const { sky, skyLite, success, warm } = brand;
     return { ...theme, background: brand.background, backgroundAlt: brand.backgroundAlt,
-      card: brand.surface, cardSoft: brand.surface, cardMuted: brand.elevated, cardStrong: brand.elevated,
+      card: brand.surface, cardSoft: brand.elevated, cardMuted: brand.elevated, cardStrong: brand.surface,
+      sky, skyLite, success, warm,
       text: brand.text, muted: brand.muted, subtle: brand.muted, border: brand.border,
       clear: theme.name === "dark" ? brand.action : brand.actionLabel, gold: brand.actionLabel,
       actionFill: brand.action, onAccent: theme.name === "dark" ? brand.background : "#FFFFFF",
@@ -51,9 +53,27 @@ export const ambientReadingRouteIds: readonly string[] = ["C1", "C2", "C3", "C4"
 // Approved Home base: shared color temperature, independent of weather/interaction layers.
 export function ambientBaseGradient(theme: AppTheme) {
   if (Platform.OS === "ios" || Platform.OS === "android") return theme.name === "dark"
-    ? "radial-gradient(ellipse at 70% 44%, #21414C 0%, #173642 44%, #102B38 100%)"
-    : "radial-gradient(ellipse at 86% 8%, #D5EAEC 0%, #D9EEF0 24%, #DDEFF2 52%, #E4F3F5 75%, #E9F6F8 100%)";
+    ? "radial-gradient(ellipse at 92% 0%, #193F57 0%, #122F43 45%, #0A2031 100%)"
+    : "radial-gradient(ellipse at 90% 0%, #D7EEFC 0%, #E4F5FF 38%, #EDF7FB 68%, #F0F7F9 100%)";
   return theme.name === "dark"
     ? "radial-gradient(ellipse at 70% 44%, #153053 0%, #0F2948 44%, #0C223D 100%)"
     : "radial-gradient(ellipse at 86% 8%, #C6DDF5 0%, #CCE1F6 24%, #D8EAFB 52%, #DDEFFC 75%, #EAF6FF 100%)";
+}
+
+// Give only the top of Home a weather wash. The reading column and lower
+// content stay pale enough for text even when the native sky is moving.
+export function homeSkyGradient(theme: AppTheme, kind: string, phase?: import("../utils/weatherDaylight").AmbientDaylight["phase"]) {
+  const dark = theme.name === "dark";
+  const sky = kind === "none" ? null
+    : phase === "twilight" ? (dark ? "#513554" : "#FFC7A6")
+    : phase === "night" ? (dark ? "#293A69" : "#CFCFFF")
+    : kind === "clear" && phase === "day" ? (dark ? "#104757" : "#88D8FF")
+    : kind === "snow" ? (dark ? "#284563" : "#B1DBFF")
+    : kind === "rain" || kind === "storm" || kind === "thunder" ? (dark ? "#193F68" : "#9CC3FA")
+    : kind === "cloud" || kind === "partly-cloudy" || kind === "fog" ? (dark ? "#30465A" : "#C3D9EA")
+    : null;
+  if (!sky) return ambientBaseGradient(theme);
+  const middle = phase === "twilight" ? (dark ? "#302C49" : "#F4E3F9")
+    : dark ? "#123343" : "#DAF2FF";
+  return `radial-gradient(ellipse 116% 64% at 86% 12%, ${sky} 0%, ${middle} 60%, ${dark ? "#0C2435" : "#ECF6FA"} 100%)`;
 }

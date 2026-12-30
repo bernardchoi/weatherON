@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Animated, AppState, Easing, Platform, StyleSheet, View, useWindowDimensions } from "../localization/react-native";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { ambientBaseGradient, ambientPalette } from "../theme/ambientSurface";
+import { ambientBaseGradient, ambientPalette, homeSkyGradient } from "../theme/ambientSurface";
 import { AmbientBaseFlow } from "./AmbientBaseFlow";
 import type { AmbientReadRegion } from "../utils/ambientSky";
 import { ambientWeatherMotion } from "../utils/ambientWeatherMotion";
@@ -75,13 +75,16 @@ export function AmbientSurfaceBackground({ onScreen = true, quiet = false, theme
     return () => animation.stop();
   }, [android, touchContact?.id, touchContact?.phase, touchPulse, touchPoint, onScreen, active, reducedMotion, theme.reducedTransparency, lowPowerMode, touch]);
   const fieldVisible = !theme.reducedTransparency;
+  const gradient = quiet || !fieldVisible || baseOnly
+    ? ambientBaseGradient(theme)
+    : homeSkyGradient(theme, weather.kind, daylight?.phase);
 
 
   return <View onLayout={event => { const { width: w, height: h } = event.nativeEvent.layout; setSurfaceSize(old => old.width === w && old.height === h ? old : { width: w, height: h }); }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: "hidden", opacity: onScreen ? 1 : 0, backgroundColor: p.background }]}>
     {Platform.OS === "ios" ? <>
     <View style={[StyleSheet.absoluteFill, {
       // Keep the reading surface stable; only the faint wind field breathes.
-      experimental_backgroundImage: ambientBaseGradient(theme),
+      experimental_backgroundImage: gradient,
     }]} />
     <AmbientBaseFlow contact={!baseOnly && moving && touchPoint ? { point: touchPoint, strength: touch, origin: contentOrigin, viewport: surfaceSize } : undefined} wind={weather.wind} renderingEnabled={onScreen && active && !theme.reducedTransparency} phase={breath} dark={theme.name === "dark"} visible={fieldVisible} onPowerState={event => {
       onLowPowerChange?.(event.nativeEvent.lowPower);
@@ -89,7 +92,7 @@ export function AmbientSurfaceBackground({ onScreen = true, quiet = false, theme
     }} />
     {!theme.reducedTransparency && !baseOnly ? <AmbientWeatherLayer quiet={quiet} kind={weather.kind} wind={weather.wind} particles={quiet ? 0 : weather.particles} phase={breath} moving={moving} daylight={daylight} region={weatherRegion} skyRegion={{ x: 0, y: 0, ...surfaceSize }} readingAreas={readingAreas.map(area => ({ ...area, x: area.x + contentOrigin.x, y: area.y + contentOrigin.y }))} scrollOffset={scrollOffset} meteorScrollY={meteorScrollY} scrolling={scrolling} dark={theme.name === "dark"} /> : null}
     </> : android ? <>
-    {fieldVisible ? <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: ambientBaseGradient(theme) }]} /> : null}
+    {fieldVisible ? <View style={[StyleSheet.absoluteFill, { experimental_backgroundImage: gradient }]} /> : null}
     {fieldVisible && reliable ? <AmbientWeatherLayer quiet={quiet || !androidWeatherMotion} kind={weather.kind} wind={weather.wind} particles={androidWeatherMotion ? Math.min(8, weather.particles) : 0} phase={breath} moving={androidWeatherMotion} daylight={daylight} region={weatherRegion} skyRegion={{ x: 0, y: 0, ...surfaceSize }} scrolling={scrolling} dark={theme.name === "dark"} /> : null}
     </> : <>
     <Animated.View style={{ position: "absolute", width: width * 2.4, height: height * 0.65, left: -width * 0.7, top: -height * 0.21,

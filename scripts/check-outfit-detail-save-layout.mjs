@@ -194,7 +194,7 @@ for (const os of ["ios", "android"]) {
       for (const timeAdvice of scenarios) {
         const nodes = main(timeAdvice);
         assert.deepEqual(nodes.map(n => typeof n === "object" ? n.type : n), baseline.map(n => typeof n === "object" ? n.type : n), "hourly advice cannot change C1 visible tree");
-        assert.ok(nodes.find(n => n?.type === "OutfitGrid" && n.props.maxItems === 4));
+        assert.ok(nodes.find(n => n?.type === "OutfitGrid" && n.props.maxItems === 5));
         assert.equal(nodes.find(n => n?.type === "OutfitGrid").props.compact, height <= 760 && scale <= 1.3);
         assert.equal(nodes.find(n => n?.type === "OutfitPrecipitationRow").props.forecast, "오늘 19:00 무렵 강수 가능");
         assert.ok(nodes.find(n => n?.type === "AppScreen").props.scrollFooter.props.modified);

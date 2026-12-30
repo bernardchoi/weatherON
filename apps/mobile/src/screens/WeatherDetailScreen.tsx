@@ -13,7 +13,7 @@ import { BackButton } from "../components/BackButton";
 import type { P0ScreenProps } from "../navigation/types";
 import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
-import { cardShadow, radius, spacing, type AppTheme, type ToneColor } from "../theme/tokens";
+import { cardShadow, radius, spacing, type AppTheme } from "../theme/tokens";
 import { getDisplayLocationName } from "../utils/locationDisplay";
 import { parseDateTimeInZone } from "../utils/zonedDateTime";
 import { formatTemperature } from "../utils/units";
@@ -26,6 +26,8 @@ import {
 import { getConditionColor, getConditionIcon, getConditionLabel } from "../utils/weatherPresentation";
 
 const native = Platform.OS === "ios" || Platform.OS === "android";
+const heroIconWidth = 62;
+const uvBadgeWidth = 76;
 
 export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin, onGoBack }: P0ScreenProps) {
   const theme = useAppTheme();
@@ -33,6 +35,13 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   const { width, fontScale } = useWindowDimensions();
   const expandedText = native && fontScale > 1.3;
   const compactFacts = width < 390 || fontScale > 1.35;
+  const contentWidth = Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding;
+  // Show whole hours at rest, including on split screens and with larger system text.
+  const minimumHourWidth = 12 + Math.ceil(46 * Math.max(1, fontScale));
+  const visibleHours = Math.max(1, Math.floor((contentWidth + spacing.xs) / (minimumHourWidth + spacing.xs)));
+  const hourWidth = native
+    ? Math.max(minimumHourWidth, Math.floor((contentWidth + spacing.xs) / visibleHours) - spacing.xs)
+    : layout.isShort ? 64 : layout.isRegular ? 74 : 70;
   const [currentTimeMs, setCurrentTimeMs] = React.useState(() => Date.now());
   const weather = state.destinationCare.originWeather;
   const current = weather.current;
@@ -63,6 +72,10 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
     : "최근 자료 · 최신 확인 필요";
   const uv = weatherUnavailable ? undefined : validIndex(current.uvIndex);
   const uvIndex = android && uv === undefined ? null : getUvIndexSummary(uv);
+  const temperature = temperatureText(current.tempC, current.tempAvailable);
+  const heroCopyWidth = contentWidth - heroIconWidth - spacing.md - (uvIndex && !expandedText ? uvBadgeWidth + spacing.md : 0);
+  // Leave room for a sign or a three-digit Fahrenheit value at large text sizes.
+  const temperatureSize = Math.min(64, Math.max(24, heroCopyWidth / (0.64 * temperature.length * fontScale)));
   const airQualityIndices = weatherUnavailable ? [] : getAirQualityIndices(current, Platform.OS);
   const weeklyPeak = (native ? displayedDaily : daily).reduce<DailyWeather | null>((peak, item) => {
     if (native && !dailyValueAvailable(item, "rainProbability")) return peak;
@@ -79,9 +92,9 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
   }, []);
 
   const renderFacts = (inline: boolean) => ([
-    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={(native && !present(current.rainProbabilityPct, current.rainProbabilityAvailable)) || (android && (current.rainProbabilityPct < 0 || current.rainProbabilityPct > 100)) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} theme={theme} inline={inline} />,
-    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={(native && !present(current.windMs, current.windAvailable)) || (android && current.windMs < 0) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.clear} theme={theme} inline={inline} />,
-    <WeatherFact key="humidity" icon={screenIcons.humidity} label="습도" value={!present(current.humidityPct, current.humidityAvailable) ? "—" : `${current.humidityPct}%`} color={theme.gold} theme={theme} inline={inline} />,
+    <WeatherFact key="rain" icon={screenIcons.drop} label="강수" value={(native && !present(current.rainProbabilityPct, current.rainProbabilityAvailable)) || (android && (current.rainProbabilityPct < 0 || current.rainProbabilityPct > 100)) ? "—" : `${current.rainProbabilityPct}%`} color={theme.sky} valueColor={theme.sky} theme={theme} inline={inline} />,
+    <WeatherFact key="wind" icon={screenIcons.wind} label="바람" value={(native && !present(current.windMs, current.windAvailable)) || (android && current.windMs < 0) ? "—" : `${current.windMs.toFixed(1)}m/s`} color={theme.success} theme={theme} inline={inline} />,
+    <WeatherFact key="humidity" icon={screenIcons.humidity} label="습도" value={!present(current.humidityPct, current.humidityAvailable) ? "—" : `${current.humidityPct}%`} color={theme.muted} theme={theme} inline={inline} />,
   ]);
 
   return (
@@ -104,7 +117,7 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
         <View style={styles.header}>
           <BackButton onPress={onGoBack} />
           <View style={styles.headerCopy}>
-            <Text style={[[styles.title, { color: theme.text }], native && ambientVisual.title]}>날씨 상세</Text>
+            <Text accessibilityRole="header" style={[[styles.title, { color: theme.text }], native && ambientVisual.title]}>날씨 상세</Text>
             <RawText style={[styles.subtitle, { color: theme.subtle }]} numberOfLines={1}>{getDisplayLocationName(weather.locationName)}</RawText>
           </View>
         </View>
@@ -124,30 +137,36 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             <View style={[[styles.weatherIconBox, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && ambientVisual.weatherIconBox]}>
               <Image
                 source={nativeWeatherIcon?.source ?? getConditionIcon(condition, currentIsNight)}
-                style={[styles.weatherIcon, { tintColor: Platform.OS === "android" && nativeWeatherIcon ? nativeWeatherIcon.tintColor : nativeWeatherIcon?.tintColor ?? getConditionColor(condition, theme, currentIsNight) }]}
+                style={[styles.weatherIcon, native && ambientVisual.weatherIcon, { tintColor: nativeWeatherIcon ? nativeWeatherIcon.tintColor : getConditionColor(condition, theme, currentIsNight) }]}
                 resizeMode="contain"
               />
             </View>
-            <View style={[styles.heroCopy, expandedText && ambientVisual.heroCopyExpanded]}>
-              <Text style={[[styles.heroTemp, { color: theme.text }], native && ambientVisual.heroTemp]} numberOfLines={1} adjustsFontSizeToFit>{temperatureText(current.tempC, current.tempAvailable)}</Text>
+            <View style={styles.heroCopy}>
+              <Text
+                style={[styles.heroTemp, { color: theme.text }, native && { fontSize: temperatureSize, lineHeight: Math.ceil(temperatureSize * 1.15), fontWeight: "500" }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >{temperature}</Text>
               <Text style={[[styles.heroCondition, { color: theme.muted }], native && ambientVisual.heroCondition]} numberOfLines={native ? undefined : 1}>
                 {getConditionLabel(condition)} · 체감 {temperatureText(current.feelsLikeC, current.feelsLikeAvailable)}
               </Text>
+              {native ? (
+                <Text testID="weather-observation-time" style={[ambientVisual.observation, { color: theme.muted }]}>
+                  {currentUnavailable ? "날씨 확인 중" : observationLabel}
+                  {currentUnavailable ? null : ` · ${forecastTime(getWeatherObservationTime(weather), weather)}`}
+                </Text>
+              ) : null}
             </View>
             {uvIndex ? <UvSummaryBadge item={uvIndex} theme={theme} /> : null}
           </View>
           {native ? (
-            <Text testID="weather-observation-time" style={{ color: theme.muted }}>
-              {currentUnavailable ? "날씨 확인 중" : observationLabel}
-              {currentUnavailable ? null : ` · ${forecastTime(getWeatherObservationTime(weather), weather)}`}
-            </Text>
-          ) : null}
-          {native ? (
-            <AdaptiveFactGrid
-              testID="weather-facts"
-              estimatedWidth={Math.max(0, Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding - (android ? 2 * layout.weatherPanelPadding : 0))}
-              minimum={{ base: 18, text: 76 }}
-            >{renderFacts}</AdaptiveFactGrid>
+            <View style={[ambientVisual.factStrip, { backgroundColor: theme.card, paddingHorizontal: layout.weatherPanelPadding }]}>
+              <AdaptiveFactGrid
+                testID="weather-facts"
+                estimatedWidth={Math.max(0, contentWidth - 2 * layout.weatherPanelPadding)}
+                minimum={{ base: 12, text: 70 }}
+              >{renderFacts}</AdaptiveFactGrid>
+            </View>
           ) : (
             <View style={[styles.factGrid, compactFacts && styles.factGridCompact]}>{renderFacts(false)}</View>
           )}
@@ -176,7 +195,17 @@ export function WeatherDetailScreen({ state, temperatureUnit, placeSearchOrigin,
             {displayedHourly.map((item) => {
               const isNight = isNightAtForecastTime(item.time, daylightContext, weather.observedAt);
               const at = parseDateTimeInZone(item.time, daylightContext.timeZone ?? "UTC").getTime();
-              return <HourlyCard key={item.time} item={item} current={at <= currentTimeMs && currentTimeMs < at + 3_600_000} isNight={isNight} temperatureUnit={temperatureUnit} theme={theme} />;
+              return (
+                <HourlyCard
+                  key={item.time}
+                  item={item}
+                  width={hourWidth}
+                  current={at <= currentTimeMs && currentTimeMs < at + 3_600_000}
+                  isNight={isNight}
+                  temperatureUnit={temperatureUnit}
+                  theme={theme}
+                />
+              );
             })}
           </ScrollView>
         </ForecastPanel>
@@ -207,28 +236,38 @@ type LifestyleIndexItem = {
   value: string;
   grade: string;
   description: string;
-  tone: ToneColor;
+  severity: "pending" | "low" | "moderate" | "high" | "veryHigh";
 };
 
 const PENDING_VALUE_PLACEHOLDER = "—";
 
-function WeatherFact({ icon, label, value, color, theme, inline }: { icon: number; label: string; value: string; color: string; theme: AppTheme; inline: boolean }) {
+function WeatherFact({ icon, label, value, color, valueColor, theme, inline }: {
+  icon: number;
+  label: string;
+  value: string;
+  color: string;
+  valueColor?: string;
+  theme: AppTheme;
+  inline: boolean;
+}) {
   return (
-    <View style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && [ambientVisual.factCard, styles.factCardAdaptive], inline && styles.factCardInline]}>
-      <Image source={icon} style={[styles.factIcon, { tintColor: color }]} resizeMode="contain" />
-      <Text style={[[styles.factLabel, { color }], native && ambientVisual.factLabel, inline && styles.factInlineLabel]}>{label}</Text>
-      <Text style={[styles.factValue, { color: theme.text }, inline && styles.factInlineValue]}>{value}</Text>
+    <View accessible accessibilityRole="text" style={[[styles.factCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && [ambientVisual.factCard, styles.factCardAdaptive], inline && styles.factCardInline]}>
+      <View style={[styles.factHeading, native && ambientVisual.factHeading, inline && styles.factInlineLabel]}>
+        <Image source={icon} style={[styles.factIcon, { tintColor: color }]} resizeMode="contain" />
+        <Text style={[styles.factLabel, { color: native ? theme.muted : color }, native && ambientVisual.factLabel]}>{label}</Text>
+      </View>
+      <Text style={[styles.factValue, { color: valueColor ?? theme.text }, native && ambientVisual.factValue, inline && styles.factInlineValue]}>{value}</Text>
     </View>
   );
 }
 
 function UvSummaryBadge({ item, theme }: { item: LifestyleIndexItem; theme: AppTheme }) {
   const { fontScale } = useWindowDimensions();
-  const color = getTone(theme, item.tone);
+  const color = getIndexColor(theme, item.severity);
   return (
     <LocalizedView
       accessible accessibilityRole="text" testID="weather-uv-index"
-      style={[styles.uvBadge, { backgroundColor: theme.cardMuted, borderColor: theme.border }, native && fontScale > 1.3 && ambientVisual.uvBadgeExpanded]}
+      style={[styles.uvBadge, { backgroundColor: theme.card }, native && fontScale > 1.3 && ambientVisual.uvBadgeExpanded]}
       accessibilityLabel={`자외선 지수 ${item.value}, ${item.grade}`}
     >
       <View style={styles.uvBadgeLabelRow}>
@@ -242,7 +281,7 @@ function UvSummaryBadge({ item, theme }: { item: LifestyleIndexItem; theme: AppT
 }
 
 function LifestyleIndexCard({ item, theme }: { item: LifestyleIndexItem; theme: AppTheme }) {
-  const color = getTone(theme, item.tone);
+  const color = getIndexColor(theme, item.severity);
   return (
     <View accessible accessibilityRole="text" style={[[styles.indexCard, { backgroundColor: theme.cardMuted, borderColor: theme.border }], native && ambientVisual.indexCard]}>
       <View style={styles.indexTopRow}>
@@ -258,6 +297,8 @@ function LifestyleIndexCard({ item, theme }: { item: LifestyleIndexItem; theme: 
 
 function ForecastPanel({ title, meta, theme, children }: { title: string; meta: string; theme: AppTheme; children: React.ReactNode }) {
   const layout = useResponsiveLayout();
+  const { fontScale } = useWindowDimensions();
+  const stacked = native && (fontScale > 1.3 || layout.width < 340);
   return (
     <View
       style={[[
@@ -270,9 +311,9 @@ function ForecastPanel({ title, meta, theme, children }: { title: string; meta: 
         cardShadow(theme),
       ], native && ambientVisual.panel, Platform.OS === "android" && { elevation: 0 }]}
     >
-      <View style={[styles.panelHeader, native && ambientVisual.panelHeader]}>
-        <Text style={[[styles.panelTitle, { color: theme.text }], native && ambientVisual.panelTitle]}>{title}</Text>
-        <Text style={[[styles.panelMeta, { color: theme.subtle }], native && ambientVisual.panelMeta]}>{meta}</Text>
+      <View style={[styles.panelHeader, native && ambientVisual.panelHeader, stacked && ambientVisual.panelStacked]}>
+        <Text accessibilityRole="header" style={[[styles.panelTitle, { color: theme.text }], native && ambientVisual.panelTitle]}>{title}</Text>
+        <Text style={[styles.panelMeta, { color: theme.subtle }, native && ambientVisual.panelMeta, stacked && ambientVisual.panelMetaStacked]}>{meta}</Text>
       </View>
       {children}
     </View>
@@ -320,40 +361,43 @@ function getAirQualityIndices(
 }
 
 function getLifestyleIndexMeta(items: LifestyleIndexItem[]): string {
-  const risky = items.find(item => item.tone === "warm") ?? items.find(item => item.tone === "gold");
+  const risky = items.find(item => item.severity === "veryHigh") ?? items.find(item => item.severity === "high");
   if (risky) return `${risky.label} ${risky.grade}`;
   return items.some(item => item.value === PENDING_VALUE_PLACEHOLDER) ? "관측값 확인 중" : "외출 부담 낮음";
 }
 
-function getUvIndexGrade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "tone"> {
-  if (typeof value !== "number") return { grade: "대기", description: "관측값 확인 중", tone: "sky" };
-  if (value >= 8) return { grade: "매우 높음", description: "모자와 선크림 필요", tone: "warm" };
-  if (value >= 6) return { grade: "높음", description: "햇빛 차단 준비", tone: "gold" };
-  if (value >= 3) return { grade: "보통", description: "긴 외출은 차단 권장", tone: "sky" };
-  return { grade: "낮음", description: "외출 부담 낮음", tone: "clear" };
+function getUvIndexGrade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "severity"> {
+  if (typeof value !== "number") return { grade: "대기", description: "관측값 확인 중", severity: "pending" };
+  if (value >= 8) return { grade: "매우 높음", description: "모자와 선크림 필요", severity: "veryHigh" };
+  if (value >= 6) return { grade: "높음", description: "햇빛 차단 준비", severity: "high" };
+  if (value >= 3) return { grade: "보통", description: "긴 외출은 차단 권장", severity: "moderate" };
+  return { grade: "낮음", description: "외출 부담 낮음", severity: "low" };
 }
 
-function getPm10Grade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "tone"> {
-  if (typeof value !== "number") return { grade: "대기", description: "관측값 확인 중", tone: "sky" };
-  if (value > 150) return { grade: "매우 나쁨", description: "마스크 권장", tone: "warm" };
-  if (value > 80) return { grade: "나쁨", description: "민감하면 마스크", tone: "gold" };
-  if (value > 30) return { grade: "보통", description: "장시간 외출만 주의", tone: "sky" };
-  return { grade: "좋음", description: "외출 부담 낮음", tone: "clear" };
+function getPm10Grade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "severity"> {
+  if (typeof value !== "number") return { grade: "대기", description: "관측값 확인 중", severity: "pending" };
+  if (value > 150) return { grade: "매우 나쁨", description: "마스크 권장", severity: "veryHigh" };
+  if (value > 80) return { grade: "나쁨", description: "민감하면 마스크", severity: "high" };
+  if (value > 30) return { grade: "보통", description: "장시간 외출만 주의", severity: "moderate" };
+  return { grade: "좋음", description: "외출 부담 낮음", severity: "low" };
 }
 
-function getPm25Grade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "tone"> {
-  if (typeof value !== "number") return { grade: "대기", description: "관측값 확인 중", tone: "sky" };
-  if (value > 75) return { grade: "매우 나쁨", description: "마스크 권장", tone: "warm" };
-  if (value > 35) return { grade: "나쁨", description: "민감하면 마스크", tone: "gold" };
-  if (value > 15) return { grade: "보통", description: "장시간 외출만 주의", tone: "sky" };
-  return { grade: "좋음", description: "외출 부담 낮음", tone: "clear" };
+function getPm25Grade(value?: number): Pick<LifestyleIndexItem, "grade" | "description" | "severity"> {
+  if (typeof value !== "number") return { grade: "대기", description: "관측값 확인 중", severity: "pending" };
+  if (value > 75) return { grade: "매우 나쁨", description: "마스크 권장", severity: "veryHigh" };
+  if (value > 35) return { grade: "나쁨", description: "민감하면 마스크", severity: "high" };
+  if (value > 15) return { grade: "보통", description: "장시간 외출만 주의", severity: "moderate" };
+  return { grade: "좋음", description: "외출 부담 낮음", severity: "low" };
 }
 
-function getTone(theme: AppTheme, tone: ToneColor): string {
-  if (tone === "gold") return theme.gold;
-  if (tone === "sky") return theme.sky;
-  if (tone === "warm") return theme.warm;
-  return theme.clear;
+function getIndexColor(theme: AppTheme, severity: LifestyleIndexItem["severity"]): string {
+  switch (severity) {
+    case "pending": return theme.muted;
+    case "low": return theme.success;
+    case "moderate": return theme.sky;
+    case "high": return theme.warm;
+    case "veryHigh": return theme.alert;
+  }
 }
 
 function hourlyRainAvailable(item: HourlyWeather) {
@@ -375,15 +419,19 @@ function hourlySummary(hours: HourlyWeather[]) {
     ? "표시 구간 일부 예보 미확인" : "표시 구간 강수 신호 낮음";
 }
 
-function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: HourlyWeather; current: boolean; isNight: boolean; temperatureUnit: P0ScreenProps["temperatureUnit"]; theme: AppTheme }) {
+function HourlyCard({ item, width, current, isNight, temperatureUnit, theme }: {
+  item: HourlyWeather;
+  width: number;
+  current: boolean;
+  isNight: boolean;
+  temperatureUnit: P0ScreenProps["temperatureUnit"];
+  theme: AppTheme;
+}) {
   const condition = item.available?.condition === false ? "unknown" : item.condition;
-  const color = getConditionColor(condition, theme, isNight);
   const icon = native ? ambientWeatherIcon(condition, isNight, theme) : undefined;
   const temperature = native && (item.available?.temp === false || !Number.isFinite(item.tempC)) ? "—" : formatTemperature(item.tempC, temperatureUnit);
   const probability = native && !hourlyRainAvailable(item) ? "—" : `${item.rainProbabilityPct}%`;
   const layout = useResponsiveLayout();
-  const { fontScale } = useWindowDimensions();
-  const naturalWidth = layout.isShort ? 64 : layout.isRegular ? 74 : 70;
   return (
     <LocalizedView
       accessible accessibilityRole="text" accessibilityState={{ selected: current }}
@@ -391,18 +439,18 @@ function HourlyCard({ item, current, isNight, temperatureUnit, theme }: { item: 
       style={[[
         styles.hourlyCard,
         {
-          width: native ? Math.max(naturalWidth, 12 + Math.ceil(52 * fontScale)) : naturalWidth,
+          width,
           minHeight: layout.isShort ? 102 : layout.isRegular ? 118 : 112,
           backgroundColor: theme.cardMuted,
           borderColor: theme.border,
         },
-      ], native && ambientVisual.hourlyCard, native && current && { borderWidth: 1, borderRadius: 12, borderColor: theme.border, backgroundColor: theme.cardMuted }]}
+      ], native && ambientVisual.hourlyCard, native && current && { backgroundColor: theme.card }]}
     >
-      {native && current ? <View accessible={false} style={{ position: "absolute", bottom: 3, alignSelf: "center", width: 16, height: 2, borderRadius: 1, backgroundColor: theme.muted }} /> : null}
-      <Text style={[[styles.hourlyTime, { color: theme.subtle }], native && ambientVisual.hourlyTime]}>{formatTimeLabel(item.time)}</Text>
-      <Image source={icon?.source ?? getConditionIcon(condition, isNight)} style={[styles.hourlyIcon, { tintColor: Platform.OS === "android" && icon ? icon.tintColor : icon?.tintColor ?? color }]} resizeMode="contain" />
+      {native && current ? <View accessible={false} style={[ambientVisual.currentIndicator, { backgroundColor: theme.sky }]} /> : null}
+      <Text style={[styles.hourlyTime, { color: theme.subtle }, native && ambientVisual.hourlyTime, native && current && { color: theme.text, fontWeight: "700" }]}>{formatTimeLabel(item.time)}</Text>
+      <Image source={icon?.source ?? getConditionIcon(condition, isNight)} style={[styles.hourlyIcon, { tintColor: icon ? icon.tintColor : getConditionColor(condition, theme, isNight) }]} resizeMode="contain" />
       <Text style={[styles.hourlyTemp, { color: theme.text }]}>{temperature}</Text>
-      <Text style={[[styles.hourlyRain, { color }], native && ambientVisual.hourlyRain]}>{probability}</Text>
+      <Text style={[styles.hourlyRain, { color: theme.sky }, native && ambientVisual.hourlyRain]}>{probability}</Text>
     </LocalizedView>
   );
 }
@@ -420,7 +468,7 @@ function DailyRow({ item, temperatureUnit, theme }: { item: DailyWeather; temper
       <Text style={[styles.dailyTemp, { color: theme.text }]}>
         {formatTemperature(item.minTempC, temperatureUnit)} / {formatTemperature(item.maxTempC, temperatureUnit)}
       </Text>
-      <Text style={[styles.dailyRain, { color }]}>{item.rainProbabilityPct}%</Text>
+      <Text style={[styles.dailyRain, { color: theme.sky }]}>{item.rainProbabilityPct}%</Text>
     </View>
   );
 }
@@ -512,10 +560,10 @@ const styles = StyleSheet.create({
     letterSpacing: 0,
   },
   subtitle: {
-    marginTop: 1,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: "800",
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
   },
   heroCard: {
     gap: spacing.md,
@@ -528,8 +576,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   weatherIconBox: {
-    width: 62,
-    height: 62,
+    width: heroIconWidth,
+    height: heroIconWidth,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.lg,
@@ -544,15 +592,14 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   uvBadge: {
-    width: 70,
-    minHeight: 72,
+    width: uvBadgeWidth,
+    minHeight: 80,
     alignItems: "center",
     justifyContent: "center",
     gap: 1,
     paddingHorizontal: spacing.xs,
-    paddingVertical: 7,
+    paddingVertical: 9,
     borderRadius: radius.md,
-    borderWidth: 1,
   },
   uvBadgeLabelRow: {
     flexDirection: "row",
@@ -564,21 +611,23 @@ const styles = StyleSheet.create({
     height: 13,
   },
   uvBadgeLabel: {
-    fontSize: 9,
-    lineHeight: 12,
-    fontWeight: "900",
+    flexShrink: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "500",
   },
   uvBadgeValue: {
-    fontSize: 19,
-    lineHeight: 22,
-    fontWeight: "900",
+    fontSize: 23,
+    lineHeight: 28,
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   uvBadgeGrade: {
     maxWidth: "100%",
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "900",
+    textAlign: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
   },
   heroTemp: {
     fontSize: 42,
@@ -606,6 +655,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
   },
+  factHeading: { alignItems: "center", gap: 4 },
   factCardAdaptive: { flex: 0, flexBasis: "auto" },
   factCardInline: { flexDirection: "row", flexWrap: "wrap", minHeight: 44, paddingVertical: 5, gap: 8 },
   factInlineLabel: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
@@ -714,13 +764,13 @@ const styles = StyleSheet.create({
     fontWeight: "900",
   },
   hourlyIcon: {
-    width: 24,
-    height: 24,
+    width: 28,
+    height: 28,
   },
   hourlyTemp: {
-    fontSize: 15,
-    lineHeight: 19,
-    fontWeight: "900",
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: "600",
   },
   hourlyRain: {
     fontSize: 11,
@@ -782,10 +832,17 @@ const screenIcons = native ? { ...uiIconAssets, ...ambientScreenIconOverrides } 
 
 // Approved Ambient reading hierarchy; responsive sizes still follow the platform.
 const ambientVisual = StyleSheet.create({
-  heroMainExpanded: { flexWrap: "wrap", alignItems: "flex-start" },
-  heroCopyExpanded: { flexBasis: "100%", flexGrow: 0, flexShrink: 0 },
-  uvBadgeExpanded: { width: "auto", minWidth: 110, paddingHorizontal: 12 },
+  heroMainExpanded: { flexWrap: "wrap" },
+  uvBadgeExpanded: { width: "100%", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, paddingHorizontal: 12, minHeight: 0 },
   panelHeader: { flexWrap: "wrap", alignItems: "center", rowGap: 4 },
+  panelStacked: { flexDirection: "column", alignItems: "flex-start" },
+  panelMetaStacked: { flex: 0, textAlign: "left" },
+  weatherIcon: { width: heroIconWidth, height: heroIconWidth },
+  observation: { fontSize: 13, lineHeight: 19, marginTop: 3 },
+  factStrip: { borderRadius: radius.lg, paddingVertical: spacing.sm },
+  factHeading: { flexDirection: "row", maxWidth: "100%" },
+  factValue: { fontSize: 17, lineHeight: 23, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  currentIndicator: { position: "absolute", bottom: 4, alignSelf: "center", width: 16, height: 3, borderRadius: 2 },
   "atmosphere": {
     "display": "none"
   },
@@ -804,7 +861,9 @@ const ambientVisual = StyleSheet.create({
   },
   "factCard": {
     "backgroundColor": "transparent",
-    "borderWidth": 0
+    "borderWidth": 0,
+    "minHeight": 54,
+    "paddingHorizontal": 0
   },
   "panel": {
     "backgroundColor": "transparent",
@@ -818,19 +877,13 @@ const ambientVisual = StyleSheet.create({
   "hourlyCard": {
     "backgroundColor": "transparent",
     "borderWidth": 0,
-    "borderRadius": 0,
-    "paddingVertical": 8
+    "paddingVertical": 12
   },
   "indexCard": {
     "backgroundColor": "transparent",
     "borderWidth": 0,
     "flexBasis": "auto",
     "minWidth": "45%"
-  },
-  "heroTemp": {
-    "fontSize": 64,
-    "lineHeight": 74,
-    "fontWeight": "500"
   },
   "title": {
     "fontSize": 21,
@@ -843,9 +896,10 @@ const ambientVisual = StyleSheet.create({
     "fontWeight": "500"
   },
   "factLabel": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
+    "fontSize": 13,
+    "lineHeight": 18,
+    "fontWeight": "500",
+    "flexShrink": 1
   },
   "panelTitle": {
     "fontSize": 19,
@@ -853,8 +907,8 @@ const ambientVisual = StyleSheet.create({
     "fontWeight": "600"
   },
   "panelMeta": {
-    "fontSize": 14,
-    "lineHeight": 20,
+    "fontSize": 13,
+    "lineHeight": 19,
     "fontWeight": "400"
   },
   "hourlyTime": {
@@ -863,8 +917,8 @@ const ambientVisual = StyleSheet.create({
     "fontWeight": "400"
   },
   "hourlyRain": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
+    "fontSize": 13,
+    "lineHeight": 18,
+    "fontWeight": "500"
   }
 });

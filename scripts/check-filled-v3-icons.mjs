@@ -68,19 +68,19 @@ for(const name of ['light','dark'])for(const active of [false,true])for(const [r
  const React={createElement:(type,props)=>({type,props})};
  const render=new Function('React','Image','useAppTheme','filledV3Tabs','Platform','styles','getTabIconSource',fn+';return TabIcon;')(React,'Image',()=>({name}),filledV3Tabs,{OS:'ios'},{},()=> 'legacy');
  const n=render({route,active,color:'tint',useHighContrastSize:true});
- assert.equal(n.props.source,filledV3Tabs[active?'selected':'compact'][name][key]);assert.equal(n.props.style.at(-1).tintColor,undefined);
+ assert.equal(n.props.source,filledV3Tabs[active?'selected':'compact'][name][key]);assert.equal(n.props.style.at(-1).tintColor,active ? "tint" : undefined);
 }
 for(const name of ['light','dark'])for(const active of [false,true]){
  const React={createElement:(type,props)=>({type,props})};
  const render=new Function('React','Image','useAppTheme','filledV3Tabs','Platform','styles','getTabIconSource',fn+';return TabIcon;')(React,'Image',()=>({name}),filledV3Tabs,{OS:'android'},{},()=> 'legacy');
  const n=render({route:'H1',active,color:'tint',useHighContrastSize:true});
- assert.equal(n.props.source,filledV3Tabs[active?'selected':'compact'][name]['tab-home']);assert.equal(n.props.style.at(-1).tintColor,undefined);
+ assert.equal(n.props.source,filledV3Tabs[active?'selected':'compact'][name]['tab-home']);assert.equal(n.props.style.at(-1).tintColor,active ? "tint" : undefined);
 }
 const wardrobe=fs.readFileSync('apps/mobile/src/components/WardrobeCategoryIcon.tsx','utf8');
 for(const key of ['wardrobeAll','tabOutfit','wardrobeOuter','wardrobeBottom','wardrobeShoes','wardrobeAccessory'])assert.match(wardrobe,new RegExp(key));
 assert.match(wardrobe,/accessibilityElementsHidden/);assert.doesNotMatch(wardrobe,/react-native-svg/);
 const back=fs.readFileSync('apps/mobile/src/components/BackButton.tsx','utf8');
-assert.match(back,/Platform\.OS === "ios" \? <Image source=\{ambientUiIcons\.back\}/);
+assert.match(back,/Platform\.OS !== "web" \? <Image source=\{ambientUiIcons\.back\}/);
 const settings=fs.readFileSync('apps/mobile/src/screens/GlobalSettingsScreen.tsx','utf8');
 assert.match(settings,/icon=\{ambient \? ambientUiIcons\.temperature : screenIcons\.uv\}/);
 assert.match(settings,/icon=\{ambient \? ambientUiIcons\.transparency : screenIcons\.settings\}/);
@@ -95,4 +95,4 @@ const picker=fs.readFileSync('apps/mobile/src/components/ProfileCharacterPicker.
 assert.match(picker,/id === "default" \? <Image source=\{ambientUiIcons\.tabMy\} resizeMode="contain" style=\{\{ width: imageSize, height: imageSize/);
 for(const mode of ['light','dark'])for(const preview of ['filled-ui','filled-ui-small'])assert.ok(fs.existsSync(`${root}/previews/${preview}-${mode}.png`));
 for(const mode of ['light','dark'])for(const preview of ['filled-weather-states','filled-weather-states-small'])assert.ok(fs.existsSync(`${root}/previews/${preview}-${mode}.png`));
-console.log('PASS v3: 72 approved weather/tab derivatives + 12 distinct precipitation/unknown derivatives + 23 layered UI derivatives; iOS mappings, untouched Android runtime tabs, category distinction, and accessibility wiring.');
+console.log('PASS v3: 72 approved weather/tab derivatives + 12 distinct precipitation/unknown derivatives + 23 layered UI derivatives; iOS mappings, brand-tinted selected native tabs, category distinction, and accessibility wiring.');

@@ -1,5 +1,5 @@
 import { AppleWeatherFooter } from "../components/ProviderAttribution";
-import { ambientScreenIconOverrides } from "../ambientAssets";
+import { ambientScreenIconOverrides, ambientUiIcons } from "../ambientAssets";
 import React, { useEffect } from "react";
 import { Platform, Image, LocalizedView, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "../localization/react-native";
 import { uiIconAssets } from "../assets";
@@ -7,8 +7,7 @@ import { BackButton } from "../components/BackButton";
 import type { P0ScreenProps } from "../navigation/types";
 import { useAppTheme } from "../theme/AppThemeContext";
 import { useResponsiveLayout } from "../theme/responsiveLayout";
-import { fitAdaptiveColumns } from "../theme/adaptiveColumns";
-import { cardShadow, radius, semanticColor, spacing, type AppTheme } from "../theme/tokens";
+import { radius, semanticColor, spacing, type AppTheme } from "../theme/tokens";
 import {
   buildUmbrellaRainSignals,
   formatUmbrellaRainAmount,
@@ -24,11 +23,8 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
   const theme = useAppTheme();
   const layout = useResponsiveLayout();
   const { fontScale } = useWindowDimensions();
-  const stacked = native && (layout.width < 360 || fontScale > 1.3);
+  const stacked = layout.width < 360 || fontScale > 1.3;
   const ios = Platform.OS === "ios";
-  const contentWidth = Math.min(layout.width, layout.contentMaxWidth) - 2 * layout.screenHorizontalPadding;
-  const iosOptionColumns = fitAdaptiveColumns(contentWidth, fontScale, { base: 16, text: 86 }, 8);
-  const iosOptionWidth = iosOptionColumns === 3 ? "31.5%" : iosOptionColumns === 2 ? "48%" : "100%";
   const umbrella = state.umbrella;
   const unavailable = state.weather.source === "fallback" || state.weather.locationUnverified;
   const rainBars = buildUmbrellaRainSignals(state.weather);
@@ -39,9 +35,8 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
   const umbrellaOptions = prioritizeShelter ? [] : getUmbrellaOptions(umbrella.title);
   const recommendedOption = umbrellaOptions.find((item) => item.recommended);
   const unknownAdvice = unavailable || umbrella.title === "강수 정보 확인 중";
-  const heroMeta = unknownAdvice ? "날씨를 다시 확인해 주세요" : prioritizeShelter
-    ? (peakWindow === "—" ? "실외 이동 보류" : `${peakWindow} · 실외 이동 보류`)
-    : recommendedOption ? (peakWindow === "—" ? recommendedOption.title : `${peakWindow} · ${recommendedOption.title}`) : "날씨를 다시 확인해 주세요";
+  const heroIcon = unknownAdvice ? screenIcons.umbrella : prioritizeShelter ? screenIcons.tabHome : optionIcon(recommendedOption?.key);
+  const heroTone = unknownAdvice ? theme.muted : prioritizeShelter ? theme.alert : getUmbrellaTone(umbrella.level, theme);
 
   useEffect(() => {
     if (!umbrellaReviewed) onReviewUmbrella();
@@ -55,70 +50,57 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
           styles.content,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: ios ? Math.min(layout.weatherContentGap, spacing.sm) : layout.weatherContentGap,
+            gap: layout.isShort ? spacing.sm : spacing.md,
             paddingHorizontal: layout.screenHorizontalPadding,
             paddingTop: layout.weatherTopPadding,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[[styles.atmosphere, { backgroundColor: theme.backgroundAlt, height: layout.weatherAtmosphereHeight }], native && ambientVisual.atmosphere]} />
-
-        <View style={styles.header}>
-          <BackButton onPress={onGoBack} />
-          <Text style={[[styles.title, { color: theme.text }], native && ambientVisual.title, ios && { flexShrink: 1, minWidth: 0 }]}>우산 추천</Text>
+        <View style={[styles.header, stacked && styles.stackedHeader]}>
+          <View style={[styles.heading, stacked && styles.fullWidth]}>
+            <BackButton onPress={onGoBack} />
+            <Text style={[styles.title, { color: theme.text }]}>우산 추천</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onOpenAlertSettings("H4", "umbrella")}
+            hitSlop={6}
+            style={({ pressed }) => [styles.alertLink, stacked && styles.alertLinkStacked, { opacity: pressed ? 0.74 : 1 }]}
+          >
+            <Text style={[styles.alertLinkText, { color: theme.clear }]}>알림 기준</Text>
+          </Pressable>
         </View>
 
-        <View
-          style={[[
-            styles.heroCard,
-            {
-              minHeight: layout.isShort ? 96 : 104,
-              padding: layout.weatherPanelPadding,
-              backgroundColor: theme.card,
-              borderColor: getUmbrellaTone(umbrella.level, theme),
-            },
-            cardShadow(theme),
-          ], native && ambientVisual.heroCard, ios && styles.iosHeroCard, stacked && styles.stacked]}
-        >
-          <View style={[[styles.heroIconFrame, { backgroundColor: `${getUmbrellaTone(umbrella.level, theme)}18` }], native && ambientVisual.heroIconFrame, ios && styles.iosHeroIconFrame]}>
-            <Image source={screenIcons.umbrella} style={[styles.umbrellaIcon, { tintColor: getUmbrellaTone(umbrella.level, theme) }]} resizeMode="contain" />
-          </View>
-          <View style={[styles.heroCopy, stacked && styles.fullWidth]}>
-            <View style={[styles.heroTopRow, ios && styles.iosHeroTopRow, ios && stacked && styles.iosHeroTopRowStacked]}>
-              {ios ? <Text style={[styles.heroTitle, { color: theme.text }, ambientVisual.heroTitle, styles.iosHeroTitle]}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text> : <Text style={[styles.heroKicker, { color: getUmbrellaTone(umbrella.level, theme) }]}>{unknownAdvice ? "—" : getUmbrellaLevelLabel(umbrella.level)}</Text>}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => onOpenAlertSettings("H4", "umbrella")}
-                hitSlop={9}
-                style={({ pressed }) => [
-                  styles.alertLink,
-                  ios && styles.iosAlertLink,
-                  {
-                    backgroundColor: semanticColor(theme, "surfacePassive"),
-                    borderColor: theme.border,
-                    opacity: pressed ? 0.74 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.alertLinkText, { color: theme.muted }]}>알림 기준</Text>
-              </Pressable>
+        <View style={[styles.heroCard, { backgroundColor: theme.card }]}>
+          <View style={[styles.headline, stacked && styles.stacked]}>
+            <View style={[styles.heroIconFrame, { backgroundColor: semanticColor(theme, "infoTint") }]}>
+              <Image source={heroIcon} style={[styles.umbrellaIcon, { tintColor: heroTone }]} resizeMode="contain" />
             </View>
-            {!ios && <Text style={[[styles.heroTitle, { color: theme.text }], native && ambientVisual.heroTitle]} numberOfLines={native ? undefined : 2}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text>}
-            {(!ios || unavailable) && <Text style={[[styles.heroMeta, { color: theme.muted }], native && ambientVisual.heroMeta]} numberOfLines={native ? undefined : 1}>{heroMeta}</Text>}
+            <View style={[styles.heroCopy, stacked && styles.fullWidth]}>
+              {!ios && !unknownAdvice && (
+                <Text style={[styles.heroKicker, { color: heroTone }]}>{getUmbrellaLevelLabel(umbrella.level)}</Text>
+              )}
+              <Text style={[styles.heroTitle, { color: theme.text }]}>{unavailable ? "강수 정보 확인 중" : umbrella.title}</Text>
+              {unknownAdvice && <Text style={[styles.heroMeta, { color: theme.muted }]}>날씨를 다시 확인해 주세요</Text>}
+              {!unknownAdvice && prioritizeShelter && (
+                <Text style={[styles.heroMeta, { color: theme.alert }]}>{peakWindow === "—" ? "실외 이동 보류" : `${peakWindow} · 실외 이동 보류`}</Text>
+              )}
+            </View>
           </View>
-        </View>
-
-        {!unavailable ? (
-          <>
-            <View style={[styles.metricRow, stacked && styles.stacked]}>
+          {!unavailable && (
+            <View style={[styles.metricRow, { borderColor: theme.border }, stacked && styles.stacked]}>
               <MetricTile icon="clock" label="피크" value={peakWindow} theme={theme} tone={theme.sky} />
               <MetricTile icon="drop" label="확률" value={Number.isFinite(peakRainProbability) ? `${peakRainProbability}%` : "—"} theme={theme} tone={theme.sky} />
               <MetricTile icon="wind" label="최대 바람" value={Number.isFinite(windSpeed) ? `초속 ${windSpeed.toFixed(0)}m` : "—"} theme={theme} tone={getWindTone(windSpeed, theme)} />
             </View>
+          )}
+        </View>
 
+        {!unavailable ? (
+          <>
             <Panel title="비 신호" theme={theme}>
-              <ScrollView horizontal contentContainerStyle={[styles.chartBars, ios && styles.iosChartBars]}>
+              <ScrollView horizontal contentContainerStyle={styles.chartBars}>
                 {rainBars.map((hour, index) => {
                   const amount = hour.available?.precipitation === false ? "" : formatUmbrellaRainAmount(hour.precipitationMm);
                   const probability = hour.available?.rainProbability === false || !Number.isFinite(hour.rainProbabilityPct)
@@ -126,16 +108,16 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
                   return (
                     <View key={`${hour.time}-${index}`} accessible accessibilityRole="text"
                       style={[styles.barColumn, { minWidth: Math.ceil(48 * Math.max(1, fontScale)) }]}>
-                      <View style={[styles.barTrack, ios && styles.iosBarTrack, { backgroundColor: theme.cardStrong }]}>
+                      <View style={[styles.barTrack, { backgroundColor: semanticColor(theme, "infoTint") }]}>
                         <View style={[styles.barFill, {
                           height: `${Number.isFinite(hour.signalPercent) ? hour.signalPercent : 0}%`,
                           backgroundColor: theme.sky,
                         }]} />
                       </View>
-                      <Text style={[styles.timeLabel, { color: theme.subtle }, native && ambientVisual.timeLabel]}>{formatHour(hour.time)}</Text>
-                      <Text style={[styles.barValue, { color: theme.text }, native && ambientVisual.barValue]}>{probability}</Text>
+                      <Text style={[styles.timeLabel, { color: theme.muted }]}>{formatHour(hour.time)}</Text>
+                      <Text style={[styles.barValue, { color: theme.sky }]}>{probability}</Text>
                       {amount && Number.isFinite(hour.precipitationMm) ? (
-                        <Text style={[styles.barValue, { color: theme.muted }, native && ambientVisual.barValue]}>{amount}</Text>
+                        <Text style={[styles.timeLabel, { color: theme.muted }]}>{amount}</Text>
                       ) : null}
                     </View>
                   );
@@ -143,39 +125,54 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
               </ScrollView>
             </Panel>
 
-            {prioritizeShelter ? <Panel title="실외 이동 안내" theme={theme}><LocalizedView accessible testID="umbrella-shelter-priority" accessibilityLabel="우박 신호로 실외 이동 보류" style={[styles.shelterCard, { backgroundColor: `${theme.gold}12`, borderColor: `${theme.gold}55` }]}><Text style={[styles.shelterTitle, { color: theme.gold }]}>우산 종류 선택 보류</Text><Text style={[styles.shelterReason, { color: theme.text }]}>{umbrella.reason}</Text></LocalizedView></Panel> : <Panel title="우산 종류 비교" theme={theme}>
-              <View style={styles.optionGrid}>
-                {umbrellaOptions.map((item) => (
-                  <View
-                    key={item.title}
-                    accessible accessibilityRole="text" accessibilityState={{ selected: item.recommended }}
-                    style={[
-                      styles.optionCard,
-                      stacked && { width: fontScale > 1.6 ? "100%" : "48%" },
-                      ios && [styles.iosOptionCard, { width: iosOptionWidth }],
-                      {
-                        backgroundColor: item.recommended ? theme.cardStrong : semanticColor(theme, "surfacePassive"),
-                        borderColor: item.recommended ? theme.sky : theme.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.optionIcon}>
+            {prioritizeShelter ? (
+              <Panel title="실외 이동 안내" theme={theme}>
+                <LocalizedView accessible testID="umbrella-shelter-priority" accessibilityLabel="우박 신호로 실외 이동 보류"
+                  style={[styles.shelterCard, { backgroundColor: theme.card, borderColor: theme.alert }]}>
+                  <Text style={[styles.shelterTitle, { color: theme.alert }]}>우산 종류 선택 보류</Text>
+                  <Text style={[styles.shelterReason, { color: theme.text }]}>{umbrella.reason}</Text>
+                </LocalizedView>
+              </Panel>
+            ) : (
+              <Panel title="우산 종류 비교" theme={theme}>
+                <View style={[styles.comparison, { backgroundColor: theme.card }]}>
+                  {umbrellaOptions.map(item => (
+                    <View
+                      key={item.key}
+                      testID={`umbrella-option-${item.key}`}
+                      accessible
+                      accessibilityRole="text"
+                      accessibilityState={{ selected: item.recommended }}
+                      style={[styles.optionRow, item.recommended && { backgroundColor: semanticColor(theme, "infoTint") }]}
+                    >
                       <Image
-                        source={screenIcons.umbrella}
-                        style={[styles.smallUmbrellaIcon, { tintColor: item.recommended ? theme.sky : theme.subtle }]}
+                        source={optionIcon(item.key)}
+                        style={[styles.optionIcon, { tintColor: item.recommended ? theme.sky : theme.muted }]}
                         resizeMode="contain"
                       />
-                    </View>
-                    <View style={styles.optionCopy}>
-                      <View style={styles.optionTitleRow}>
-                        <Text style={[[styles.optionTitle, { color: theme.text }], native && ambientVisual.optionTitle]}>{item.title}</Text>
+                      <View style={[styles.optionCopy, stacked && styles.optionCopyStacked]}>
+                        <Text style={[
+                          styles.optionTitle,
+                          { color: item.recommended ? theme.sky : theme.text },
+                          item.recommended && styles.recommended,
+                        ]}>{item.title}</Text>
+                        <View style={styles.optionMeta}>
+                          {item.recommended && (
+                            <Image source={screenIcons.check} style={[styles.check, { tintColor: theme.sky }]} resizeMode="contain" />
+                          )}
+                          <Text style={[
+                            styles.metaText,
+                            { color: item.recommended ? theme.sky : theme.muted },
+                            item.recommended && styles.recommended,
+                            stacked && styles.metaStacked,
+                          ]}>{item.meta}</Text>
+                        </View>
                       </View>
-                      <View style={[[styles.optionSignal, { backgroundColor: item.recommended ? theme.sky : theme.border }], native && ambientVisual.optionSignal]} />
                     </View>
-                  </View>
-                ))}
-              </View>
-            </Panel>}
+                  ))}
+                </View>
+              </Panel>
+            )}
           </>
         ) : null}
         <AppleWeatherFooter modified source={state.weather.source} />
@@ -185,10 +182,9 @@ export function UmbrellaScreen({ state, umbrellaReviewed, onReviewUmbrella, onGo
 }
 
 function Panel({ title, theme, children }: { title: string; theme: AppTheme; children: React.ReactNode }) {
-  const layout = useResponsiveLayout();
   return (
-    <View style={[[styles.panel, { backgroundColor: theme.card, padding: layout.weatherPanelPadding }, cardShadow(theme)], native && ambientVisual.panel, Platform.OS === "ios" && styles.iosPanel]}>
-      <Text style={[[styles.panelTitle, { color: theme.muted }], native && ambientVisual.panelTitle]}>{title}</Text>
+    <View style={styles.panel}>
+      <Text style={[styles.panelTitle, { color: theme.text }]}>{title}</Text>
       {children}
     </View>
   );
@@ -196,38 +192,24 @@ function Panel({ title, theme, children }: { title: string; theme: AppTheme; chi
 
 function MetricTile({ icon, label, value, theme, tone }: { icon: "clock" | "drop" | "wind"; label: string; value: string; theme: AppTheme; tone: string }) {
   return (
-    <View accessible accessibilityRole="text" style={[[styles.metricTile, { backgroundColor: theme.card, borderColor: theme.border }], native && ambientVisual.metricTile, Platform.OS === "ios" && styles.iosMetricTile]}>
-      <ReasonGlyph type={icon} color={tone} />
-      <Text style={[[styles.metricLabel, { color: theme.subtle }], native && ambientVisual.metricLabel]}>{label}</Text>
-      <Text style={[styles.metricValue, { color: theme.text }]} numberOfLines={native ? undefined : 1}>{value}</Text>
+    <View accessible accessibilityRole="text" style={styles.metricTile}>
+      <View style={styles.metricLabelRow}>
+        {icon === "clock" ? (
+          <View style={[styles.clock, { borderColor: tone }]}>
+            <View style={[styles.hands, { borderColor: tone }]} />
+          </View>
+        ) : <Image source={screenIcons[icon]} resizeMode="contain" style={[styles.metricIcon, { tintColor: tone }]} />}
+        <Text style={[styles.metricLabel, { color: theme.muted }]}>{label}</Text>
+      </View>
+      <Text style={[styles.metricValue, { color: theme.text }]}>{value}</Text>
     </View>
   );
 }
 
-function ReasonGlyph({ type, color }: { type: "clock" | "drop" | "wind"; color: string }) {
-  if (type === "clock") {
-    return (
-      <View style={styles.clockGlyph} accessibilityElementsHidden>
-        <View style={[styles.clockFace, { borderColor: color }]} />
-        <View style={[styles.clockHandHour, { backgroundColor: color }]} />
-        <View style={[styles.clockHandMinute, { backgroundColor: color }]} />
-      </View>
-    );
-  }
-  if (type === "drop") {
-    return (
-      <View style={styles.dropGlyph} accessibilityElementsHidden>
-        <View style={[styles.dropShape, { borderColor: color }]} />
-      </View>
-    );
-  }
-  return (
-    <View style={styles.windGlyph} accessibilityElementsHidden>
-      <View style={[styles.windLine, styles.windLineA, { backgroundColor: color }]} />
-      <View style={[styles.windLine, styles.windLineB, { backgroundColor: color }]} />
-      <View style={[styles.windLine, styles.windLineC, { backgroundColor: color }]} />
-    </View>
-  );
+function optionIcon(key?: string) {
+  if (key === "none") return native ? ambientUiIcons.wardrobeShoes : screenIcons.shoe;
+  if (key === "rainwear") return native ? ambientUiIcons.wardrobeOuter : screenIcons.shirt;
+  return screenIcons.umbrella;
 }
 
 function getUmbrellaLevelLabel(level: P0ScreenProps["state"]["umbrella"]["level"]) {
@@ -258,22 +240,21 @@ function getUmbrellaOptions(decisionTitle: string) {
     { title: "우비/방수 아우터", meta: "바람 강함", key: "rainwear" },
   ];
   return options.map((item) => ({
-    title: item.title,
+    ...item,
     meta: item.key === recommendedKey ? `추천 · ${item.meta}` : item.meta,
     recommended: item.key === recommendedKey,
   }));
 }
 
 function getUmbrellaTone(level: P0ScreenProps["state"]["umbrella"]["level"], theme: AppTheme) {
-  if (level === "required") return theme.gold;
-  if (level === "recommended") return theme.sky;
+  if (level === "required" || level === "recommended") return theme.sky;
   if (level === "notice") return theme.clear;
   return theme.subtle;
 }
 
 function getWindTone(windSpeed: number, theme: AppTheme) {
   if (!Number.isFinite(windSpeed)) return theme.subtle;
-  if (windSpeed >= 8) return theme.gold;
+  if (windSpeed >= 8) return theme.warm;
   if (windSpeed >= 4) return theme.sky;
   return theme.clear;
 }
@@ -286,14 +267,17 @@ function getPeakRainWindow(items: UmbrellaRainSignal[]) {
   const following = items[peakIndex + 1];
   const start = preceding && preceding.signalPercent > 0 ? preceding.time : peak.time;
   const end = following && following.signalPercent > 0 ? following.time : peak.time;
-  if (!start || start === end) return formatHour(start);
-  return `${formatHour(start)}~${formatHour(end)}`;
+  if (!start || !end || start === end) return formatHour(start);
+  return `${hourNumber(start)}시~${hourNumber(end)}시`;
+}
+
+function hourNumber(value: string) {
+  const match = value.match(/T(\d{2}):\d{2}/);
+  return Number(match?.[1] ?? value.slice(0, 2));
 }
 
 function formatHour(value: string) {
-  const match = value.match(/T(\d{2}):\d{2}/);
-  if (!value) return "현재";
-  return match ? `${Number(match[1])}시` : `${Number(value.slice(0, 2))}시`;
+  return value ? `${hourNumber(value)}시` : "현재";
 }
 
 const styles = StyleSheet.create({
@@ -306,144 +290,68 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingBottom: 16,
+    paddingBottom: spacing.xs,
     minHeight: "100%",
     width: "100%",
     alignSelf: "center",
   },
-  atmosphere: {
-    position: "absolute",
-    left: -32,
-    right: -32,
-    bottom: -110,
-    height: 280,
-    opacity: 0.72,
-    borderTopLeftRadius: 160,
-    borderTopRightRadius: 160,
-  },
   header: {
-    minHeight: 42,
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
   },
+  stackedHeader: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
+  heading: { flexDirection: "row", alignItems: "center", gap: spacing.md, flex: 1, minWidth: 0 },
   title: {
-    fontSize: 21,
-    lineHeight: 27,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  heroCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    borderRadius: radius.lg,
-    borderLeftWidth: 3,
-  },
-  iosHeroCard: { minHeight: 0, paddingVertical: 8, gap: spacing.sm },
-  iosHeroIconFrame: { width: 44, height: 44 },
-  iosHeroTopRow: { flexWrap: "nowrap", gap: spacing.sm },
-  iosHeroTopRowStacked: { flexDirection: "column", alignItems: "stretch" },
-  iosHeroTitle: { flexShrink: 1, minWidth: 0 },
-  iosAlertLink: { flexShrink: 0, alignSelf: "flex-start" },
-  iosMetricTile: { minHeight: 60, paddingVertical: 4 },
-  iosPanel: { paddingVertical: 6, gap: spacing.sm },
-  iosChartBars: { paddingBottom: 0 },
-  iosBarTrack: { height: 34 },
-  iosOptionCard: { minHeight: 64, padding: 6, gap: 4 },
-  heroIconFrame: {
-    width: 58,
-    height: 58,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.lg,
-  },
-  umbrellaIcon: {
-    width: 34,
-    height: 34,
-  },
-  heroCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 3,
-  },
-  heroTopRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.xs,
-  },
-  heroKicker: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "900",
-    letterSpacing: 0,
+    fontSize: 21,
+    lineHeight: 28,
+    fontWeight: "700",
   },
   alertLink: {
-    minHeight: native ? 44 : 26,
+    minHeight: Platform.OS === "android" ? 48 : 44,
+    maxWidth: "40%",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 10,
-    borderWidth: 1,
+    paddingHorizontal: spacing.xs,
+  },
+  alertLinkStacked: { maxWidth: "100%", alignSelf: "flex-end" },
+  alertLinkText: { fontSize: 14, lineHeight: 20, fontWeight: "600", maxWidth: "100%" },
+  heroCard: {
+    padding: spacing.md,
+    gap: spacing.sm,
+    borderRadius: radius.lg,
+  },
+  headline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  heroIconFrame: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
     borderRadius: radius.pill,
   },
-  alertLinkText: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  heroTitle: {
-    fontSize: 22,
-    lineHeight: 27,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  heroMeta: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "800",
-    letterSpacing: 0,
-  },
+  umbrellaIcon: { width: 32, height: 32 },
+  heroCopy: { flex: 1, minWidth: 0, gap: 3 },
+  heroKicker: { fontSize: 13, lineHeight: 18, fontWeight: "600" },
+  heroTitle: { fontSize: 23, lineHeight: 31, fontWeight: "700" },
+  heroMeta: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
   metricRow: {
     flexDirection: "row",
     gap: spacing.xs,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  metricTile: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minHeight: 70,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 3,
-    paddingHorizontal: 6,
-    borderWidth: 1,
-    borderRadius: radius.md,
-  },
-  metricLabel: {
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  metricValue: {
-    maxWidth: "100%",
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  panel: {
-    gap: 8,
-    borderRadius: radius.lg,
-  },
-  panelTitle: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
+  metricTile: { flexGrow: 1, flexShrink: 1, minWidth: 0, alignItems: "center", gap: 2 },
+  metricLabelRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  metricIcon: { width: 16, height: 16 },
+  clock: { width: 14, height: 14, borderWidth: 1.5, borderRadius: 7 },
+  hands: { width: 4, height: 5, marginLeft: 4.5, marginTop: 2, borderLeftWidth: 1.5, borderBottomWidth: 1.5 },
+  metricLabel: { flexShrink: 1, fontSize: 13, lineHeight: 18, fontWeight: "500" },
+  metricValue: { maxWidth: "100%", fontSize: 17, lineHeight: 23, fontWeight: "700", textAlign: "center" },
+  panel: { gap: spacing.xs },
+  panelTitle: { fontSize: 18, lineHeight: 25, fontWeight: "700" },
   shelterCard: {
     width: "100%",
     gap: spacing.xs,
@@ -461,231 +369,49 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontWeight: "700",
   },
-  clockGlyph: {
-    width: 16,
-    height: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  clockFace: {
-    position: "absolute",
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    borderWidth: 1.6,
-  },
-  clockHandHour: {
-    position: "absolute",
-    width: 1.6,
-    height: 4,
-    top: 4,
-    borderRadius: 2,
-  },
-  clockHandMinute: {
-    position: "absolute",
-    width: 4,
-    height: 1.6,
-    top: 7,
-    left: 8,
-    borderRadius: 2,
-  },
-  dropGlyph: {
-    width: 16,
-    height: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dropShape: {
-    width: 11,
-    height: 11,
-    borderWidth: 1.6,
-    borderRadius: 6,
-    borderTopLeftRadius: 0,
-    transform: [{ rotate: "45deg" }],
-  },
-  windGlyph: {
-    width: 16,
-    height: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  windLine: {
-    position: "absolute",
-    height: 1.6,
-    borderRadius: 2,
-  },
-  windLineA: {
-    width: 13,
-    top: 3,
-  },
-  windLineB: {
-    width: 9,
-    top: 7,
-  },
-  windLineC: {
-    width: 11,
-    top: 11,
-  },
   chartBars: {
     flexDirection: "row",
     flexGrow: 1,
     alignItems: "flex-start",
     columnGap: spacing.xs,
-    paddingBottom: 6,
   },
-  barColumn: {
-    flex: 1,
-    alignItems: "center",
-    gap: 4,
-  },
+  barColumn: { flex: 1, alignItems: "center", gap: 2 },
   barTrack: {
     width: "100%",
-    height: 42,
+    height: 44,
     justifyContent: "flex-end",
     overflow: "hidden",
-    borderRadius: radius.xs,
+    borderRadius: spacing.xs,
+    marginBottom: 2,
   },
-  barFill: {
-    width: "100%",
-    borderRadius: radius.xs,
-  },
-  barValue: {
-    fontSize: 8,
-    lineHeight: 10,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  timeLabel: {
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "800",
-  },
-  optionGrid: {
+  barFill: { width: "100%", borderRadius: radius.xs },
+  barValue: { fontSize: 15, lineHeight: 20, fontWeight: "700" },
+  timeLabel: { fontSize: 13, lineHeight: 18, fontWeight: "500" },
+  comparison: { borderRadius: radius.lg, overflow: "hidden" },
+  optionRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 8,
-  },
-  optionCard: {
-    width: "31.5%",
-    minHeight: 74,
     alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    padding: 7,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    gap: spacing.sm,
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
   },
-  optionIcon: {
-    width: 26,
-    height: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  optionIcon: { width: 21, height: 21 },
   optionCopy: {
-    alignItems: "center",
-    gap: 5,
-  },
-  optionTitleRow: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
+    justifyContent: "space-between",
+    gap: spacing.xs,
   },
-  optionTitle: {
-    textAlign: "center",
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: "900",
-    letterSpacing: 0,
-  },
-  optionSignal: {
-    width: 24,
-    height: 4,
-    borderRadius: radius.pill,
-  },
-  smallUmbrellaIcon: {
-    width: 21,
-    height: 21,
-  },
+  optionCopyStacked: { flexDirection: "column", alignItems: "flex-start", gap: 2 },
+  optionTitle: { flexShrink: 1, fontSize: 15, lineHeight: 21, fontWeight: "500" },
+  optionMeta: { flexDirection: "row", alignItems: "center", flexShrink: 1, gap: 4 },
+  check: { width: 17, height: 17 },
+  metaText: { flexShrink: 1, textAlign: "right", fontSize: 13, lineHeight: 18, fontWeight: "400" },
+  metaStacked: { textAlign: "left" },
+  recommended: { fontWeight: "700" },
 });
 
 const screenIcons = native ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
-
-// Native Ambient surfaces share the same reading hierarchy.
-const ambientVisual = StyleSheet.create({
-  "atmosphere": {
-    "display": "none"
-  },
-  "heroCard": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0,
-    "borderRadius": 0,
-    "shadowOpacity": 0,
-    "elevation": 0,
-    "paddingHorizontal": 0,
-    "paddingVertical": 18,
-    "gap": 16
-  },
-  "heroIconFrame": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0
-  },
-  "metricTile": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0
-  },
-  "panel": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0,
-    "borderRadius": 0,
-    "shadowOpacity": 0,
-    "elevation": 0,
-    "paddingHorizontal": 0,
-    "paddingVertical": 18,
-    "gap": 16
-  },
-  "optionSignal": {
-    "display": "none"
-  },
-  "title": {
-    "fontSize": 21,
-    "lineHeight": 28,
-    "fontWeight": "700"
-  },
-  "heroTitle": {
-    "fontSize": 24,
-    "lineHeight": 32,
-    "fontWeight": "700"
-  },
-  "heroMeta": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
-  },
-  "metricLabel": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
-  },
-  "panelTitle": {
-    "fontSize": 19,
-    "lineHeight": 26,
-    "fontWeight": "600"
-  },
-  "optionTitle": {
-    "fontSize": 16,
-    "lineHeight": 23,
-    "fontWeight": "500"
-  },
-  "timeLabel": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
-  },
-  "barValue": {
-    "fontSize": 14,
-    "lineHeight": 20,
-    "fontWeight": "400"
-  }
-});

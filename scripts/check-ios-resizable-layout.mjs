@@ -154,7 +154,10 @@ function loadScreen(path) {
     if (name.endsWith("theme/responsiveLayout")) return { useResponsiveLayout: () => mockLayout };
     if (name.endsWith("theme/adaptiveColumns")) return adaptiveModule.exports;
     if (name.endsWith("theme/tokens")) return { spacing, radius: {}, cardShadow: () => ({}), semanticColor: () => "#fff" };
-    if (name.endsWith("ambientAssets")) return { ambientScreenIconOverrides: {} };
+    if (name.endsWith("ambientAssets")) return {
+      ambientScreenIconOverrides: { umbrella: "umbrella-icon", check: "check-icon" },
+      ambientUiIcons: { wardrobeShoes: "shoes-icon", wardrobeOuter: "raincoat-icon" },
+    };
     if (name.endsWith("/assets")) return { uiIconAssets: {} };
     if (name.endsWith("utils/umbrellaRainSignals")) return {
       buildUmbrellaRainSignals: () => mockRain.rows, formatUmbrellaRainAmount: () => "",
@@ -179,6 +182,8 @@ function descendants(nodes) {
   return nodes.flatMap(node => typeof node === "object" ? [node, ...descendants(node.props.children)] : [node]);
 }
 const getText = node => descendants(node.props.children).filter(value => typeof value === "string").join("");
+const optionTitle = row => getText(descendants(row.props.children).find(n => n?.type === "Text"));
+const optionIcons = row => descendants(row.props.children).filter(n => n?.type === "Image").map(n => n.props.source);
 const flatStyle = style => Object.assign({}, ...[style].flat(Infinity).filter(v => v && typeof v === "object"));
 const styleScreen = loadScreen("apps/mobile/src/screens/StyleProfileScreen.tsx").StyleProfileScreen;
 const umbrellaScreen = loadScreen("apps/mobile/src/screens/UmbrellaScreen.tsx").UmbrellaScreen;
@@ -215,12 +220,21 @@ for (const [width, height, scale] of [[320, 568, 1], [375, 812, 1], [430, 932, 1
     assert.equal(flatStyle(alert.props.style({ pressed: false })).minHeight, 44);
     assert.ok(nodes.some(node => node?.type === "AppleWeatherFooter"));
     const selectedCards = nodes.filter(node => node?.props?.accessibilityState?.selected);
-    assert.deepEqual(selectedCards.map(getText), selected ? [selected] : []);
+    assert.deepEqual(selectedCards.map(optionTitle), selected ? [selected] : []);
     if (!shelter) {
-      const cards = nodes.filter(node => typeof node?.props?.accessibilityState?.selected === "boolean");
-      assert.equal(cards.length, 6);
-      const columns = fitAdaptiveColumns(Math.min(width, mockLayout.contentMaxWidth) - 2 * mockLayout.screenHorizontalPadding, scale, { base: 16, text: 86 }, 8);
-      assert.ok(cards.every(node => flatStyle(node.props.style).width === (columns === 3 ? "31.5%" : columns === 2 ? "48%" : "100%")));
+      const rows = nodes.filter(node => typeof node?.props?.accessibilityState?.selected === "boolean");
+      assert.equal(rows.length, 6);
+      assert.deepEqual(rows.map(row => optionIcons(row)[0]), [
+        "shoes-icon", "umbrella-icon", "umbrella-icon", "umbrella-icon", "umbrella-icon", "raincoat-icon",
+      ]);
+      for (const row of rows) {
+        assert.equal(row.props.accessibilityRole, "text");
+        assert.equal(row.props.onPress, undefined);
+        assert.equal(optionIcons(row).includes("check-icon"), row.props.accessibilityState.selected);
+        assert.equal(getText(row).includes("추천 · "), row.props.accessibilityState.selected);
+        const copy = row.props.children.find(child => child?.type === "View");
+        assert.equal(flatStyle(copy.props.style).flexDirection, width < 360 || scale > 1.3 ? "column" : "row");
+      }
     }
   }
 }
@@ -249,6 +263,6 @@ for (const platform of ["ios", "android"]) {
   mockRain = { rows: [{ time: "2026-12-23T10:00:00", available: { rainProbability: true, precipitation: true }, rainProbabilityPct: 0, precipitationMm: 0, signalPercent: 0 }], peak: -1, probability: 0, wind: 0 };
   const zero = render("우산 불필요");
   assert.ok(text(zero).includes("0%") && text(zero).includes("초속 0m"));
-  assert.deepEqual(zero.filter(node => node?.props?.accessibilityState?.selected === true).map(getText), ["우산 없이 이동"]);
+  assert.deepEqual(zero.filter(node => node?.props?.accessibilityState?.selected === true).map(optionTitle), ["우산 없이 이동"]);
 }
 console.log("PASS both native screen presentations distinguish missing metrics, true zero, and unknown comparison selection.");

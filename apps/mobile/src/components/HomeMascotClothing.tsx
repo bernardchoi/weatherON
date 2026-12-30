@@ -11,7 +11,7 @@ export function HomeMascotClothing({ clothing = "none", size, rainPose = false }
   clothing?: MascotClothing; size: number; rainPose?: boolean;
 }) {
   if (clothing === "none") return null;
-  const color = { light: "#C4E3DF", outer: "#559A9C", winter: "#3E737E", raincoat: "#F3C44C" }[clothing];
+  const color = { light: "#68DBCA", outer: "#368CBB", winter: "#3E737E", raincoat: "#FFBF34" }[clothing];
   const edge = clothing === "raincoat" ? "#A77220" : "#285C65";
   // Rain torso begins 43px higher and is taller/slightly wider than the base/fan torso.
   const transform = rainPose ? "translate(-20 -190) scale(1.04 1.2)" : undefined;
@@ -20,7 +20,7 @@ export function HomeMascotClothing({ clothing = "none", size, rainPose = false }
       <Path d="M399 733 Q449 743 512 741 Q575 743 623 733 L649 854 Q591 883 512 882 Q433 883 375 854Z"
         fill={color} stroke={edge} strokeWidth={8} strokeLinejoin="round" />
       <Path d="M405 739 Q512 770 618 739" fill="none" stroke={edge} strokeWidth={8} />
-      {clothing === "light" ? <Path d="M388 818 Q512 842 637 818" fill="none" stroke="#8ABFBC" strokeWidth={18} /> : <>
+      {clothing === "light" ? <Path d="M388 818 Q512 842 637 818" fill="none" stroke="#F1FFFA" strokeWidth={18} /> : <>
         <Line x1={512} y1={757} x2={512} y2={875} stroke={edge} strokeWidth={8} />
         <Path d="M453 739 L476 784 L506 758 M571 739 L548 784 L518 758" fill="none" stroke={edge} strokeWidth={7} />
         {clothing === "winter" ? <>

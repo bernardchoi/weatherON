@@ -124,8 +124,8 @@ const appThemes=loadTS(path.join(root,"apps/mobile/src/theme/tokens.ts"),{"../lo
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 const luminance=c=>c.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
 const composite=(background,color,opacity)=>{const alpha=((color>>>24)&255)/255*opacity;return [16,8,0].map((shift,i)=>((color>>>shift)&255)*alpha+background[i]*(1-alpha));};
-for(const name of ['dark','light']) for(const condition of ['clear','cloud','rain','snow','storm','thunder','fog']) {
-  const q=await harness().initialize({theme:{name,reducedTransparency:false},windMs:12,touchPulse:1,condition,daylight:{phase:'day',season:'autumn'}});
+for(const name of ['dark','light']) for(const phase of ['day','twilight','night']) for(const condition of ['clear','cloud','rain','snow','storm','thunder','fog']) {
+  const q=await harness().initialize({theme:{name,reducedTransparency:false},windMs:12,touchPulse:1,condition,daylight:{phase,season:'autumn'}});
   const p={...palette({name}), muted:ambientTheme.ambientHomeTheme(appThemes[name],true).muted, accent:ambientTheme.ambientHomeTheme(appThemes[name],true).clear, accentLabel:ambientTheme.ambientHomeTheme(appThemes[name],true).gold};let background=rgb(p.background);
   for(const s of gradients(q)) {
     const opacity=typeof s.opacity==='number'?s.opacity:s.opacity?.interpolation?Math.max(...s.opacity.interpolation.outputRange):1;
@@ -143,8 +143,8 @@ for(const name of ['dark','light']) for(const condition of ['clear','cloud','rai
   for(const [role,minimum] of [['text',4.5],['muted',4.5],['accentLabel',4.5],['accent',3],['wordmarkOn',3]]) {
     const values=[luminance(rgb(p[role])),luminance(background)].sort((a,b)=>b-a);
     const ratio=(values[0]+0.05)/(values[1]+0.05);
-    assert.ok(ratio>=minimum,`${name} ${role} worst-case flow+touch contrast ${ratio.toFixed(2)} must be >=${minimum}`);
-    console.log(`${name}/${condition} ${role}: conservative minimum contrast ${ratio.toFixed(2)}:1`);
+    assert.ok(ratio>=minimum,`${name}/${phase}/${condition} ${role} worst-case flow+touch contrast ${ratio.toFixed(2)} must be >=${minimum}`);
+    console.log(`${name}/${phase}/${condition} ${role}: conservative minimum contrast ${ratio.toFixed(2)}:1`);
   }
   q.unmount();
 }

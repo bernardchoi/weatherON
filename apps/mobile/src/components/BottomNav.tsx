@@ -185,7 +185,7 @@ export function BottomNav({ activeRoute, onNavigate, transparentBackground = fal
             sideRail && styles.rail,
             isIos ? styles.iosDock : styles.androidDock,
             navigationBackground,
-            isIos ? { borderRadius: 42, borderWidth: StyleSheet.hairlineWidth, borderColor: colorWithAlpha(ambientPalette(theme).muted, 0.28), shadowOpacity: 0.1, shadowRadius: 16 } : null,
+            isIos ? { borderRadius: 42, borderWidth: StyleSheet.hairlineWidth, borderColor: colorWithAlpha(ambientPalette(theme).muted, 0.14), shadowColor: theme.text, shadowOpacity: theme.name === "dark" ? 0 : 0.08, shadowRadius: 14 } : null,
             !isIos ? { borderRadius: 20, backgroundColor: ambientPalette(theme).surface, elevation: 0 } : null,
           ]}
         >
@@ -406,7 +406,7 @@ function TabIcon({
   return (
     <Image
       source={source}
-      style={[styles.iconImage, useHighContrastSize ? styles.iosDarkIconImage : null, { tintColor: filledSource && !(active && isAndroidDynamicColorAvailable() && theme.dynamicColorEnabled) ? undefined : color }]}
+      style={[styles.iconImage, useHighContrastSize ? styles.iosDarkIconImage : null, { tintColor: filledSource && !active ? undefined : color }]}
       resizeMode="contain"
     />
   );

@@ -8,6 +8,12 @@ new Function("exports", ts.transpileModule(read("utils/homeOutfitSummary.ts"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText)(helpers);
 const preview = helpers.buildOutfitPreview("따뜻하게 겹쳐 입어요 · 강수·강풍엔 방수 겉옷을 챙겨요 · 오늘 17:00 무렵 비 예보");
+const clearPreview = helpers.buildOutfitPreview("시원한 옷에 물도 챙겨요 · 먼지에 대비해 마스크를 챙겨요");
+assert.equal(helpers.additionalPlanAdvice("시원한 옷에 물도 챙겨요", clearPreview), "");
+const wetPreview = helpers.buildOutfitPreview("움직이기 편한 차림이 좋아요 · 비에 대비해 우산을 챙겨요");
+assert.equal(helpers.additionalPlanAdvice("움직이기 편한 차림이 좋아요 · 비에 대비해 우산을 챙겨요", wetPreview), "");
+assert.equal(helpers.additionalPlanAdvice("비에 대비해 우산을 챙겨요 · 강수·강풍엔 방수 겉옷을 챙겨요", wetPreview), "강수·강풍엔 방수 겉옷을 챙겨요");
+assert.equal(helpers.additionalPlanAdvice("오늘 18:00 무렵 비 예보", preview), "오늘 18:00 무렵 비 예보");
 const context = { reliable: true, currentAvailable: true };
 const normal = helpers.getOutfitOverviewGuidance(preview, { ...context, status: "오늘 남은 시간 기준" });
 assert.deepEqual(normal, { advice: ["강수·강풍엔 방수 겉옷을 챙겨요", "따뜻하게 겹쳐 입어요"], coverageNotice: undefined });

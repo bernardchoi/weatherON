@@ -72,8 +72,8 @@ final class LiquidGlassNavigationSurfaceView: UIView {
       let effect = UIGlassEffect(style: .regular)
       effect.isInteractive = true
       effect.tintColor = isDarkTheme
-        ? UIColor(red: 1, green: 0.71, blue: 0.18, alpha: 0.12)
-        : UIColor(red: 1, green: 0.65, blue: 0.55, alpha: 0.22)
+        ? UIColor(red: 0.36, green: 0.90, blue: 0.81, alpha: 0.12)
+        : UIColor(red: 0.25, green: 0.88, blue: 0.73, alpha: 0.22)
       glass.effect = effect
     }
   }
@@ -395,7 +395,7 @@ final class HomePlanGlassSurfaceView: UIView {
       material.backgroundColor = .clear
     } else {
       material.effect = nil
-      material.backgroundColor = isDarkTheme ? UIColor(red: 26/255, green: 57/255, blue: 69/255, alpha: 1) : UIColor(red: 221/255, green: 239/255, blue: 242/255, alpha: 1)
+      material.backgroundColor = isDarkTheme ? UIColor(red: 26/255, green: 57/255, blue: 69/255, alpha: 1) : UIColor.white
     }
   }
 }

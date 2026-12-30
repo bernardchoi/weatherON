@@ -130,7 +130,7 @@ export function DestinationListScreen({
         showsVerticalScrollIndicator={false}
       >
 
-        <AmbientReveal order={0} testID="departure-header" style={[styles.header, { minHeight: 44, paddingTop: 0, justifyContent: "flex-start" }]}>
+        <AmbientReveal order={0} testID="departure-header" style={styles.header}>
           <Text
             style={[
               styles.title,
@@ -145,6 +145,7 @@ export function DestinationListScreen({
           >
             출발
           </Text>
+          {ambient && hasDestinations ? <Text style={[pageStyles.caption, { color: theme.muted }]}>저장된 목적지</Text> : null}
         </AmbientReveal>
 
         {!ambient && (
@@ -156,8 +157,6 @@ export function DestinationListScreen({
             <Text style={[pageStyles.compactCaption, { color: theme.muted }]} numberOfLines={1}>{selectedCard ? `${selectedCard.arrivalTime} ${selectedCard.arrivalLabel} · ${alertLabel}` : "목적지를 추가하면 출발 날씨까지 챙겨드려요"}</Text>
           </FeedbackPressable>
         )}
-
-        {ambient && hasDestinations ? <Text style={[pageStyles.caption, { color: theme.muted }]}>저장된 목적지</Text> : null}
 
         <AmbientReveal order={1} testID="departure-content" style={styles.destinationList}>
           {hasDestinations ? (
@@ -190,8 +189,8 @@ export function DestinationListScreen({
         {hasDestinations ? (
           <View style={styles.secondaryActions}>
             {ambient && savedDestinations.length >= 3 ? (
-              <View style={{ padding: 16, borderRadius: 12, backgroundColor: theme.card, gap: 6, alignItems: "center" }}>
-                <Text style={[pageStyles.body, { color: theme.text, textAlign: "center" }]}>목적지 {savedDestinations.length}/3 · 모두 등록했어요</Text>
+              <View style={{ paddingVertical: 8, gap: 2, alignItems: "center" }}>
+                <Text style={[pageStyles.caption, { color: theme.muted, textAlign: "center" }]}>목적지 {savedDestinations.length}/3 · 모두 등록했어요</Text>
                 <Text style={[styles.limitHint, { color: theme.muted, textAlign: "center" }]}>기존 목적지를 삭제한 뒤 추가해 주세요.</Text>
               </View>
             ) : <>
@@ -199,10 +198,10 @@ export function DestinationListScreen({
               accessibilityLabel="목록 하단 목적지 추가"
               accessibilityRole="button"
               onPress={() => onNavigate("P1")}
-              style={[[styles.addDestinationRail, { backgroundColor: theme.cardStrong, borderColor: theme.border }], Platform.OS === "ios" && ambientVisual.addDestinationRail]}
+              style={[styles.addDestinationRail, { backgroundColor: theme.cardStrong, borderColor: theme.border }, ambient && ambientVisual.addDestinationRail]}
             >
               <Text style={[styles.addDestinationIcon, { color: theme.clear }]}>+</Text>
-              <Text style={[styles.addDestinationText, { color: theme.clear }, Platform.OS === "ios" && { fontSize: 17, lineHeight: 24, fontWeight: "600" }]}>목적지 추가</Text>
+              <Text style={[styles.addDestinationText, { color: theme.clear }, ambient && { fontSize: 17, lineHeight: 24, fontWeight: "600", flexShrink: 1 }]}>목적지 추가</Text>
             </FeedbackPressable>
             {savedDestinations.length >= 3 ? <Text style={[styles.limitHint, { color: theme.muted }]}>목적지는 최대 3개까지 등록할 수 있어요. 기존 목적지를 삭제한 뒤 추가해 주세요.</Text> : null}
             </>}
@@ -249,6 +248,7 @@ function EmptyDestinationState({
   theme: AppTheme;
   onAdd: () => void;
 }) {
+  const ambient = Platform.OS === "ios" || Platform.OS === "android";
   return (
     <View
       style={[[
@@ -262,18 +262,18 @@ function EmptyDestinationState({
         cardShadow(theme),
         pageStyles.card,
         { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: theme.border, borderColor: theme.border },
-      ], Platform.OS === "ios" && [ambientVisual.emptyCard, { backgroundColor: theme.card }]]}
+      ], ambient && ambientVisual.emptyCard]}
     >
       <View style={styles.emptyHeader}>
-        <View style={[styles.emptyIconBox, { backgroundColor: theme.cardStrong }]}>
+        <View style={[styles.emptyIconBox, { backgroundColor: ambient ? theme.cardSoft : theme.cardStrong }]}>
           <PlaceGlyph type="place" color={theme.clear} />
         </View>
         <View style={styles.emptyCopy}>
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>첫 목적지 추가</Text>
-          <Text style={[styles.emptyBody, { color: theme.subtle }]}>{Platform.OS === "ios" ? "목적지를 추가하면 출발 시간과 비 예보를 함께 확인할 수 있어요" : "날씨·출발 준비 자동 비교"}</Text>
+          <Text style={[styles.emptyTitle, ambient && styles.routeTitle, { color: theme.text }]}>첫 목적지 추가</Text>
+          <Text style={[styles.emptyBody, ambient && pageStyles.caption, { color: theme.subtle }]}>{ambient ? "목적지를 추가하면 출발 시간과 비 예보를 함께 확인할 수 있어요" : "날씨·출발 준비 자동 비교"}</Text>
         </View>
       </View>
-      {Platform.OS !== "ios" && <View style={styles.emptyBenefitGrid}>
+      {!ambient && <View style={styles.emptyBenefitGrid}>
         <EmptyBenefit
           icon={screenIcons.clock}
           title="출발 시간"
@@ -293,7 +293,7 @@ function EmptyDestinationState({
           onPress={onAdd}
         />
       </View>}
-      <AppButton label="목적지 추가" accessibilityLabel="첫 목적지 추가하기" onPress={onAdd} />
+      <AppButton label="목적지 추가" accessibilityLabel="첫 목적지 추가하기" balancedLayout={ambient ? "stack" : undefined} onPress={onAdd} />
     </View>
   );
 }
@@ -336,39 +336,74 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
 }) {
   const { language } = React.use(LocalizationContext);
   const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 360 || fontScale > 1.3;
+  const stacked = width < 360 || fontScale > 1.2;
   const isNight = useIsNightHour({ coordinate: item.place.coordinate, timeZone: resolveWeatherTimeZone(item.place.countryCode, item.place.timezone) });
   const weatherIcon = item.weatherCondition ? ambientWeatherIcon(item.weatherCondition, isNight, theme) : undefined;
-  const content = <FeedbackPressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${item.title} 목적지 상세 보기`} hapticFeedback={Platform.OS === "android" ? "automatic" : "none"} onPress={onOpen} style={{ gap: 6, minHeight: Platform.OS === "android" ? 48 : 44 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Image source={selected ? ambientUiIcons.check : ambientUiIcons.location} accessible={false} style={{ width: 22, height: 22, tintColor: selected ? theme.clear : theme.muted }} />
-      <View style={{ flex: 1, minWidth: 0, flexDirection: stacked ? "column" : "row", flexWrap: "wrap", alignItems: stacked ? "flex-start" : "baseline", columnGap: 8, rowGap: 2 }}>
-        <RawText style={{ flexShrink: 1, fontSize: 20, lineHeight: 26, fontWeight: "700", color: theme.text }}>{item.title}</RawText>
-        <RawText style={[pageStyles.caption, { color: theme.muted }]}>{item.area}{item.label ? ` · ${translateText(getDestinationLabelText(item.label), language)}` : ""}</RawText>
+  const hasTime = item.departureTime.includes(":");
+  const weatherLabel = item.weatherAvailable ? `현재 ${item.weatherCondition ? translateText(getConditionLabel(item.weatherCondition), language) : "날씨"}` : "날씨 확인 중";
+  const arrivalLabel = `${item.arrivalTime} ${translateText(item.arrivalLabel, language)}`;
+  const arrivalForecast = item.weatherNotice ?? (selected ? getDestinationActionText(item) : null);
+  const warningIcon = item.weatherNotice ? undefined
+    : item.warningKind === "rain" ? ambientUiIcons.umbrella
+    : item.warningKind === "wind" ? ambientUiIcons.wind : undefined;
+  const status = `${getAlertPillLabel(item.careEnabled, permissionReady)} · ${translateText(item.repeatLabel, language)}`;
+  const spokenSummary = [
+    hasTime ? `${item.departureTime} ${translateText("출발", language)}` : translateText(item.departureTime, language),
+    arrivalLabel,
+    item.nowArrivalDescription && translateText(item.nowArrivalDescription, language),
+    translateText(weatherLabel, language),
+    item.weatherAvailable && item.destinationTemp,
+    arrivalForecast && translateText(arrivalForecast, language),
+    selected && translateText(status, language),
+  ].filter(Boolean).join(", ");
+
+  const content = <FeedbackPressable
+    accessibilityRole="button"
+    accessibilityState={{ selected }}
+    accessibilityLabel={`${item.title} 목적지 상세 보기`}
+    accessibilityValue={{ text: spokenSummary }}
+    hapticFeedback={Platform.OS === "android" ? "automatic" : "none"}
+    onPress={onOpen}
+    style={{ gap: featured ? 10 : 5, minHeight: Platform.OS === "android" ? 48 : 44 }}
+  >
+    <View style={styles.summaryHeading}>
+      <View style={[styles.routeIcon, selected && { backgroundColor: theme.actionFill }]}>
+        <Image source={selected ? ambientUiIcons.check : ambientUiIcons.location} accessible={false} style={{ width: selected ? 16 : 20, height: selected ? 16 : 20, tintColor: selected ? theme.onAccent : theme.muted }} />
+      </View>
+      <View style={[styles.routeName, stacked && styles.routeStacked]}>
+        <RawText style={[styles.routeTitle, { color: theme.text }, featured && styles.featuredTitle]}>{item.title}</RawText>
+        <RawText style={[pageStyles.caption, { color: theme.muted, flexShrink: 1 }]}>{item.area}{item.label ? ` · ${translateText(getDestinationLabelText(item.label), language)}` : ""}</RawText>
       </View>
       <Text accessible={false} style={{ fontSize: 22, color: theme.muted }}>›</Text>
     </View>
-    <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 6 }}>
+    <View style={[styles.routeSummary, stacked && styles.routeStacked]}>
       <View style={{ flex: stacked ? undefined : 1, minWidth: 0, gap: 2 }}>
-        <Text style={{ fontSize: item.departureTime.includes(":") ? 28 : 18, lineHeight: 32, fontWeight: "600", fontVariant: ["tabular-nums"], color: theme.text }}>{item.departureTime}{item.departureTime.includes(":") ? <Text style={[pageStyles.caption, { color: theme.muted }]}> 출발</Text> : null}</Text>
-        <Text style={[pageStyles.caption, { color: theme.muted }]}>{item.arrivalTime} {translateText(item.arrivalLabel, language)}</Text>
+        <View style={styles.routeClock}>
+          <Text style={[
+            hasTime ? pageStyles.number : styles.routeTitle,
+            featured && hasTime && !stacked && styles.featuredTime,
+            { color: selected && hasTime ? theme.clear : theme.text },
+          ]}>{item.departureTime}</Text>
+          {hasTime ? <Text style={[pageStyles.caption, { color: theme.muted }]}>출발</Text> : null}
+        </View>
+        <Text style={[pageStyles.caption, { color: theme.muted }]}>{arrivalLabel}</Text>
         {item.nowArrivalDescription ? <Text style={[pageStyles.caption, { color: theme.muted }]}>{item.nowArrivalDescription}</Text> : null}
       </View>
-      <View style={{ gap: 2, alignItems: stacked ? "flex-start" : "flex-end" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Image source={weatherIcon?.source ?? ambientUiIcons.temperature} accessible={false} style={{ width: 32, height: 32, ...(weatherIcon?.tintColor ? { tintColor: weatherIcon.tintColor } : !weatherIcon ? { tintColor: theme.muted } : {}) }} />
-          <Text style={{ fontSize: 28, lineHeight: 32, fontWeight: "600", color: theme.text }}>{item.weatherAvailable ? item.destinationTemp : "—"}</Text>
+      <View style={[styles.currentWeather, stacked && styles.currentWeatherStacked]}>
+        <View style={styles.temperatureRow}>
+          <Image source={weatherIcon?.source ?? ambientUiIcons.temperature} accessible={false} style={{ width: featured ? 34 : 28, height: featured ? 34 : 28, ...(weatherIcon?.tintColor ? { tintColor: weatherIcon.tintColor } : !weatherIcon ? { tintColor: theme.muted } : {}) }} />
+          <Text style={[styles.temperature, { color: theme.text }]}>{item.weatherAvailable ? item.destinationTemp : "—"}</Text>
         </View>
-        <Text style={[pageStyles.caption, { color: theme.muted }]}>{item.weatherAvailable ? `현재 ${item.weatherCondition ? translateText(getConditionLabel(item.weatherCondition), language) : "날씨"}` : "날씨 확인 중"}</Text>
+        <Text style={[pageStyles.caption, { color: theme.muted, textAlign: stacked ? "left" : "right" }]}>{weatherLabel}</Text>
       </View>
     </View>
     {item.weatherNotice && !selected ? <Text style={[pageStyles.caption, { color: theme.warm }]}>{item.weatherNotice}</Text> : null}
-    {selected ? <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingTop: 6, gap: 2 }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-        <Image source={item.warningKind === "wind" ? ambientUiIcons.wind : ambientUiIcons.umbrella} accessible={false} style={{ width: 20, height: 20, tintColor: theme.clear }} />
-        <Text style={[pageStyles.caption, { flex: 1, color: theme.text }]}>{item.weatherNotice ? item.weatherNotice : getDestinationActionText(item)}</Text>
+    {selected ? <View style={[styles.forecastFooter, { borderColor: theme.border }]}>
+      <View style={styles.forecastLine}>
+        {warningIcon ? <Image source={warningIcon} accessible={false} style={{ width: 20, height: 20, tintColor: item.warningKind === "rain" ? theme.sky : theme.warm }} /> : null}
+        <Text style={[pageStyles.caption, { flex: 1, color: item.weatherNotice ? theme.warm : theme.text }]}>{arrivalForecast}</Text>
       </View>
-      <Text style={[pageStyles.caption, { color: getStatusColor(item.careEnabled, permissionReady, theme) }]}>{getAlertPillLabel(item.careEnabled, permissionReady)} · {translateText(item.repeatLabel, language)}</Text>
+      <Text style={[pageStyles.compactCaption, { color: getStatusColor(item.careEnabled, permissionReady, theme) }]}>{status}</Text>
     </View> : null}
   </FeedbackPressable>;
   // Keep Android attribution in the same surface as the Google content, outside the card button.
@@ -376,8 +411,8 @@ function AmbientDestinationSummary({ item, theme, permissionReady, selected, fea
     ? <GoogleMapsAttribution provider={item.place.provider === "google" ? "google" : item.routeProvider} />
     : null;
   return selected
-    ? <AmbientControlSurface style={{ paddingHorizontal: 16, paddingVertical: 10 }}>{content}{attribution}</AmbientControlSurface>
-    : <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}{attribution}</View>;
+    ? <AmbientControlSurface style={{ paddingHorizontal: 18, paddingVertical: 16 }}>{content}{attribution}</AmbientControlSurface>
+    : <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border }}>{content}{attribution}</View>;
 }
 
 function DestinationCard({
@@ -734,11 +769,13 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   header: {
-    minHeight: 40,
+    minHeight: 44,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: spacing.md,
+    columnGap: spacing.md,
+    rowGap: 2,
   },
   title: {
     fontSize: 22,
@@ -749,6 +786,21 @@ const styles = StyleSheet.create({
   destinationList: {
     gap: spacing.sm,
   },
+  summaryHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
+  routeIcon: { width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: radius.pill },
+  routeName: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8, rowGap: 2 },
+  routeTitle: { fontSize: 18, lineHeight: 24, fontWeight: "600", flexShrink: 1 },
+  featuredTitle: { fontSize: 21, lineHeight: 28, fontWeight: "700" },
+  routeSummary: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  routeStacked: { flexDirection: "column", flexWrap: "nowrap", alignItems: "flex-start" },
+  routeClock: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 6 },
+  featuredTime: { fontSize: 40, lineHeight: 46, fontWeight: "700" },
+  currentWeather: { alignItems: "flex-end", gap: 2, maxWidth: "40%" },
+  currentWeatherStacked: { alignItems: "flex-start", maxWidth: "100%" },
+  temperatureRow: { flexDirection: "row", alignItems: "center", gap: 3 },
+  temperature: { fontSize: 20, lineHeight: 26, fontWeight: "600", flexShrink: 1 },
+  forecastFooter: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 4 },
+  forecastLine: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   secondaryActions: {
     gap: spacing.sm,
   },
@@ -1025,7 +1077,7 @@ const styles = StyleSheet.create({
 
 const screenIcons = Platform.OS === "ios" || Platform.OS === "android" ? { ...uiIconAssets, ...ambientScreenIconOverrides } : uiIconAssets;
 
-// Approved Ambient reading hierarchy; Android retains its original styles.
+// Native departure screens share the same reading hierarchy.
 const ambientVisual = StyleSheet.create({
   "destinationCard": {
     "backgroundColor": "transparent",
@@ -1037,22 +1089,20 @@ const ambientVisual = StyleSheet.create({
     "paddingVertical": 18
   },
   "addDestinationRail": {
-    "backgroundColor": "transparent",
-    "borderWidth": 0,
-    "borderRadius": 0,
-    "shadowOpacity": 0,
-    "paddingHorizontal": 0,
-    "borderBottomWidth": 0.5,
-    "paddingVertical": 18
+    borderStyle: "solid",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   "emptyCard": {
     "borderWidth": 0,
     "borderLeftWidth": 0,
-    "borderRadius": 12,
+    "borderRadius": 24,
     "shadowOpacity": 0,
-    "paddingHorizontal": 16,
-    "paddingVertical": 16,
-    "gap": 16
+    "paddingHorizontal": 20,
+    "paddingVertical": 20,
+    "gap": 20
   },
   "emptyBenefit": {
     "backgroundColor": "transparent",

@@ -1,5 +1,6 @@
 import { WeatherAttributionFooter, AppleWeatherAttribution, GoogleMapsAttribution } from "../components/ProviderAttribution";
 import { JapanWeatherAlertCard } from "../components/JapanWeatherAlertCard";
+import { HomeWeatherScene } from "../components/HomeWeatherScene";
 import { HomeWeatherMascot } from "../components/HomeWeatherMascot";
 import { resolveMascotClothing, withMascotClothing } from "../utils/mascotOutfit";
 import { homeMascotWind, resolveHomeMascotState } from "../utils/homeMascotState";
@@ -49,7 +50,7 @@ import { formatTemperature, formatTemperatureDelta } from "../utils/units";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { getHomeDepartureSummary } from "../utils/homeCompanion";
 import { OutfitPrecipitationRow } from "../components/OutfitPrecipitationRow";
-import { buildOutfitPreview, summarizeHomeOutfit } from "../utils/homeOutfitSummary";
+import { additionalPlanAdvice, buildOutfitPreview, summarizeHomeOutfit } from "../utils/homeOutfitSummary";
 import { buildHomePreparation, buildRainForecast, forecastTime, hasFeelsLike, snapshotReliable } from "../utils/homeOuting";
 import { useForecastNow } from "../hooks/useForecastNow";
 import { getConditionLabel } from "../utils/weatherPresentation";
@@ -125,6 +126,7 @@ export function HomeScreen({
   const { language } = React.use(LocalizationContext);
   const layout = useResponsiveLayout();
   const viewportHeight = useContext(HomeViewportContext);
+  const [scrollHeight, setScrollHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const { fontScale } = useWindowDimensions();
   const [weatherCreditHeight, setWeatherCreditHeight] = useState(0);
@@ -135,24 +137,27 @@ export function HomeScreen({
     || (HOME_OUTFIT_CARD_VISIBLE && outfitAttributionWeather.source === "weatherkit")
     || (state.hasDestination && state.destinationCare.destinationWeather.source === "weatherkit")
   );
-  // The dock is already excluded. Reserve the actual credit rows before sizing the hero and cards.
-  const cardViewport = Math.max(1, viewportHeight - weatherCreditHeight);
-  const availableCardHeight = nativeHome && viewportHeight > 0 ? cardViewport : viewportHeight;
+  // iOS places its dock inside the native stack. Use the actual ScrollView
+  // height so neither the dock nor the weather credit rows count as free space.
+  const screenHeight = scrollHeight || viewportHeight;
+  const availableCardHeight = nativeHome && screenHeight > 0
+    ? Math.max(1, screenHeight - weatherCreditHeight)
+    : viewportHeight;
   const viewportSpacing = resolveHomeViewportSpacing(availableCardHeight);
   // Share spare space between cards. At the scroll limit each spacer returns to the original gap.
-  const cardSpacer = Platform.OS === "ios" ? <View pointerEvents="none" style={{ flexGrow: 1, minHeight: viewportSpacing.contentGap, maxHeight: 24 }} /> : null;
+  const cardSpacer = nativeHome ? <View pointerEvents="none" style={{ flexGrow: 1, minHeight: viewportSpacing.contentGap, maxHeight: 20 }} /> : null;
   const density = resolveHomeCardDensity(nativeHome ? availableCardHeight : 0, layout.width, fontScale);
   // Debug evidence is limited to layout numbers; never user content or stored records.
   useEffect(() => {
-    if (!__DEV__ || Platform.OS !== "ios" || viewportHeight === 0 || contentHeight === 0) return;
+    if (!__DEV__ || Platform.OS !== "ios" || screenHeight === 0 || contentHeight === 0) return;
     const timer = setTimeout(() => {
       try {
         const file = new File(Paths.cache, "ambient-home-layout-debug-20261009.json");
-        file.write(JSON.stringify({ viewportHeight, contentHeight, fontScale, overflow: Math.max(0, contentHeight - viewportHeight) }));
+        file.write(JSON.stringify({ viewportHeight: screenHeight, contentHeight, fontScale, overflow: Math.max(0, contentHeight - screenHeight) }));
       } catch { /* Layout diagnostics must never affect weather or navigation. */ }
     }, 500);
     return () => clearTimeout(timer);
-  }, [viewportHeight, contentHeight, fontScale]);
+  }, [screenHeight, contentHeight, fontScale]);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [refreshCompletedAt, setRefreshCompletedAt] = useState(0);
   const pullRefreshObservedLoadingRef = useRef(false);
@@ -236,6 +241,11 @@ export function HomeScreen({
   const useOriginForSamePlace = sameHomeDestination && !targetAt;
   const outingWeather = destinationReady && !useOriginForSamePlace ? state.destinationCare.destinationWeather : currentWeather;
   const locationStatus = getHomeLocationStatus(locationReady, weatherLocationMode, currentWeather.locationId);
+  const refreshMessage = currentWeatherPending ? "날씨 확인 중이에요" : refreshCompletedAt > Date.now() - 10_000 ? "방금 확인했어요" : "";
+  const statusInline = nativeHome && fontScale <= 1.15 && layout.width >= (language === "ko" ? 350 : 390)
+    && currentLocationName.length <= 9 && !currentWeather.locationId.startsWith("google-");
+  const updateStatus = <HomeUpdateStatus active={homeMotionActive && !lowPowerMode} testID="home-weather-update"
+    pending={currentWeatherPending} label={refreshMessage || locationStatus.value} color={theme.muted} />;
   const originBasis = locationStatus.value === "내 위치로 보는 중" ? "현재 위치" : locationStatus.value;
   const basisLabel = destinationReady && !useOriginForSamePlace
     ? !targetAt && nativeHome ? "목적지 현재 날씨" : homeSchedulePreference.timeBasis === "arrival" ? "도착 기준" : "도착 예상"
@@ -273,8 +283,9 @@ export function HomeScreen({
   // Keep the decoration within the existing weather row and leave the text
   // the entire width when a narrow pane or accessibility text needs it.
   const androidMascotSize = androidHome && fontScale <= 1.3 && layout.width >= 320
-    ? Math.min(layout.isShort ? 96 : 112, Math.floor((layout.width - 2 * layout.screenHorizontalPadding) * 0.29))
+    ? Math.min(layout.isShort ? 148 : 176, Math.floor((layout.width - 2 * layout.screenHorizontalPadding) * (fontScale > 1.1 ? 0.37 : 0.45)))
     : 0;
+  const sceneSize = androidHome ? androidMascotSize : mascotSize;
   const onAndroidMascotScroll = (event: import("react-native").NativeSyntheticEvent<import("react-native").NativeScrollEvent>) => {
     const visible = event.nativeEvent.contentOffset.y < 220;
     if (visible !== mascotVisibleRef.current) { mascotVisibleRef.current = visible; setMascotVisible(visible); }
@@ -289,7 +300,13 @@ export function HomeScreen({
       }));
     } catch { /* Numeric diagnosis cannot affect the actual weather policy. */ }
   }, [reliableWeather, isWeatherLoading, current.condition, ambientDaylight.phase]);
-  const companionMessage = preparation.copy;
+  const outfitSummary = summarizeHomeOutfit(state.outfit.decisionText, forecastNow, outfitAttributionWeather.timezone);
+  const companionMessage = nativeHome && HOME_OUTFIT_CARD_VISIBLE
+    ? additionalPlanAdvice(
+        summarizeHomeOutfit(preparation.copy, forecastNow, outingWeather.timezone),
+        buildOutfitPreview(outfitSummary, state.outfitContext?.status),
+      )
+    : preparation.copy;
   const companionBasis = `${preparation.basis === "목적지 도착 무렵" && homeSchedulePreference.timeBasis === "departure" ? "목적지 도착 예상" : preparation.basis}${targetAt && preparation.basis === "목적지 도착 무렵" ? ` · ${forecastTime(targetMs, outingWeather)}` : ""}`;
   const compactSameDestination = sameHomeDestination;
   const departureSummary = compactSameDestination ? { value: weatherLocationMode === "manual" ? "선택한 위치와 같은 곳" : "현재 위치와 같은 곳", body: "", soon: false } : getHomeDepartureSummary(
@@ -306,9 +323,9 @@ export function HomeScreen({
     : "";
   const routeTimeline = routeAdvice?.nowArrivalDescription ?? (routeArrivalLabel ? `${routeArrivalLabel} · 예상 소요 ${routeAdvice?.travelMinutes}분` : "");
   const departureExplanation = compactSameDestination ? "" : routeAdvice?.nowArrivalDescription ?? `${routeTimeline} · ${departureSummary.body} · ${routeAdvice?.routeMessage ?? "경로 확인 필요"}${routeAdvice?.routeUpdatedAt ? ` · 조회 ${forecastTime(Date.parse(routeAdvice.routeUpdatedAt), outingWeather)}` : ""}`;
-  const stackedPlanControls = layout.width < (density.compact ? 370 : 390) || fontScale > 1.3
-    || (androidHome && (layout.width < 390 || fontScale > 1.15 || compactSameDestination));
-  const planGap = Platform.OS === "ios" ? density.cardGap : androidHome ? Math.min(8, density.cardGap) : spacing.md;
+  const stackedPlanControls = layout.width < (density.compact && fontScale <= 1.1 ? 350 : 390)
+    || fontScale > (androidHome ? 1.15 : 1.3) || compactSameDestination;
+  const planGap = nativeHome ? density.cardGap : spacing.md;
   const showDepartureExplanation = destinationReady && !compactSameDestination && (Boolean(routeAdvice?.nowArrivalDescription) || routeAdvice?.travelStatus !== "ready" || !/^\d{2}:\d{2}$/.test(departureSummary.value));
   const departureSummaryLabel = !plansArrival ? "도착 예상" : routeAdvice?.travelStatus === "ready" ? "추천 출발" : "출발 예상";
   const homeTimingText = /^\d{2}:\d{2}$/.test(departureSummary.value)
@@ -329,7 +346,6 @@ export function HomeScreen({
   const showRouteRegion = destinationReady && !compactSameDestination && !compactRouteRetriesHere && !compactRoutePendingHere
     && (Platform.OS === "web" || routePending || showFullRouteExplanation || /이전 조회|실패|다시 확인/.test(routeStatus));
   const alertWeatherProvider = !isWeatherLoading && (state.weatherProvider.status !== "ready" || state.weatherProvider.retryable || state.weatherProvider.fallbackUsed);
-  const refreshMessage = currentWeatherPending ? "날씨 확인 중이에요" : refreshCompletedAt > Date.now() - 10_000 ? "방금 확인했어요" : "";
   const selectedDestination = homeDestination ?? savedDestinations.find((destination) => destination.place.id === selectedDestinationPlace.id) ?? savedDestinations[0] ?? null;
 
   const refreshFromPull = useCallback(() => {
@@ -378,6 +394,7 @@ export function HomeScreen({
       </HomeAmbientPortal>
       <AmbientHomeScrollView
         testID="home-scroll"
+        onLayout={event => setScrollHeight(event.nativeEvent.layout.height)}
         scrollEventThrottle={Platform.OS === "ios" || androidHome ? 64 : undefined}
         onScroll={Platform.OS === "ios" ? Animated.event([{ nativeEvent: { contentOffset: { y: ambientScrollOffset } } }], { useNativeDriver: true, listener: event => { ambientScrollRef.current = (event as import("react-native").NativeSyntheticEvent<import("react-native").NativeScrollEvent>).nativeEvent.contentOffset.y; const visible = ambientScrollRef.current < 300; if (visible !== mascotVisibleRef.current) { mascotVisibleRef.current = visible; setMascotVisible(visible); } } }) : androidHome ? onAndroidMascotScroll : undefined}
         onScrollBeginDrag={() => { touchController.cancel(); if (Platform.OS === "ios" || androidHome) setAmbientScrolling(true); }}
@@ -390,10 +407,10 @@ export function HomeScreen({
           styles.homeContent,
           {
             maxWidth: layout.contentMaxWidth,
-            gap: Platform.OS === "ios" ? 0 : androidHome ? (density.compact ? 6 : 8) : Math.max(layout.isShort ? 6 : 8, layout.homeContentGap),
+            gap: nativeHome ? 0 : Math.max(layout.isShort ? 6 : 8, layout.homeContentGap),
             paddingHorizontal: layout.screenHorizontalPadding,
-            // 출발·MY의 44pt 제목 행과 첫 줄 시작점을 맞춘다.
-            paddingTop: Platform.OS === "ios" ? viewportSpacing.topPadding : layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2,
+            // Align the first line of each primary tab.
+            paddingTop: nativeHome ? viewportSpacing.topPadding : layout.weatherTopPadding + (44 - pageStyles.title.lineHeight) / 2,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -407,18 +424,19 @@ export function HomeScreen({
           />
         }
       >
-        <View ref={readHeaderRef} onLayout={() => measureReadArea("header", readHeaderRef.current)} style={[styles.topBar, Platform.OS === "ios" && { marginBottom: viewportSpacing.contentGap }]}>
+        <View ref={readHeaderRef} onLayout={() => measureReadArea("header", readHeaderRef.current)} style={[styles.topBar, nativeHome && { marginBottom: viewportSpacing.contentGap }]}>
           <View style={styles.iosLocationHeader}>
             {IosHomeWordmark ? <IosHomeWordmark theme={theme} /> : <RawText accessibilityLabel="WeatherON" style={[styles.homeWordmark, { color: theme.muted }]}>Weather<RawText style={{ color: ambientPalette(theme).wordmarkOn }}>ON</RawText></RawText>}
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${currentLocationName}, ${locationStatus.value}, 위치 변경`} onPress={() => onNavigate("H2")} style={[styles.homeLocationAction, { flex: 1 }]}>
-                <Image source={ambientUiIcons.location} style={{ width: 20, height: 20, tintColor: theme.muted }} />
-                <RawText style={[styles.iosLocationName, { color: theme.text }, Platform.OS === "ios" ? { flexShrink: 1 } : { flex: 1 }]} numberOfLines={2}>{currentLocationName}</RawText>
-                {Platform.OS === "ios" && <Text style={{ color: theme.clear, fontSize: 13 }}>변경 ⌄</Text>}
+              <FeedbackPressable accessibilityRole="button" accessibilityLabel={`${currentLocationName}, ${locationStatus.value}, 위치 변경`} onPress={() => onNavigate("H2")} style={[styles.homeLocationAction, { flex: statusInline ? undefined : 1, flexShrink: 1 }]}>
+                <Image source={ambientUiIcons.location} style={{ width: 18, height: 18, tintColor: theme.clear }} />
+                <RawText style={[styles.iosLocationName, { color: theme.text }, statusInline || Platform.OS === "ios" ? { flexShrink: 1 } : { flex: 1 }]} numberOfLines={2}>{currentLocationName}</RawText>
+                {nativeHome && <Image source={ambientUiIcons.expand} style={{ width: 15, height: 15, tintColor: theme.clear }} />}
               </FeedbackPressable>
+              {statusInline && <View style={{ flex: 1, marginLeft: 10, paddingTop: 4 }}>{updateStatus}</View>}
               <GoogleMapsAttribution provider={currentWeather.locationId.startsWith("google-") ? "google" : undefined} />
             </View>
-            <HomeUpdateStatus active={homeMotionActive && !lowPowerMode} testID="home-weather-update" pending={currentWeatherPending} label={refreshMessage || locationStatus.value} color={theme.muted} />
+            {!statusInline && updateStatus}
           </View>
           <NotificationBellButton
             unreadCount={unreadNotificationCount}
@@ -430,14 +448,19 @@ export function HomeScreen({
 
         <View testID="home-decision-stack" style={styles.decisionStack}>
           <HomeDecisionHero
-            mascot={Platform.OS === "ios" || androidMascotSize > 0 ? <HomeWeatherMascot state={mascotState} size={androidHome ? androidMascotSize : mascotSize} darkMode={theme.name === "dark"}
-            active={homeMotionActive} visible={mascotVisible} reducedMotion={reducedMotion}
-            wind={homeMascotWind(mascotCurrent.windMs, mascotState.weather !== "neutral" && mascotCurrent.windAvailable !== false)} accentColor={theme.muted}
-            lowPowerMode={lowPowerMode} scrolling={ambientScrolling} /> : null}
+            mascot={Platform.OS === "ios" || androidMascotSize > 0 ? (
+              <View>
+                <HomeWeatherScene size={sceneSize} dark={theme.name === "dark"} weather={mascotState.weather} daylight={mascotState.daylight} />
+                <HomeWeatherMascot state={mascotState} size={sceneSize} darkMode={theme.name === "dark"}
+                  active={homeMotionActive} visible={mascotVisible} reducedMotion={reducedMotion}
+                  wind={homeMascotWind(mascotCurrent.windMs, mascotState.weather !== "neutral" && mascotCurrent.windAvailable !== false)}
+                  accentColor={theme.sky} lowPowerMode={lowPowerMode} scrolling={ambientScrolling} />
+              </View>
+            ) : null}
             onReadingRegion={measureReadArea}
             heroGap={viewportSpacing.heroGap}
             density={density}
-            mascotSize={androidHome ? androidMascotSize : mascotSize}
+            mascotSize={sceneSize}
             current={current}
             feelsLikeAvailable={hasFeelsLike(currentWeather)}
             isNight={isNight}
@@ -469,7 +492,7 @@ export function HomeScreen({
         {HOME_OUTFIT_CARD_VISIBLE ? (
           <>
             {cardSpacer}
-            <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={summarizeHomeOutfit(state.outfit.decisionText, forecastNow, outfitAttributionWeather.timezone)} locationName={outfitAttributionWeather.locationName} weatherBasis={outfitAttributionWeather.locationId === state.destinationCare.originWeather.locationId ? translateText(originBasis) : translateText("목적지")} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
+            <HomeOutfitPreviewCard onReadingLayout={event => { if (Platform.OS === "ios") { const area = { ...event.nativeEvent.layout }; setReadRegions(old => ({ ...old, "outfit-card": area })); } }} viewportSpacing={viewportSpacing} density={density} outfit={state.outfit} summary={outfitSummary} locationName={outfitAttributionWeather.locationName} weatherBasis={outfitAttributionWeather.locationId === state.destinationCare.originWeather.locationId ? originBasis : "목적지"} forecastStatus={state.outfitContext?.status ?? "제공된 예보 기준"} theme={theme} onPress={() => onNavigate("C1")} />
           </>
         ) : null}
 
@@ -480,10 +503,10 @@ export function HomeScreen({
           style={[
             styles.homePlanCard,
             {
-              paddingVertical: Platform.OS === "ios" ? (density.compact ? 6 : 10) : androidHome ? 8 : layout.homePanelPadding,
-              marginTop: Platform.OS === "ios" ? (density.compact ? 2 : viewportSpacing.planMargin) : 0,
+              paddingVertical: nativeHome ? (density.short ? 6 : density.compact ? 10 : 14) : layout.homePanelPadding,
+              marginTop: nativeHome && !density.compact ? 4 : 0,
               gap: planGap,
-              paddingHorizontal: nativeHome ? 18 : 0,
+              paddingHorizontal: nativeHome ? 20 : 0,
               backgroundColor: androidHome ? theme.card : "transparent",
               borderColor: theme.border,
               borderRadius: nativeHome ? 24 : undefined,
@@ -501,6 +524,7 @@ export function HomeScreen({
             theme={theme}
             onSelect={onSelectHomeDestinationPlace}
             onAdd={() => onNavigate("P1")}
+            targetTime={nativeHome && !compactSameDestination && homeSchedulePreference.timeBasis === "arrival" && routeAdvice?.travelStatus === "ready" && !routeAdvice.nowArrivalDescription && /^\d{2}:\d{2}$/.test(departureSummary.value) ? routeAdvice.targetArrivalTime : undefined}
           />
           </View>
           {destinationReady ? (
@@ -519,7 +543,16 @@ export function HomeScreen({
                   {!nativeHome ? <Image source={ambientUiIcons.time} style={{ width: 24, height: 24, tintColor: theme.muted }} /> : null}
                   <View style={nativeHome ? styles.ambientDepartureInline : { flex: 1, minWidth: 0 }}>
                     {!nativeHome && !compactSameDestination ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureSummaryLabel}</Text> : null}
-                    <Text numberOfLines={Platform.OS === "ios" && homeTimingText !== departureSummary.value && fontScale <= 1.3 ? 1 : undefined} adjustsFontSizeToFit={Platform.OS === "ios" && homeTimingText !== departureSummary.value && fontScale <= 1.3} minimumFontScale={0.8} style={[styles.ambientDepartureValue, { color: theme.text }]}>{compactRouteRetriesHere ? departureDisplay : nativeHome ? homeTimingText : departureDisplay}{Platform.OS === "ios" || compactRouteRetriesHere ? " ›" : ""}</Text>
+                    {nativeHome && homeTimingText !== departureSummary.value && !compactRouteRetriesHere ? (
+                      <View style={{ flexShrink: 1, alignItems: stackedPlanControls ? "flex-start" : "flex-end" }}>
+                        <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>{departureSummaryLabel}</Text>
+                        <RawText testID="home-plan-clock" style={[styles.ambientDepartureValue, { color: theme.actionFill, fontSize: 30, lineHeight: 35, fontWeight: "700" }]}>
+                          {departureSummary.value}<RawText style={{ fontSize: 19 }}> ›</RawText>
+                        </RawText>
+                      </View>
+                    ) : (
+                      <Text style={[styles.ambientDepartureValue, { color: theme.clear }]}>{compactRouteRetriesHere ? departureDisplay : nativeHome ? homeTimingText : departureDisplay}{Platform.OS === "ios" || compactRouteRetriesHere ? " ›" : ""}</Text>
+                    )}
                   </View>
                 </View>}
                 {!nativeHome && departureExplanation ? <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>{departureExplanation}</Text> : null}
@@ -528,8 +561,8 @@ export function HomeScreen({
           ) : null}
           </AmbientChange>
           <GoogleMapsAttribution provider={homeDestinationPlace.provider === "google" ? "google" : selectedDestinationTravelEstimate.provider} />
-          {nativeHome && showPlanPreparation ? <AmbientChange changeKey={`${selectedDestination?.place.id}:${companionMessage}`} order={1} testID="home-plan-preparation" style={{ gap: 6 }}>
-            <Text numberOfLines={!androidHome && density.compact ? 2 : undefined} style={{ color: theme.text, fontSize: density.compact ? 15 : 18, lineHeight: density.compact ? 21 : 26 }}>{summarizeHomeOutfit(companionMessage, forecastNow, outingWeather.timezone)}</Text>
+          {nativeHome && showPlanPreparation && companionMessage ? <AmbientChange changeKey={`${selectedDestination?.place.id}:${companionMessage}`} order={1} testID="home-plan-preparation" style={{ gap: 6 }}>
+            <Text style={{ color: theme.text, fontSize: 15, lineHeight: 21 }}>{companionMessage}</Text>
           </AmbientChange> : null}
           <HomeUpdateRegion testID="home-route-update-region" contentKey={homeDestinationPlace.id} spacing={planGap} visible={showRouteRegion}>
             {present => <View>
@@ -543,8 +576,16 @@ export function HomeScreen({
             </HomeUpdateRegion>
             <FeedbackPressable accessibilityRole="button" accessibilityLabel={preparationStatus
               ? `${getDisplayLocationName(outingWeather.locationName)} ${basisLabel}. ${preparationStatus}. ${rainForecast.summary}. 강수 예보 보기`
-              : `${getDisplayLocationName(outingWeather.locationName)} ${basisLabel}. ${rainForecast.summary}. 강수 예보 보기`} onPress={() => onOpenRainForecast?.(rainContext)} style={{ minHeight: androidHome ? 48 : 44, flexDirection: fontScale > 1.3 ? "column" : "row", alignItems: fontScale > 1.3 ? "flex-start" : "center", gap: 6 }}>
-              <Text style={{ color: theme.text, fontSize: 16, lineHeight: 24, flexShrink: 1 }}>{preparation.evidence ? `${preparation.evidence} · ` : ""}{!preparation.rainEvidence && rainForecast.maxProbability !== undefined && rainForecast.reliable && rainForecast.covered ? `강수 최대 ${rainForecast.maxProbability}%` : "강수 예보"}{preparationBasisInline ? <Text style={{ color: theme.muted, fontSize: 12 }}>{` · ${translateText("현재 기준", language)}`}</Text> : null} ›</Text>
+              : `${getDisplayLocationName(outingWeather.locationName)} ${basisLabel}. ${rainForecast.summary}. 강수 예보 보기`} onPress={() => onOpenRainForecast?.(rainContext)} style={{ minHeight: androidHome ? 48 : 44, flexDirection: fontScale > 1.3 ? "column" : "row", alignItems: fontScale > 1.3 ? "flex-start" : "center", borderTopWidth: 1, borderTopColor: theme.border, gap: 8 }}>
+              <Image accessibilityElementsHidden source={ambientUiIcons.droplet} style={{ width: 18, height: 18, tintColor: theme.sky }} />
+              <RawText style={{ color: theme.sky, fontSize: 15, fontWeight: "500", lineHeight: 22, flexShrink: 1 }}>
+                {[
+                  translateText(preparation.evidence, language),
+                  !preparation.rainEvidence && rainForecast.maxProbability !== undefined && rainForecast.reliable && rainForecast.covered
+                    ? translateText("강수 최대 {0}%", language).replace("{0}", String(rainForecast.maxProbability)) : translateText("강수 예보", language),
+                  preparationBasisInline ? translateText("현재 기준", language) : "",
+                ].filter(Boolean).join(" · ")} ›
+              </RawText>
             </FeedbackPressable>
             {androidHome && destinationReady && preparation.rainEvidence && state.weather.locationId === outingWeather.locationId ? (
               <FeedbackPressable accessibilityRole="button" accessibilityLabel="우산 추천" onPress={() => onNavigate("H4")} style={{ minHeight: 48, justifyContent: "center" }}>
@@ -612,6 +653,7 @@ function isHomeTightLayout(layout: ResponsiveLayout) {
 }
 
 function DestinationSelectorCard({
+  targetTime,
   savedDestinations,
   selectedDestinationId,
   theme,
@@ -619,6 +661,7 @@ function DestinationSelectorCard({
   onAdd,
 }: {
   savedDestinations: P0ScreenProps["savedDestinations"];
+  targetTime?: string;
   selectedDestinationId?: string;
   theme: AppTheme;
   onSelect: (place: P0ScreenProps["selectedDestinationPlace"]) => void;
@@ -639,14 +682,17 @@ function DestinationSelectorCard({
           accessibilityLabel="자주 가는 곳 추가"
           accessibilityRole="button"
           onPress={onAdd}
-          style={[styles.destinationEmptySelector, { backgroundColor: theme.cardStrong, borderColor: theme.border }]}
+          style={styles.destinationEmptySelector}
         >
-          <Text style={[styles.destinationEmptyTitle, { color: theme.text }]}>자주 가는 곳 추가</Text>
-          <Text style={[styles.destinationEmptyBody, { color: theme.subtle }]}>날씨와 출발 시간을 맞춰드림</Text>
+          <Image source={ambientUiIcons.add} style={{ width: 24, height: 24, tintColor: theme.clear }} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.destinationEmptyTitle, { color: theme.clear }]}>자주 가는 곳 추가</Text>
+            <Text style={[styles.destinationEmptyBody, { color: theme.subtle }]}>날씨와 출발 시간을 맞춰드림</Text>
+          </View>
         </FeedbackPressable>
       ) : (
         <FeedbackPressable
-          accessibilityLabel={`오늘의 목적지 ${selectedDestination.place.name}. 저장한 목적지 목록 열기`}
+          accessibilityLabel={[`오늘의 목적지 ${selectedDestination.place.name}. 저장한 목적지 목록 열기`, targetTime ? `목표 도착 ${targetTime}` : ""].filter(Boolean).join(" · ")}
           accessibilityRole="button"
           accessibilityState={{ expanded: selectorOpen }}
           onPress={() => setSelectorOpen(true)}
@@ -654,24 +700,22 @@ function DestinationSelectorCard({
             styles.destinationSelectButton,
             { backgroundColor: "transparent", borderColor: "transparent" },
             native && { minHeight: android ? 48 : 44, paddingHorizontal: 0 },
-            android && { gap: 6 },
+            native && { gap: 6 },
             { transform: [{ scale: pressed && reducedMotion === false ? 0.98 : 1 }] },
 
           ]}
         >
 
-          <View style={[styles.destinationSelectIconFrame, { backgroundColor: "transparent" }, native && { flexShrink: 0 }, android && { width: 20 }]} accessibilityElementsHidden>
-            <Image source={ambientUiIcons.location} resizeMode="contain" style={[styles.destinationSelectIcon, { tintColor: theme.text }]} />
-          </View>
-          <View style={[styles.destinationSelectCopy, native && { flex: android ? 1 : 0, flexShrink: 1 }]}>
+          <View style={[styles.destinationSelectCopy, native && { flex: 0, flexShrink: 1 }]}>
             <View style={styles.destinationChipTitleRow}>
+              <Image source={ambientUiIcons.location} resizeMode="contain" style={[styles.destinationSelectIcon, { tintColor: theme.clear }]} />
               <RawText style={[styles.destinationChipTitle, { color: theme.text }, native && {
-                flex: android ? 1 : 0, flexShrink: 1, fontSize: android ? 18 : 24, lineHeight: android ? 26 : 32,
+                flex: 0, flexShrink: 1, fontSize: 20, lineHeight: 28, fontWeight: "700",
               }]} numberOfLines={native ? 2 : 1}>{selectedDestination.place.name}</RawText>
+              <Image source={ambientUiIcons.expand} style={{ width: 17, height: 17, tintColor: theme.muted, flexShrink: 0 }} />
             </View>
-
+            {targetTime ? <Text style={{ color: theme.muted, fontSize: 14, lineHeight: 20 }}>{`목표 도착 ${targetTime}`}</Text> : null}
           </View>
-          <Image source={ambientUiIcons.expand} style={[{ width: 22, height: 22, tintColor: theme.text }, native && { flexShrink: 0 }]} />
         </FeedbackPressable>
       )}
 
@@ -1009,9 +1053,8 @@ function HomeDecisionHero({
   // Android's larger font metrics need extra leading and enough room for
   // a sign or a three-digit Fahrenheit temperature beside the character.
   const displayScale = Math.min(heroFontScale, 1.3);
-  const displaySize = android
-    ? Math.min(temperatureSize, Math.max(0, weatherContentWidth - characterWidth) / Math.max(2, temperature.length * 0.62 * displayScale))
-    : temperatureSize;
+  const displaySize = Math.min(temperatureSize,
+    Math.max(0, weatherContentWidth - characterWidth) / Math.max(2, temperature.length * 0.62 * displayScale));
   const temperatureLine = android ? Math.ceil(displaySize * 1.14) : density.compact ? density.heroLine : layout.isShort ? 84 : 92;
   const { language } = React.use(LocalizationContext);
   const companionCopy = companionMessage === "오늘 날씨에 맞춰, 나갈 준비를 함께해요." ? "나갈 준비를 함께해요." : companionMessage;
@@ -1054,13 +1097,13 @@ function HomeDecisionHero({
             {native ? <View ref={detailsReadRef} onLayout={() => onReadingRegion?.("hero-details", detailsReadRef.current)} testID="home-weather-details" style={{ minWidth: 0, gap: density.compact ? 2 : 5 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 {weatherIcon ? <Image testID="home-weather-status-icon" accessibilityElementsHidden importantForAccessibility="no" accessibilityIgnoresInvertColors source={weatherIcon.source} resizeMode="contain" style={{ tintColor: weatherIcon.tintColor, width: heroIconSize, height: heroIconSize }} /> : null}
-                <Text style={[styles.iosCondition, { color: theme.text, fontSize: 22, lineHeight: 30, flexShrink: 1 }]}>{getConditionLabel(condition)}</Text>
+                <Text style={[styles.iosCondition, { color: theme.text, fontSize: 21, lineHeight: 29, fontWeight: "700", flexShrink: 1 }]}>{getConditionLabel(condition)}</Text>
               </View>
-              <Text testID="home-feels-like" style={{ color: theme.muted, fontSize: 18, lineHeight: 26 }}>
+              <Text testID="home-feels-like" style={{ color: theme.muted, fontSize: 16, lineHeight: 23 }}>
                 {feelsLike}{android && hasRainProbability ? ` · ${rain}` : ""}{weatherStatus ? android && hasRainProbability ? `\n${weatherStatus}` : ` · ${weatherStatus}` : ""}
               </Text>
-              {range ? <Text style={{ color: theme.muted, fontSize: 16, lineHeight: 24 }}>{range}</Text> : null}
-              {Platform.OS === "ios" ? <Text style={{ color: theme.clear, fontSize: 13, lineHeight: 18, fontWeight: "600" }}>시간별·주간 예보 ›</Text> : null}
+              {range ? <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 22 }}>{range}</Text> : null}
+              <Text style={{ color: theme.clear, marginTop: 3, fontSize: 14, lineHeight: 20, fontWeight: "700", textDecorationLine: "underline" }}>시간별·주간 예보 ›</Text>
             </View> : null}
           </View>
           {Platform.OS === "ios" && mascot ? <View testID="home-weather-character-slot" pointerEvents="none" style={{ flexShrink: 0, alignSelf: stackedWeatherDetails ? "flex-end" : "center" }}>{mascot}</View> : null}
@@ -1160,7 +1203,7 @@ function HomeOutfitPreviewCard({
   // images in the same rail; no second measurement at the wider width can undo the decision.
   const adviceContent = native ? <View testID="home-outfit-guidance" style={{ gap: 2 }}>
     {adviceText ? <RawText key={adviceBesidePhotos ? fitKey : undefined}
-      testID={androidOutfit ? "home-android-outfit-advice" : "home-outfit-advice"} style={{ color: theme.text, fontSize: 16, lineHeight: 22 }}
+      testID={androidOutfit ? "home-android-outfit-advice" : "home-outfit-advice"} style={{ color: theme.text, fontSize: 15, lineHeight: density.short ? 20 : 22 }}
       onTextLayout={adviceBesidePhotos && copyWidth > 0 ? event => {
         if (event.nativeEvent.lines.length > 2) setOverflowKey(fitKey);
       } : undefined}>
@@ -1169,7 +1212,7 @@ function HomeOutfitPreviewCard({
     <OutfitPrecipitationRow testID={androidOutfit ? "home-android-outfit-precipitation" : "home-outfit-precipitation"} forecast={precipitation} theme={theme} />
   </View> : <Text style={[styles.iosSecondaryText, { color: theme.text, fontSize: 18, lineHeight: 26 }]}>{summary}</Text>;
   const photoRail = photos.length > 0 ? (
-    <View testID="home-outfit-photo-rail" style={[styles.ambientOutfitPhotos, native && { height: railHeight, width: photosBesideCopy ? "38%" : "100%" }]}>
+    <View testID="home-outfit-photo-rail" style={[styles.ambientOutfitPhotos, native && { height: railHeight, width: photosBesideCopy ? "34%" : "100%", backgroundColor: theme.name === "dark" ? "#D7EAF7" : undefined, borderRadius: 16 }]}>
       {photos.map((item, index) => {
         const height = index === 0 ? railHeight : Math.round(railHeight * 0.8);
         return <OutfitMotionImage key={index} outfitItemId={item!.id} imageKey={item!.imageUrl} source={getOutfitImageSource(item?.imageUrl)} resizeMode="contain" style={native ? {
@@ -1183,15 +1226,19 @@ function HomeOutfitPreviewCard({
   ) : null;
   return (
     <FeedbackPressable testID="home-outfit-card" onLayout={onReadingLayout} accessibilityLabel={`${getDisplayLocationName(locationName)} 기준 코디. ${previewSummary}. 코디 자세히 보기`} accessibilityRole="button" onPress={onPress}
-      style={[styles.ambientOutfit, { borderColor: theme.border }, androidOutfit && [styles.androidOutfitCompact, { backgroundColor: theme.card }], ios && { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, marginTop: density.compact ? 0 : 8, gap: density.cardGap, backgroundColor: theme.reducedTransparency ? theme.card : theme.name === "dark" ? `${theme.materialTint}0C` : "#FFFFFF26" }, entrance]}>
+      style={[styles.ambientOutfit, { borderColor: theme.border }, native && {
+        borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 20,
+        paddingTop: viewportSpacing.outfitTop, paddingBottom: viewportSpacing.outfitBottom, gap: density.cardGap,
+        backgroundColor: theme.card,
+      }, entrance]}>
       <View testID="home-outfit-layout" style={native ? { flexDirection: photosBesideCopy ? "row" : "column", alignItems: "center", gap: density.compact ? 8 : 16 } : undefined}>
         <View onLayout={photosBesideCopy ? event => setCopyWidth(event.nativeEvent.layout.width) : undefined}
-          style={{ ...(photosBesideCopy || !native ? { flex: 1 } : {}), alignSelf: "stretch", minWidth: 0, justifyContent: "center", gap: 8 }}>
+          style={{ ...(photosBesideCopy || !native ? { flex: 1 } : {}), alignSelf: "stretch", minWidth: 0, justifyContent: "center", gap: density.short ? 3 : 5 }}>
           <View style={styles.ambientOutfitHeading}>
-            <Text style={[styles.ambientOutfitTitle, { color: theme.text }, native && { fontSize: 24, lineHeight: 32, flexShrink: 1 }]}>오늘의 코디</Text>
-            {native ? <Image source={ambientUiIcons.expand} style={{ width: 20, height: 20, tintColor: theme.text, transform: [{ rotate: "-90deg" }] }} /> : <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>보기</Text>}
+            <Text style={[styles.ambientOutfitTitle, { color: theme.text }, native && { fontSize: 20, lineHeight: 28, flexShrink: 1 }]}>오늘의 코디</Text>
+            {native ? <Image source={ambientUiIcons.expand} style={{ width: 17, height: 17, tintColor: theme.clear, transform: [{ rotate: "-90deg" }] }} /> : <Text style={[styles.iosSecondaryText, { color: theme.muted }]}>보기</Text>}
           </View>
-          <Text style={{ color: theme.muted, fontSize: 14, lineHeight: 22 }}>{weatherBasis}{forecastStatus ? ` · ${translateText(forecastStatus)}` : ""}</Text>
+          <RawText style={{ color: theme.muted, fontSize: 13, lineHeight: 19 }}>{translateText(weatherBasis, language)}{forecastStatus ? ` · ${translateText(forecastStatus, language)}` : ""}</RawText>
           {adviceBesidePhotos ? adviceContent : null}
         </View>
         {photoRail}
@@ -1352,7 +1399,7 @@ function NotificationBellButton({
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.bellButton, { backgroundColor: theme.cardStrong, borderColor: theme.border }, glassSurface, Platform.OS === "ios" && { backgroundColor: "transparent", borderWidth: 0 }]}
+      style={[styles.bellButton, { backgroundColor: theme.cardStrong, borderColor: theme.border }, glassSurface, Platform.OS === "ios" && { backgroundColor: theme.card, borderWidth: 0, shadowOpacity: 0 }]}
     >
       {glassSurface && Platform.OS !== "ios" ? <IosGlassBackdrop theme={theme} role="control" style={styles.bellGlassBackdrop} /> : null}
       <Image source={ambientUiIcons.notifications} style={{ width: 26, height: 26, tintColor: theme.text }} />
@@ -1411,8 +1458,7 @@ const styles = StyleSheet.create({
   ambientForecastChip: { minHeight: 44, paddingHorizontal: 18, borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, justifyContent: "center" },
   ambientDepartureValue: { flexShrink: 1, fontSize: Platform.OS === "ios" ? 18 : 20, lineHeight: 27, fontWeight: Platform.OS === "ios" ? "500" : "600", fontVariant: ["tabular-nums"] },
   ambientOutfit: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, paddingBottom: 12, gap: 8 },
-  androidOutfitCompact: { borderTopWidth: 0, borderRadius: 24, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 8, gap: 6 },
-  ambientOutfitHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  ambientOutfitHeading: { flexDirection: "row", alignItems: "center", gap: 6 },
   ambientOutfitTitle: { fontSize: 22, lineHeight: 30, fontWeight: "700" },
   ambientOutfitPhotos: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   iosLocationHeader: { flex: 1, gap: 2 },
@@ -1421,7 +1467,7 @@ const styles = StyleSheet.create({
   iosWeatherHero: { gap: Platform.OS === "ios" ? 14 : 8, paddingHorizontal: 0 },
   iosWeatherMain: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 100 },
   iosWeatherCopy: { flex: 1, gap: 2 },
-  iosTemperature: { fontWeight: "300", letterSpacing: -2, fontVariant: ["tabular-nums"] },
+  iosTemperature: { fontWeight: "600", letterSpacing: -3, fontVariant: ["tabular-nums"] },
   iosCondition: { fontSize: 16, lineHeight: 22, fontWeight: "500" },
   iosWeatherIcon: { marginHorizontal: 12 },
   iosCompanion: { fontSize: 24, lineHeight: 33, fontWeight: "700" },
@@ -1628,23 +1674,13 @@ const styles = StyleSheet.create({
     fontWeight: "900",
   },
   destinationEmptySelector: {
-    minHeight: 58,
-    justifyContent: "center",
-    gap: 2,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    flexDirection: "row",
+    minHeight: 60,
+    alignItems: "center",
+    gap: 10,
   },
-  destinationEmptyTitle: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "900",
-  },
-  destinationEmptyBody: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: "800",
-  },
+  destinationEmptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: "700" },
+  destinationEmptyBody: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
   visualDecisionGrid: {
     flexDirection: "row",
     gap: spacing.xs,

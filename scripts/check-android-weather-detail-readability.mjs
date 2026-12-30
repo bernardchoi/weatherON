@@ -36,14 +36,19 @@ const columns = load("apps/mobile/src/theme/adaptiveColumns.ts");
 const grid = load("apps/mobile/src/components/AdaptiveFactGrid.tsx", {
   react, "../localization/react-native": native, "../theme/adaptiveColumns": columns, "../theme/tokens": { spacing: { xs: gap } },
 });
+const theme = { success: "teal", sky: "blue", warm: "orange", alert: "red", muted: "gray" };
 const weatherDisplay = {
   react, "../localization/react-native": native,
-  "../ambientAssets": { ambientScreenIconOverrides: {}, ambientUiIcons: {}, ambientWeatherIcon: () => undefined },
+  "../ambientAssets": {
+    ambientScreenIconOverrides: {}, ambientUiIcons: {},
+    ambientWeatherIcon: (condition) => ({ source: `filled-${condition}` }),
+  },
   "../utils/iosDailyForecast": daily,
   "../utils/units": { formatTemperature: (value) => value + "°" },
   "../utils/weatherPresentation": { getConditionColor: () => "", getConditionIcon: () => 1, getConditionLabel: (v) => v },
 };
-const { WeatherDetailScreen } = load("apps/mobile/src/screens/WeatherDetailScreen.tsx", {
+const loadDetail = () => load("apps/mobile/src/screens/WeatherDetailScreen.tsx", {
+  "@weatheron/shared": load("packages/shared/src/weather/timezone.ts"),
   ...weatherDisplay, "../components/AdaptiveFactGrid": grid,
   "../utils/zonedDateTime": load("apps/mobile/src/utils/zonedDateTime.ts"),
   "../utils/homeOuting": { forecastTime: () => "", snapshotReliable: () => false },
@@ -51,13 +56,14 @@ const { WeatherDetailScreen } = load("apps/mobile/src/screens/WeatherDetailScree
   "../components/IosDailyForecastRow": load("apps/mobile/src/components/IosDailyForecastRow.tsx", weatherDisplay),
   "../components/BackButton": { BackButton: "BackButton" },
   "../components/ProviderAttribution": { WeatherAttributionFooter: "WeatherAttributionFooter" },
-  "../theme/AppThemeContext": { useAppTheme: () => ({}) },
+  "../theme/AppThemeContext": { useAppTheme: () => theme },
   "../theme/responsiveLayout": { useResponsiveLayout: () => layout },
-  "../theme/tokens": { cardShadow: () => ({}), spacing: {}, radius: {} },
+  "../theme/tokens": { cardShadow: () => ({}), spacing: { xs: gap, md: 14 }, radius: {} },
   "../utils/locationDisplay": { getDisplayLocationName: (v) => v },
   "../utils/weatherDaylight": { isNightAtForecastTime: () => false, isNightAtWeatherTime: () => false, resolveWeatherTimeZone: () => "" },
 });
 
+const { WeatherDetailScreen } = loadDetail();
 const base = {
   source: "kma", countryCode: "KR", locationName: "Seoul", observedAt: "2026-12-07T00:00:00Z",
   current: { tempC: 0, feelsLikeC: 0, rainProbabilityPct: 0, windMs: 0, humidityPct: 0, condition: "clear" },
@@ -110,6 +116,32 @@ assert.equal(weekly.filter(node => node.props?.testID === "daily-temperature-ran
 assert.equal(weekly.filter(node => node.props?.accessibilityLabel?.includes("최저 0°, 최고 5°, 강수 확률 0%")).length, 7);
 assert.equal(walk(render({ ...base, daily: longWeek, locationUnverified: true })).some(node => node.props?.testID === "daily-temperature-track"), false);
 
+const style = node => Object.assign({}, ...[node.props.style].flat(Infinity));
+for (const os of ["ios", "android"]) {
+  native.Platform.OS = os;
+  const { WeatherDetailScreen: Detail } = loadDetail();
+  const details = (weather) => walk(Detail({ state: { destinationCare: { originWeather: weather } }, temperatureUnit: "C" }));
+  for (const [uvIndex, label, expected] of [[2, "낮음", theme.success], [4, "보통", theme.sky], [7, "높음", theme.warm], [9, "매우 높음", theme.alert]]) {
+    const grade = details(observedIndex({ uvIndex })).find(node => node.type === "Text" && copy(node).join("") === label);
+    assert.equal(style(grade).color, expected, `${os} UV ${label}`);
+  }
+  const forecast = details({
+    ...observedIndex({ rainProbabilityPct: 18 }),
+    hourly: [
+      { ...hour, available: undefined, condition: "rain", rainProbabilityPct: 66 },
+      { ...hour, time: "2026-12-07T01:00:00Z", available: undefined, condition: "cloud", rainProbabilityPct: 42 },
+    ],
+    daily: [{ ...longWeek[0], rainProbabilityPct: 13 }],
+  });
+  const icons = forecast.filter(node => node.type === "Image" && node.props.source?.startsWith("filled-"));
+  assert.deepEqual(icons.map(node => node.props.source), ["filled-clear", "filled-rain", "filled-cloud", "filled-clear"]);
+  assert.ok(icons.every(node => style(node).tintColor == null), `${os} keep original artwork in current, hourly and weekly forecasts`);
+  for (const amount of ["18%", "66%", "42%", "13%"]) {
+    const probability = forecast.find(node => node.type === "Text" && copy(node).join("") === amount);
+    assert.equal(style(probability).color, theme.sky, `${os} consistent precipitation color for ${amount}`);
+  }
+}
+
 function slots(width, scale) {
   layout.width = width;
   fontScale = scale;
@@ -124,4 +156,4 @@ const inner400 = 400 - 2 * layout.screenHorizontalPadding - 2 * layout.weatherPa
 assert.ok(at1.every((width) => width * 3 + gap * 2 <= inner400 && width * 4 > inner400));
 assert.ok(at16.every((width) => width * 2 + gap <= inner400 && width * 3 > inner400));
 assert.deepEqual(at2, ["100%", "100%", "100%"]);
-console.log("Android weather details: actual zero, unavailable and out-of-range data, forecast labels, and 3/2/1 mock layouts passed.");
+console.log("Native forecast artwork, UV and precipitation colors passed. Android availability, forecast labels and 3/2/1 layouts passed.");

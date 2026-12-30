@@ -126,7 +126,8 @@ console.log('PASS: tomorrow has no current apparent/humidity/UV/air quality; act
 const { readFileSync } = await import('node:fs');
 const homeSource = readFileSync('apps/mobile/src/screens/HomeScreen.tsx', 'utf8');
 assert.match(homeSource, /lineBreakStrategyIOS="hangul-word"/);
-assert.match(homeSource, /summary=\{summarizeHomeOutfit\(state.outfit.decisionText/);
+assert.match(homeSource, /const outfitSummary = summarizeHomeOutfit\(state\.outfit\.decisionText, forecastNow, outfitAttributionWeather\.timezone\)/);
+assert.match(homeSource, /<HomeOutfitPreviewCard\b[^<]*\bsummary=\{outfitSummary\}/);
 assert.doesNotMatch(homeSource, /getHomeOutfitCopy\(/);
 console.log('PASS: all text variants and hourly advice translate; subzero + heat retains both actions; missing probability has no NaN; Home uses judged copy and Korean word wrapping.');
 

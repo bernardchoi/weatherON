@@ -30,7 +30,7 @@ for(const [width,fontScale] of [[320,1],[390,1],[430,1],[320,3.2],[768,2]])for(c
  let action;const tree=m.MyScreen({accountLinked:linked,termsRequiredAccepted:terms,locationReady:true,permissionReady:true,smartCareEnabled:true,alertPreferences:{},weatherLocationMode:'auto',temperatureUnit:'celsius',distanceUnit:'meter',themeMode:'system',onNavigate:r=>action=r,onRequireAccount:()=>action='gate'}),n=nodes(tree);
  const characters=n.filter(node=>node.type==='ProfileCharacterButton');assert.equal(characters.length,1);characters[0].props.onPress();assert.equal(characterPickerVisible,true);assert.equal(action,undefined);n.find(node=>node.type==='ProfileCharacterPicker').props.onClose();
  for(const button of n.filter(node=>node.type==='FeedbackPressable'))assert.equal(nodes(button.props.children).some(node=>node.type==='ProfileCharacterButton'),false,'character button must not nest in account button');
- const account=n.find(node=>node.type==='FeedbackPressable'&&['계정 관리','약관 동의 이어가기','계정 연결'].includes(node.props.accessibilityLabel));assert.ok(account);account.props.onPress();assert.equal(action,linked&&terms?'A4':'gate');
+ const account=n.find(node=>node.type==='FeedbackPressable'&&node.props.accessibilityLabel===(linked?(terms?'계정 관리':'약관 동의'):'계정 연결'));assert.ok(account);account.props.onPress();assert.equal(action,linked&&terms?'A4':'gate');
 }
 console.log('PASS Android My JSX: narrow/wide and large-text layouts retain separate character/account controls and account gating.');
 let i=0,pending=[],slots=[],feedback=0,action;const react={createElement:jsx,useRef:v=>slots[i++]??={current:v},useEffect(fn,deps){const n=i++,old=slots[n];if(!old||deps.some((v,j)=>old[j]!==v)){pending.push(fn);slots[n]=deps}}};
@@ -46,9 +46,55 @@ n=render();const credits=n.filter(node=>node.type==='WeatherAttributionFooter');
 assert.equal(credits.length,1,'Apple Weather attribution is shared by all visible cards');
 assert.equal(credits[0].props.appleSource,'weatherkit');assert.equal(credits[0].props.openMeteoTimezone,true);
 assert.equal(nodes(n.find(node=>node.props.testID==='departure-content')).some(node=>node.type==='WeatherAttributionFooter'),false,'Credit does not interrupt the card list');
-c.Platform={OS:'android'};n=render(props);assert.deepEqual(n.filter(n=>n.type==='DestinationCard').map(n=>n.props.item.id),['a','b','c']);assert.equal(n.filter(n=>n.type==='AmbientDestinationSummary').length,0);
+c.Platform={OS:'android'};n=render(props);
+const androidRows=n.filter(n=>n.type==='AmbientDestinationSummary');
+assert.deepEqual(androidRows.map(n=>n.props.item.id),['b','a','c']);
+assert.deepEqual(androidRows.filter(n=>n.props.featured&&n.props.selected).map(n=>n.props.item.id),['b']);
+assert.equal(n.filter(n=>n.type==='DestinationCard').length,0);
+c.Platform={OS:'web'};n=render(props);
+assert.deepEqual(n.filter(n=>n.type==='DestinationCard').map(n=>n.props.item.id),['a','b','c']);
+assert.equal(n.filter(n=>n.type==='AmbientDestinationSummary').length,0);
 c.Platform={OS:'ios'};cards=[];n=render({...props,savedDestinations:[]});assert.equal(n.filter(n=>n.type==='AmbientDestinationSummary').length,0);assert.equal(n.filter(n=>n.type==='EmptyDestinationState').length,1);assert.equal(n.find(n=>n.type==='WeatherAttributionFooter').props.openMeteoTimezone,false);
-console.log('PASS actual Departure JSX with model boundary: selected-first/all 3 destinations, single featured group, empty state, original Android order; haptic only after requested selection confirmation, not repeat/external changes.');
+const emptyContext={...base,PlaceGlyph:'PlaceGlyph',EmptyBenefit:'EmptyBenefit',screenIcons:icons};
+vm.createContext(emptyContext);
+vm.runInContext(extract('apps/mobile/src/screens/DestinationListScreen.tsx',['EmptyDestinationState']),emptyContext);
+for(const OS of ['ios','android']){
+  c.Platform=emptyContext.Platform={OS};
+  let destinationRoute;
+  const listing=render({...props,savedDestinations:[],onNavigate:route=>destinationRoute=route});
+  const empty=nodes(emptyContext.EmptyDestinationState(listing.find(node=>node.type==='EmptyDestinationState').props));
+  const addButtons=empty.filter(node=>node.type==='AppButton'||node.type==='EmptyBenefit');
+  assert.equal(addButtons.length,1);
+  addButtons[0].props.onPress();
+  assert.equal(destinationRoute,'P1');
+}
+console.log('PASS actual Departure JSX with model boundary: selected-first/all 3 destinations, single featured group, empty state, shared Android layout and original web order; haptic only after requested selection confirmation, not repeat/external changes.');
+// Only actionable rain or wind forecasts carry a weather warning icon.
+const summary={
+ ...base, RawText:'RawText', GoogleMapsAttribution:'GoogleMapsAttribution',
+ resolveWeatherTimeZone:()=>undefined, useIsNightHour:()=>false,
+};
+vm.createContext(summary);
+vm.runInContext(extract('apps/mobile/src/screens/DestinationListScreen.tsx',[
+ 'AmbientDestinationSummary','getDestinationActionText','getAlertPillLabel','getStatusColor',
+]),summary);
+for(const OS of ['ios','android']) {
+ summary.Platform={OS};
+ for(const [warningKind,weatherNotice,expected] of [
+   ['none',null,[]], ['rain',null,['umbrella']], ['wind',null,['wind']],
+   ['rain','도착 시각 예보 확인 필요',[]],
+ ]) {
+   const item={title:'강남역',place:{},departureTime:'09:06',arrivalTime:'09:30',arrivalLabel:'예상 도착',
+     actionText:'09:30 도착 무렵 · 기온 29°C',warningKind,weatherNotice,repeatLabel:'주중'};
+   const tree=nodes(summary.AmbientDestinationSummary({item,theme:{},selected:true,featured:true,permissionReady:true}));
+   const icons=tree.filter(n=>n.type==='Image'&&['umbrella','wind'].includes(n.props.source)).map(n=>n.props.source);
+   assert.deepEqual(icons,expected);
+   const spoken=tree.find(n=>n.type==='FeedbackPressable').props.accessibilityValue.text;
+   assert.ok(spoken.includes('09:06 출발')&&spoken.includes('09:30 예상 도착'));
+   assert.ok(spoken.includes(weatherNotice??item.actionText));
+ }
+}
+console.log('PASS Android and iOS route warnings and spoken departure/arrival details.');
 // Execute the actual settings switch effect: unknown/reduced motion settles immediately.
 for (const motion of [null,true,false]) for (const enabled of [false,true]) {
  let animations=0,settled;

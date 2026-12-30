@@ -100,3 +100,10 @@ export function getOutfitOverviewGuidance(
   const coverageNotice = status === "오늘 예보 일부 미확인" || status === "오늘 남은 시간 예보 없음" ? status : undefined;
   return { advice: preview.advice, coverageNotice };
 }
+
+// Compare only the clauses actually shown on Home, before translation. Other
+// destination advice, including urgent warnings omitted from the preview, stays.
+export function additionalPlanAdvice(planSummary: string, preview: ReturnType<typeof buildOutfitPreview>) {
+  const shown = new Set([...preview.advice, preview.precipitation]);
+  return planSummary.split(" · ").filter(clause => !shown.has(clause)).join(" · ");
+}
