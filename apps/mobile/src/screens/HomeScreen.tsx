@@ -257,26 +257,25 @@ export function HomeScreen({
   const preparationBasisInline = density.compact && destinationReady && preparationStatus === "도착 시각 미확인 · 현재 기준";
   const preparationPending = !useOriginForSamePlace && destinationWeatherPending;
   const reliableWeather = snapshotReliable(currentWeather, forecastNow);
-  // Clothing and props share the card's scoped place/time, not origin weather.
-  // Android's mascot is beside the current-weather reading; never decorate it
-  // with another destination's forecast. The existing iOS scope stays intact.
-  const mascotWeather = androidHome ? currentWeather : state.outfitContext?.weather ?? state.weather;
+  // The illustration and weather props belong to the current-weather hero,
+  // not the independently selected outfit or destination forecast.
+  const mascotWeather = currentWeather;
   const mascotCurrent = mascotWeather.current;
-  const mascotReliable = snapshotReliable(mascotWeather, forecastNow)
-    && (androidHome || (state.outfitContext?.reliable ?? true));
+  const mascotReliable = reliableWeather;
+  const outfitMatchesCurrentPlace = outfitAttributionWeather.locationId === mascotWeather.locationId;
   const mascotClothing = resolveMascotClothing(state.outfit, {
-    reliable: mascotReliable,
-    currentAvailable: (!androidHome ? state.outfitContext?.currentAvailable : undefined) ?? (mascotCurrent.tempAvailable !== false && Number.isFinite(mascotCurrent.tempC)),
-    pending: androidHome ? currentWeatherPending : isWeatherLoading,
+    reliable: mascotReliable && outfitMatchesCurrentPlace && (state.outfitContext?.reliable ?? true),
+    currentAvailable: state.outfitContext?.currentAvailable ?? (mascotCurrent.tempAvailable !== false && Number.isFinite(mascotCurrent.tempC)),
+    pending: currentWeatherPending,
     weatherSnapshotId: mascotWeather.id ?? mascotWeather.locationId,
   });
   const mascotState = withMascotClothing(resolveHomeMascotState({
     condition: mascotCurrent.atmosphere?.kind ?? mascotCurrent.condition,
     reliable: mascotReliable && !mascotWeather.locationUnverified && mascotWeather.source !== "fallback" && mascotCurrent.atmosphere?.conditionAvailable !== false,
-    pending: androidHome ? currentWeatherPending : isWeatherLoading,
+    pending: currentWeatherPending,
     tempC: mascotCurrent.tempC,
     tempAvailable: mascotCurrent.tempAvailable,
-    daylight: mascotWeather.locationId === currentWeather.locationId ? ambientDaylight.phase : "unknown",
+    daylight: ambientDaylight.phase,
   }), mascotClothing);
   // Share the full weather summary's height, rather than adding a separate row.
   const mascotSize = Math.min(density.mascotMax, layout.width < 360 ? (density.compact ? 110 : 152) : layout.width < 390 ? 152 : 176, Math.max(0, layout.width - 2 * layout.screenHorizontalPadding));
