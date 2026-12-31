@@ -7,6 +7,8 @@ export type RecommendationState = {
   level: RecommendationLevel;
   title: string;
   reason: string;
+  /** A notice can mean missing evidence as well as optional preparation. */
+  dataUnavailable?: boolean;
   prioritizeShelter?: boolean;
 };
 

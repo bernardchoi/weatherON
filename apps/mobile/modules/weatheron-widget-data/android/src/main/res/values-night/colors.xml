@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <color name="weatheron_widget_background">#1A3945</color>
-  <color name="weatheron_widget_text">#F4F8F8</color>
-  <color name="weatheron_widget_subtle">#C4DCE3</color>
-  <color name="weatheron_widget_accent">#FFD17A</color>
-  <color name="weatheron_widget_border">#3D606D</color>
+  <color name="weatheron_widget_elevated">#23485A</color>
+  <color name="weatheron_widget_text">#F4FBFF</color>
+  <color name="weatheron_widget_subtle">#D6EBFA</color>
+  <color name="weatheron_widget_accent">#A6FFEE</color>
+  <color name="weatheron_widget_action">#5CE6CE</color>
+  <color name="weatheron_widget_sky">#58BFFF</color>
+  <color name="weatheron_widget_warning">#FF9A66</color>
+  <color name="weatheron_widget_border">#365969</color>
 </resources>

@@ -1,7 +1,8 @@
 import type { WeatherSnapshot } from "@weatheron/shared";
+import type { TravelEstimateResult } from "./travelEstimateClient";
 
 export const departureLiveActivityAutoLeadMinutes = 60;
-export type DepartureGuidanceKind = "rain-wind" | "rain" | "wind" | "clear";
+export type DepartureGuidanceKind = "rain-wind" | "rain" | "wind" | "clear" | "unknown";
 
 export type DepartureLiveActivityInput = {
   destinationId: string;
@@ -81,14 +82,30 @@ export function getDepartureWeatherGuidanceKind(
   rainThresholdPct: number,
   windThresholdMs: number,
 ): DepartureGuidanceKind {
+  if (weather.source === "fallback" || weather.locationUnverified) return "unknown";
+
+  // Provider fallbacks can be zero (or a synthesized estimate). Only include
+  // available measurements, and never let a gap suppress a known warning.
+  const reading = (value: number, available?: boolean, limit = Infinity) => {
+    if (available === false || (weather.source === "weatherkit" && available !== true)) return -Infinity;
+    return Number.isFinite(value) && value >= 0 && value <= limit ? value : -Infinity;
+  };
   const upcoming = weather.hourly.slice(0, 6);
-  const maxRainProbabilityPct = Math.max(weather.current.rainProbabilityPct, ...upcoming.map((item) => item.rainProbabilityPct));
-  const maxWindMs = Math.max(weather.current.windMs, ...upcoming.map((item) => item.windMs));
+  const maxRainProbabilityPct = Math.max(
+    reading(weather.current.rainProbabilityPct, weather.current.rainProbabilityAvailable, 100),
+    ...upcoming.map(hour => reading(hour.rainProbabilityPct, hour.available?.rainProbability, 100)),
+  );
+  const maxWindMs = Math.max(
+    reading(weather.current.windMs, weather.current.windAvailable),
+    ...upcoming.map(hour => reading(hour.windMs, hour.available?.wind)),
+  );
   const rainRisk = maxRainProbabilityPct >= rainThresholdPct;
   const windRisk = maxWindMs >= windThresholdMs;
   if (rainRisk && windRisk) return "rain-wind";
   if (rainRisk) return "rain";
   if (windRisk) return "wind";
+  if (!Number.isFinite(maxRainProbabilityPct) || !Number.isFinite(maxWindMs)
+    || weather.stale || weather.source === "cache") return "unknown";
   return "clear";
 }
 
@@ -96,13 +113,34 @@ export function getDepartureWeatherGuidanceLabel(kind: DepartureGuidanceKind): s
   if (kind === "rain-wind") return "우산 챙기고 강풍 조심해요";
   if (kind === "rain") return "우산 챙겨요";
   if (kind === "wind") return "바람이 강해요";
+  if (kind === "unknown") return "날씨 확인 필요";
   return "가볍게 출발해요";
 }
 
 export function getDepartureGuidanceSymbol(kind: DepartureGuidanceKind): string {
   if (kind === "rain" || kind === "rain-wind") return "umbrella.fill";
   if (kind === "wind") return "wind";
+  if (kind === "unknown") return "questionmark.circle.fill";
   return "figure.walk.departure";
+}
+
+// This provider supplies durations without timetable or waiting-time data.
+export function departureRouteRequiresConfirmation(estimate: TravelEstimateResult): boolean {
+  return estimate.provider === "kakao-transit" && estimate.status === "ready" && estimate.timingBasis === "route"
+    && (estimate.durationSeconds ?? estimate.travelMinutes * 60) > 0;
+}
+
+// Keep the full route provenance on the destination screen. The activity gets
+// the actionable part of a multi-clause estimate, ahead of any truncation.
+export function getDepartureRouteGuidance(estimate: TravelEstimateResult): string {
+  if (estimate.cacheStatus === "stale") return "이전 조회 결과";
+  if (estimate.arrivalFeasible === false) return "지각 가능";
+  if (estimate.durationSeconds === 0 && estimate.distanceMeters === 0) return "이동 없음";
+  const [basis, detail] = estimate.message.split(" · ");
+  if (!detail) return basis;
+  if (departureRouteRequiresConfirmation(estimate)) return "운행·대기 확인";
+  if (estimate.transportMode === "walk") return "시간대 미반영";
+  return basis;
 }
 
 export function parseDepartureLiveActivityStatus(value: string): DepartureLiveActivityStatus {

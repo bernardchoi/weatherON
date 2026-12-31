@@ -89,7 +89,7 @@ const res = "apps/mobile/modules/weatheron-widget-data/android/src/main/res";
 const compact = read(res + "/layout/weatheron_widget_compact.xml");
 const wide = read(res + "/layout/weatheron_widget.xml");
 for (const view of [compact, wide]) {
-  for (const id of ["root", "location", "temperature", "condition"]) {
+  for (const id of ["root", "location", "temperature", "condition", "departure"]) {
     assert.match(view, new RegExp("@\\+id/weatheron_widget_" + id + '"'));
   }
   assert.doesNotMatch(view, /mascot|onby|<ImageView/iu);
@@ -103,7 +103,44 @@ assert.match(provider, /onAppWidgetOptionsChanged/u);
 assert.match(provider, /val compactLargeText = !wide && fontScale >= 1\.5f/u);
 assert.match(provider, /setViewVisibility\(R\.id\.weatheron_widget_condition, if \(compactLargeText\) View\.GONE/u);
 assert.doesNotMatch(provider, /setViewVisibility\(R\.id\.weatheron_widget_location/u);
-assert.match(provider, /weatheron_widget_compact_summary, displayedTemperature, condition/u);
+assert.match(provider, /weatheron_widget_compact_summary, departure \?: displayedTemperature, condition/u);
+// The saved state is not part of the condition row, which disappears with large text.
+assert.match(compact, /@\+id\/weatheron_widget_saved"[\s\S]*android:text="@string\/weatheron_widget_saved"/u);
+assert.match(provider, /setViewVisibility\(R\.id\.weatheron_widget_saved, if \(snapshot\.cached\) View\.VISIBLE else View\.GONE\)/u);
+assert.match(provider, /snapshot\.updatedLabel\.ifBlank[\s\S]*?snapshot\.cached[\s\S]*?weatheron_widget_saved/u);
+assert.match(provider, /selected == null\) null else widgetDepartureTime\([\s\S]*?"routeExpiresAt"[\s\S]*?"routeStale"/u);
+assert.match(provider, /setViewVisibility\(R\.id\.weatheron_widget_departure, if \(departure != null\) View\.VISIBLE else View\.GONE\)/u);
+assert.match(provider, /wide \|\| !snapshot\.routeRequiresConfirmation/u);
+assert.match(provider, /if \(confirmRoute\) context\.getString\(R\.string\.weatheron_widget_check_service\)/u);
+assert.match(provider, /hasWeather && !location\.optBoolean\("preparationUnavailable"\)/u);
+// Check the smallest supported host size at and around the two-row transition.
+// This is a line-height budget; actual font and launcher metrics vary.
+const compactHeight = Number(widgetInfo.match(/android:minResizeHeight="(\d+)dp"/u)[1]);
+const compactPadding = [...compact.matchAll(/android:padding(?:Top|Bottom)="(\d+)dp"/gu)]
+  .reduce((sum, match) => sum + Number(match[1]), 0);
+const compactRules = Object.fromEntries([...provider.matchAll(
+  /boundedSize\(R\.id\.weatheron_widget_(\w+), (\d+)f, (?:if \(compactLargeText\) (\d+)f else )?(\d+)f\)/gu,
+)].map(([, id, sp, large, normal]) => [id, { sp: Number(sp), large: Number(large ?? normal), normal: Number(normal) }]));
+const compactSize = (id, scale) => {
+  const label = compact.match(new RegExp('<TextView[^>]+id="@\\+id/weatheron_widget_' + id + '"[^>]+>'))[0];
+  assert.match(label, /android:includeFontPadding="false"/u);
+  const sp = Number(label.match(/android:textSize="(\d+)sp"/u)[1]);
+  const rule = compactRules[id];
+  assert.equal(sp, rule.sp, "XML and applied size must agree for " + id);
+  return Math.min(sp * scale, scale >= 1.5 ? rule.large : rule.normal);
+};
+for (const scale of [1, 1.3, 1.49, 1.5, 2]) {
+  const header = Math.max(compactSize("location", scale), compactSize("saved", scale));
+  const primary = Math.max(compactSize("temperature", scale), compactSize("departure", scale));
+  const condition = scale >= 1.5 ? 0 : compactSize("condition", scale);
+  const height = compactPadding + [header, primary, condition].reduce((sum, sp) => sum + Math.ceil(sp * 1.3), 0);
+  assert.ok(height <= compactHeight, "Compact Android widget over budget at " + scale);
+}
+for (const folder of ["values", "values-ko", "values-ja"]) {
+  const localized = read(res + "/" + folder + "/strings.xml");
+  assert.match(localized, /name="weatheron_widget_saved">[^<%]+</u);
+  assert.match(localized, /name="weatheron_widget_departure">[^<]*%1\$s[^<]*</u);
+}
 assert.match(provider, /location\.optString\("weatherValidInstant"\)/u);
 assert.match(provider, /location\.optString\("weatherValidTimeZone"\)/u);
 assert.match(provider, /location\.optBoolean\("weatherStale"\)/u);
@@ -125,12 +162,17 @@ for (const folder of ["values", "values-night"]) {
   const colors = Object.fromEntries([...read(res + "/" + folder + "/colors.xml")
     .matchAll(/name="weatheron_widget_(\w+)">#([0-9A-F]{6})</gu)].map(([, name, hex]) => [name, hex]));
   const palette = folder === "values" ? brandPalettes.light : brandPalettes.dark;
-  for (const [key, token] of Object.entries({ background: "surface", text: "text", subtle: "muted", accent: "actionLabel", border: "border" })) {
+  for (const [key, token] of Object.entries({
+    background: "surface", elevated: "elevated", text: "text", subtle: "muted", accent: "actionLabel",
+    action: "action", sky: "sky", warning: "warm", border: "border",
+  })) {
     assert.equal("#" + colors[key], palette[token], folder + " " + key);
   }
-  for (const key of ["text", "subtle", "accent"]) {
-    const light = [luminance(colors.background), luminance(colors[key])].sort((a, b) => b - a);
-    assert.ok((light[0] + 0.05) / (light[1] + 0.05) >= 4.5, folder + " " + key);
+  for (const key of ["text", "subtle", "accent", "action", "sky", "warning"]) {
+    for (const endpoint of ["background", "elevated"]) {
+      const light = [luminance(colors[endpoint]), luminance(colors[key])].sort((a, b) => b - a);
+      assert.ok((light[0] + 0.05) / (light[1] + 0.05) >= 4.5, folder + " " + key + " on " + endpoint);
+    }
   }
 }
 

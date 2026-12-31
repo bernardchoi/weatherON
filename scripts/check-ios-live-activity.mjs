@@ -43,18 +43,33 @@ assert.match(liveActivity, /timerInterval: Date\(\)\.\.\.max\(Date\(\), departur
 assert.match(liveActivity, /case compact/u);
 assert.match(liveActivity, /case expanded/u);
 assert.match(liveActivity, /case lockScreen/u);
-assert.match(liveActivity, /style == \.expanded && \(isCompleted \|\| isStale\)/u);
-assert.match(liveActivity, /\.lineLimit\(showsExpandedStatus \? 2 : 1\)/u);
-assert.match(liveActivity, /\.fixedSize\(horizontal: false, vertical: showsExpandedStatus\)/u);
+assert.match(liveActivity, /style == \.expanded && phase != \.upcoming/u);
+assert.match(liveActivity, /ViewThatFits\(in: \.horizontal\)\s*\{\s*Text\(LocalizedStringKey\(regular\)\)\.fixedSize\(horizontal: true, vertical: false\)\s*Text\(LocalizedStringKey\(compact\)\)/u);
+assert.match(liveActivity, /ViewThatFits\(in: \.horizontal\)\s*\{\s*destinationRow\(presentation\.time\)\.fixedSize\(horizontal: true, vertical: false\)\s*destinationRow\(presentation\.timeLabel\)/u);
 assert.match(liveActivity, /case \.expanded:\s*return showsExpandedStatus \? 120 : 68/u);
 assert.match(liveActivity, /WeatherONDepartureGuidanceIcon/u);
 assert.doesNotMatch(liveActivity, /location\.north\.fill/u);
 assert.doesNotMatch(liveActivity, /Image\(systemName: "timer"\)/u);
-assert.match(liveActivity, /symbol: "clock\.fill"/u);
-assert.match(liveActivity, /minimumScaleFactor\(0\.72\)/u);
-assert.match(liveActivity, /WeatherONDepartureExpandedLabel\(\)\s*\.padding\(\.leading, 18\)/u);
+assert.match(liveActivity, /if isStale \|\| phase == "expired" \{\s*self = \.expired\s*\} else if isCompleted/u, "Recovery can combine expired phase and isCompleted");
+assert.match(liveActivity, /phase == \.upcoming \? weatherONDepartureLocalized\("출발까지"\) : "WeatherON"/u);
+assert.match(liveActivity, /phase == \.expired \? "exclamationmark\.circle\.fill" : "clock\.fill"/u);
+assert.match(liveActivity, /phase == \.expired \? palette\.warning : palette\.accent/u);
+assert.match(liveActivity, /WeatherONDepartureHeader\(phase: presentation\.phase, palette: departurePalette\)\s*\.padding\(\.leading, 18\)/u);
 assert.match(liveActivity, /style: \.expanded\s*\)\s*\.padding\(\.trailing, 18\)/u);
-assert.match(liveActivity, /departureTimeLabel: context\.state\.departureTimeLabel \?\? context\.attributes\.departureTimeLabel\s*\)\s*\.padding\(\.horizontal, 18\)/u);
+assert.match(liveActivity, /WeatherONDepartureSummary\(presentation: presentation, palette: departurePalette\)\s*\.padding\(\.horizontal, 18\)/u);
+assert.match(liveActivity, /timeLabel = context\.state\.departureTimeLabel \?\? context\.attributes\.departureTimeLabel/u);
+assert.match(liveActivity, /case \.expired:\s*guidance = weatherONDepartureLocalized\("activity\.guidance\.expired"\)/u);
+assert.match(liveActivity, /\[destination, time, guidance\]\.joined/u);
+assert.match(liveActivity, /\.accessibilityLabel\(Text\(presentation\.accessibilitySummary\)\)/u);
+assert.match(liveActivity, /\.accessibilityValue\(timer\)/u);
+assert.match(liveActivity, /Text\(presentation\.guidance\)[\s\S]*?\.lineLimit\(2\)\s*\.minimumScaleFactor\(0\.85\)/u);
+for (const locale of ["ko", "en", "ja"]) {
+  const strings = read(`apps/mobile/ios/WeatherONWidget/${locale}.lproj/Localizable.strings`);
+  for (const key of ["출발 시각 지남", "activity.compact.now", "guidance.unknown", "activity.guidance.wind", "activity.guidance.rain-wind", "activity.guidance.expired"]) {
+    assert.ok(strings.includes(`"${key}"`), `${locale} needs the Live Activity string ${key}`);
+  }
+  assert.match(strings, /"activity\.depart-at"\s*=\s*"[^"]*%@[^"]*"/u);
+}
 assert.match(liveActivity, /context\.attributes\.destinationName/u);
 assert.match(liveActivity, /context\.attributes\.departureTimeLabel/u);
 assert.match(liveActivity, /context\.state\.guidance/u);
@@ -86,7 +101,8 @@ assert.match(widgetBundle, /private enum WeatherONSolarClock/u);
 assert.match(widgetBundle, /nextSolarTransition\(after: solarCursor\)/u);
 assert.match(widgetBundle, /isNight \? "night" : "sun"/u);
 assert.match(widgetBundle, /location\.isNight\(for: hour\.time, relativeTo: referenceDate\)/u);
-assert.match(widgetBundle, /WeatherONWidgetPalette\(colorScheme: colorScheme, condition: entry\.location\.condition, isNight: isNight\)/u);
+assert.match(widgetBundle, /WeatherONWidgetPalette\(colorScheme: colorScheme, isNight: isNight\)/u);
+assert.match(widgetBundle, /\.weatherONWidgetBackground\(\s*condition: entry\.location\.condition,\s*isNight: isNight/u);
 assert.match(nativeModule, /widgetKind = "WeatherONLocationWidgetV4"/u);
 assert.match(nativeModule, /WidgetCenter\.shared\.reloadTimelines\(ofKind: widgetKind\)/u);
 assert.doesNotMatch(nativeModule, /WeatherONWeatherWidgetV2/u);

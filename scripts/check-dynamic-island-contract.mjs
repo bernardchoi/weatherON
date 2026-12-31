@@ -33,7 +33,10 @@ assert.match(live, /DynamicIslandExpandedRegion\(\.leading\)/);
 assert.match(live, /DynamicIslandExpandedRegion\(\.trailing\)/);
 assert.match(live, /DynamicIslandExpandedRegion\(\.bottom\)/);
 const glyph = live.slice(live.indexOf("private struct WeatherONDepartureGuidanceIcon:"), live.indexOf("private struct WeatherONDepartureLockScreenView:"));
-assert.match(glyph, /WeatherONAmbientIcon\(symbol: weatherONDepartureIslandSymbol\(symbol\), size: 16\)/, "The icon-only minimal branch must normalize empty/unsupported symbols");
+assert.match(glyph, /WeatherONAmbientIcon\(symbol: presentation\.symbol, size: 16\)/);
+assert.match(glyph, /\.accessibilityElement\(children: \.ignore\)[\s\S]*\.accessibilityLabel\(Text\(presentation\.phase == \.expired/);
+assert.match(live, /symbol = kind == "unknown" \? "questionmark\.circle\.fill" : weatherONDepartureIslandSymbol\(context\.state\.guidanceSymbol\)/, "The minimal presentation must normalize unsupported symbols and distinguish missing weather");
+assert.match(live, /case \.expired:[\s\S]*?symbol = "exclamationmark\.circle\.fill"/);
 const normalizer = glyph.slice(glyph.indexOf("private func weatherONDepartureIslandSymbol"));
 const rules = new Map([...normalizer.matchAll(/case "([^"]+)": return "([^"]+)"/g)].map(match => [match[1], match[2]]));
 const fallback = normalizer.match(/default: return "([^"]+)"/)?.[1];
@@ -43,11 +46,18 @@ const assets = new Map();
 for (const match of mappings.matchAll(/case ([^\n]+): return "([^"]+)"/g)) {
   for (const symbol of match[1].matchAll(/"([^"]+)"/g)) assets.set(symbol[1], match[2]);
 }
-for (const symbol of [undefined, "", " ", "unsupported-symbol", "umbrella.fill", "wind", "exclamationmark.clock.fill", "figure.walk.departure"]) {
+// Clock and alert artwork needs visible interior details. Only these known
+// system symbols may bypass the allowlist of bundled app silhouettes.
+const systemSymbols = new Set(["clock.fill", "exclamationmark.circle.fill", "questionmark.circle.fill"]);
+assert.match(widget, /Image\(systemName: symbol\)/);
+for (const symbol of systemSymbols) assert.ok(!assets.has(symbol), `${symbol} must not map to an opaque icon mask`);
+assert.equal(rules.get("exclamationmark.clock.fill"), "exclamationmark.circle.fill");
+assert.equal(rules.get("questionmark.circle.fill"), "questionmark.circle.fill");
+for (const symbol of [undefined, "", " ", "unsupported-symbol", "umbrella.fill", "wind", "exclamationmark.clock.fill", "questionmark.circle.fill", "figure.walk.departure"]) {
   const resolved = rules.get(symbol) ?? fallback;
-  assert.ok(assets.has(resolved), `${String(symbol)} must resolve to bundled app artwork, never an empty system glyph`);
+  assert.ok(assets.has(resolved) || systemSymbols.has(resolved), `${String(symbol)} must resolve to a known glyph`);
 }
-for (const name of new Set([fallback, ...rules.values()].map(symbol => assets.get(symbol)))) {
+for (const name of new Set([fallback, ...rules.values()].filter(symbol => !systemSymbols.has(symbol)).map(symbol => assets.get(symbol)))) {
   const path = `apps/mobile/ios/WeatherONWidget/AmbientIcons.xcassets/ambient-ui-${name}.imageset`;
   const info = JSON.parse(readFileSync(`${path}/Contents.json`, "utf8"));
   assert.equal(info.properties["template-rendering-intent"], "template");
@@ -60,13 +70,15 @@ for (const name of new Set([fallback, ...rules.values()].map(symbol => assets.ge
 }
 assert.match(widget, /\.frame\(width: size, height: size\)/);
 assert.match(live, /case \.compact:\s*return 46/);
-assert.match(live, /if isCompleted \{[\s\S]*else if isStale \{[\s\S]*else \{\s*Text\(/);
+assert.match(live, /switch phase \{\s*case \.completed:[\s\S]*case \.expired:[\s\S]*case \.upcoming:\s*let timer = Text\(/);
 assert.match(live, /timerInterval: Date\(\)\.\.\.max\(Date\(\), departureAt\)/);
-const accent = widget.match(/accent = dark \? Color\(red: (\d+)\/255, green: (\d+)\/255, blue: (\d+)\/255\)/);
-assert.ok(accent);
 const linear = n => n / 255 <= .04045 ? n / 255 / 12.92 : ((n / 255 + .055) / 1.055) ** 2.4;
-const luminance = [.2126, .7152, .0722].reduce((sum, weight, i) => sum + weight * linear(Number(accent[i + 1])), 0);
-assert.ok((luminance + .05) / .05 >= 4.5, "Island tint has visible contrast against system black");
+for (const role of ["accent", "rain", "warning"]) {
+  const color = widget.match(new RegExp(String.raw`${role} = dark \? Color\(red: (\d+)\/255, green: (\d+)\/255, blue: (\d+)\/255\)`));
+  assert.ok(color, `Missing ${role} island tint`);
+  const luminance = [.2126, .7152, .0722].reduce((sum, weight, i) => sum + weight * linear(Number(color[i + 1])), 0);
+  assert.ok((luminance + .05) / .05 >= 4.5, `Island ${role} has visible contrast against system black`);
+}
 
 const shared = {};
 new Function("exports", ts.transpileModule(readFileSync("apps/mobile/src/providers/departureLiveActivity.shared.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(shared);

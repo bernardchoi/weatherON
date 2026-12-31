@@ -140,11 +140,18 @@ internal object WeatherONDepartureNotification {
     val stopIntent = Intent(context, WeatherONDepartureReceiver::class.java).setAction(ACTION_STOP)
       .setData(Uri.fromParts("weatheron-stop", payload.planKey, null))
     val stop = pendingBroadcast(context, STOP_REQUEST_CODE, stopIntent)
+    val guidance = payload.localizedGuidance(context)
+    val tint = when (payload.guidanceKind) {
+      "wind", "rain-wind", "unknown" -> R.color.weatheron_widget_warning
+      "rain" -> R.color.weatheron_widget_sky
+      else -> R.color.weatheron_widget_action
+    }
     builder
       .setSmallIcon(R.drawable.weatheron_status_icon)
-      .setContentTitle(context.getString(R.string.weatheron_departure_title, payload.destinationName))
-      .setContentText(payload.localizedGuidance(context))
-      .setSubText(context.getString(R.string.weatheron_departure_subtext, payload.departureTimeLabel))
+      .setColor(context.getColor(tint))
+      .setContentTitle(context.getString(R.string.weatheron_departure_title, payload.departureTimeLabel, payload.destinationName))
+      .setContentText(guidance)
+      .setSubText(context.getString(R.string.weatheron_departure_subtext))
       .setContentIntent(PendingIntent.getActivity(context, OPEN_REQUEST_CODE, openIntent, immutableFlags()))
       .setDeleteIntent(stop)
       .addAction(Notification.Action.Builder(null, context.getString(R.string.weatheron_departure_stop), stop).build())
@@ -164,7 +171,7 @@ internal object WeatherONDepartureNotification {
         .setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
         .addExtras(Bundle().apply { putBoolean(PROMOTED_EXTRA, true) })
     } else {
-      builder.setStyle(Notification.BigTextStyle().bigText(context.getString(R.string.weatheron_departure_big_text, payload.localizedGuidance(context), payload.departureTimeLabel)))
+      builder.setStyle(Notification.BigTextStyle().bigText(guidance))
     }
     manager.notify(NOTIFICATION_ID, builder.build())
   }
@@ -253,6 +260,7 @@ private data class DeparturePayload(
       "rain" -> R.string.weatheron_guidance_rain
       "wind" -> R.string.weatheron_guidance_wind
       "clear" -> R.string.weatheron_guidance_clear
+      "unknown" -> R.string.weatheron_guidance_unknown
       else -> return guidance
     }
     val suffix = guidance.substringAfter(" · ", "")

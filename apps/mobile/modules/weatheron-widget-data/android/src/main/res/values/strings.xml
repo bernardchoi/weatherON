@@ -10,10 +10,10 @@
   <string name="weatheron_widget_prep_low">Nothing extra needed</string>
   <string name="weatheron_widget_pack">Bring %1$s</string>
   <string name="weatheron_widget_placeholder_location">Current location</string>
-  <string name="weatheron_widget_updated">Weather as of %1$s</string>
-  <string name="weatheron_widget_cached_weather">Cached weather · %1$s</string>
-  <string name="weatheron_widget_open_app">Open WeatherON to check the weather</string>
-  <string name="weatheron_widget_open_prep">Check what you need before going out</string>
+  <string name="weatheron_widget_updated">As of %1$s</string>
+  <string name="weatheron_widget_cached_weather">Saved · %1$s</string>
+  <string name="weatheron_widget_open_app">Check weather in app</string>
+  <string name="weatheron_widget_open_prep">Check what to bring</string>
   <string name="weatheron_condition_clear">Clear</string>
   <string name="weatheron_condition_cloud">Cloudy</string>
   <string name="weatheron_condition_rain">Rain</string>
@@ -22,15 +22,21 @@
   <string name="weatheron_condition_dust">Dusty</string>
   <string name="weatheron_departure_channel">Live departure status</string>
   <string name="weatheron_departure_channel_description">Countdown and weather guidance before departure</string>
-  <string name="weatheron_departure_title">Prepare to leave for %1$s</string>
-  <string name="weatheron_departure_subtext">Depart at %1$s</string>
+  <string name="weatheron_departure_title">Leave %1$s · %2$s</string>
+  <string name="weatheron_departure_subtext">Time left</string>
   <string name="weatheron_departure_stop">Stop</string>
-  <string name="weatheron_departure_big_text">%1$s\nDeparture scheduled for %2$s</string>
-  <string name="weatheron_guidance_rain_wind">Bring an umbrella and watch for strong winds</string><string name="weatheron_guidance_rain">Bring an umbrella</string><string name="weatheron_guidance_wind">Strong winds expected</string><string name="weatheron_guidance_clear">You’re ready to go</string>
+  <string name="weatheron_guidance_rain_wind">Umbrella · High winds</string>
+  <string name="weatheron_guidance_rain">Bring an umbrella</string>
+  <string name="weatheron_guidance_wind">High winds</string>
+  <string name="weatheron_guidance_clear">Ready to go</string>
   <string name="weatheron_widget_missing" translatable="false">—</string>
   <string name="weatheron_condition_sleet">Sleet</string>
   <string name="weatheron_condition_hail">Hail</string>
   <string name="weatheron_condition_mixed">Mixed precipitation</string>
   <string name="weatheron_widget_compact_summary">%1$s, %2$s</string>
-  <string name="weatheron_widget_cached_condition">Saved · %1$s</string>
+  <string name="weatheron_widget_saved">Saved</string>
+  <string name="weatheron_widget_temperature_condition">%1$s · %2$s</string>
+  <string name="weatheron_widget_departure">Leave %1$s</string>
+  <string name="weatheron_guidance_unknown">Check weather</string>
+  <string name="weatheron_widget_check_service">Check service and wait times</string>
 </resources>

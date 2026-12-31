@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native widget surface; colors mirror the Android Ambient palette. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/weatheron_widget_root"
   android:layout_width="match_parent"
@@ -7,15 +6,39 @@
   android:background="@drawable/weatheron_widget_background"
   android:gravity="center_vertical"
   android:orientation="vertical"
-  android:padding="10dp">
-  <TextView
-    android:id="@+id/weatheron_widget_location"
+  android:paddingStart="12dp"
+  android:paddingEnd="12dp"
+  android:paddingTop="7dp"
+  android:paddingBottom="7dp">
+  <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:ellipsize="end"
-    android:maxLines="1"
-    android:textColor="@color/weatheron_widget_subtle"
-    android:textSize="12sp" android:textStyle="bold" android:text="@string/weatheron_widget_placeholder_location" />
+    android:orientation="horizontal"
+    android:gravity="center_vertical">
+    <TextView
+      android:id="@+id/weatheron_widget_location"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:includeFontPadding="false"
+      android:textColor="@color/weatheron_widget_subtle"
+      android:textSize="12sp"
+      android:textStyle="bold"
+      android:text="@string/weatheron_widget_placeholder_location" />
+    <TextView
+      android:id="@+id/weatheron_widget_saved"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="5dp"
+      android:includeFontPadding="false"
+      android:textSize="10sp"
+      android:textStyle="bold"
+      android:textColor="@color/weatheron_widget_warning"
+      android:text="@string/weatheron_widget_saved"
+      android:visibility="gone" />
+  </LinearLayout>
   <TextView
     android:id="@+id/weatheron_widget_temperature"
     android:layout_width="match_parent"
@@ -23,13 +46,29 @@
     android:ellipsize="end"
     android:maxLines="1"
     android:textColor="@color/weatheron_widget_text"
-    android:textSize="25sp" android:textStyle="bold" android:text="@string/weatheron_widget_missing" android:includeFontPadding="false" />
+    android:textSize="27sp"
+    android:textStyle="bold"
+    android:text="@string/weatheron_widget_missing"
+    android:includeFontPadding="false" />
+  <TextView
+    android:id="@+id/weatheron_widget_departure"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:maxLines="1"
+    android:includeFontPadding="false"
+    android:textColor="@color/weatheron_widget_action"
+    android:textSize="19sp"
+    android:textStyle="bold"
+    android:visibility="gone" />
   <TextView
     android:id="@+id/weatheron_widget_condition"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:ellipsize="end"
     android:maxLines="1"
-    android:textColor="@color/weatheron_widget_text"
-    android:textSize="12sp" android:textStyle="bold" android:text="@string/weatheron_widget_checking" />
+    android:includeFontPadding="false"
+    android:textColor="@color/weatheron_widget_sky"
+    android:textSize="12sp"
+    android:textStyle="bold"
+    android:text="@string/weatheron_widget_checking" />
 </LinearLayout>

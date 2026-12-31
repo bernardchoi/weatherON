@@ -51,6 +51,7 @@
     "check:ios-live-activity": "node scripts/check-ios-live-activity.mjs",
     "check:ios-widget-native": "bash scripts/check-widget-native-weather.sh",
     "check:ios-widget-sync": "node --no-warnings scripts/check-ios-widget-sync.mjs",
+    "check:ios-widget-presentation": "node scripts/check-ios-widget-presentation.mjs",
     "check:correctness-batch": "node --no-warnings scripts/check-correctness-batch.mjs",
     "check:ios-reliability": "node --no-warnings scripts/check-ios-reliability.mjs",
     "check:android-widget": "node scripts/check-android-widget.mjs",

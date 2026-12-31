@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -61,30 +62,59 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
       val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
       fun layout(wide: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, if (wide) R.layout.weatheron_widget else R.layout.weatheron_widget_compact)
+        // Preserve Android's nonlinear SP scaling up to the available space.
+        fun boundedSize(id: Int, sp: Float, maxDp: Float) {
+          val metrics = context.resources.displayMetrics
+          val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+          views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_PX, minOf(px, maxDp * metrics.density))
+        }
         val missing = context.getString(R.string.weatheron_widget_missing)
         val displayedTemperature = temperature(snapshot.temperatureC, snapshot.temperatureUnit) ?: missing
         val weather = conditionLabel(context, snapshot.condition)
-        val condition = if (!wide && snapshot.cached) context.getString(R.string.weatheron_widget_cached_condition, weather) else weather
+        // Never show an approximate transit time without the service warning.
+        val departure = snapshot.departureTime?.takeIf { wide || !snapshot.routeRequiresConfirmation }
+          ?.let { context.getString(R.string.weatheron_widget_departure, it) }
+        val condition = if (departure != null) context.getString(R.string.weatheron_widget_temperature_condition, displayedTemperature, weather) else weather
         val compactLargeText = !wide && fontScale >= 1.5f
         views.setTextViewText(R.id.weatheron_widget_location, snapshot.locationName)
         views.setTextViewText(R.id.weatheron_widget_temperature, displayedTemperature)
+        views.setViewVisibility(R.id.weatheron_widget_temperature, if (departure == null) View.VISIBLE else View.GONE)
+        views.setTextViewText(R.id.weatheron_widget_departure, departure)
+        views.setViewVisibility(R.id.weatheron_widget_departure, if (departure != null) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.weatheron_widget_condition, condition)
-        // Keep the displayed place identifiable even if only two lines fit.
+        // A saved reading must remain identifiable even when only two lines fit.
         views.setViewVisibility(R.id.weatheron_widget_condition, if (compactLargeText) View.GONE else View.VISIBLE)
-        views.setContentDescription(
-          R.id.weatheron_widget_temperature,
-          if (compactLargeText) context.getString(R.string.weatheron_widget_compact_summary, displayedTemperature, condition) else null
-        )
         if (wide) {
-          views.setTextViewText(R.id.weatheron_widget_updated, snapshot.updatedLabel)
+          boundedSize(R.id.weatheron_widget_updated, 10f, 16f)
+          boundedSize(R.id.weatheron_widget_departure, 22f, 28f)
+          boundedSize(R.id.weatheron_widget_condition, 13f, if (departure != null) 14f else 26f)
+          val updated = snapshot.updatedLabel.ifBlank {
+            if (snapshot.cached) context.getString(R.string.weatheron_widget_saved) else ""
+          }
+          views.setTextViewText(R.id.weatheron_widget_updated, updated)
           val rain = snapshot.rainProbabilityPct?.let {
             java.text.NumberFormat.getPercentInstance(context.resources.configuration.locales[0]).format(it / 100.0)
           } ?: missing
-          views.setTextViewText(
-            R.id.weatheron_widget_detail,
-            context.getString(R.string.weatheron_widget_feels_rain, temperature(snapshot.feelsLikeC, snapshot.temperatureUnit) ?: missing, rain)
-          )
+          val confirmRoute = departure != null && snapshot.routeRequiresConfirmation
+          val detail = if (confirmRoute) context.getString(R.string.weatheron_widget_check_service)
+            else context.getString(R.string.weatheron_widget_feels_rain, temperature(snapshot.feelsLikeC, snapshot.temperatureUnit) ?: missing, rain)
+          views.setTextViewText(R.id.weatheron_widget_detail, detail)
+          views.setTextColor(R.id.weatheron_widget_detail, context.getColor(
+            if (confirmRoute) R.color.weatheron_widget_warning else R.color.weatheron_widget_subtle
+          ))
           views.setTextViewText(R.id.weatheron_widget_preparation, snapshot.preparation)
+        } else {
+          views.setViewVisibility(R.id.weatheron_widget_saved, if (snapshot.cached) View.VISIBLE else View.GONE)
+          // The launcher can keep the widget at 150 × 96 dp at any text scale.
+          boundedSize(R.id.weatheron_widget_temperature, 27f, 30f)
+          boundedSize(R.id.weatheron_widget_departure, 19f, 20f)
+          boundedSize(R.id.weatheron_widget_location, 12f, if (compactLargeText) 20f else 16f)
+          boundedSize(R.id.weatheron_widget_saved, 10f, 16f)
+          boundedSize(R.id.weatheron_widget_condition, 12f, 16f)
+          views.setContentDescription(
+            if (departure == null) R.id.weatheron_widget_temperature else R.id.weatheron_widget_departure,
+            if (compactLargeText) context.getString(R.string.weatheron_widget_compact_summary, departure ?: displayedTemperature, condition) else null
+          )
         }
         views.setOnClickPendingIntent(R.id.weatheron_widget_root, pendingIntent)
         return views
@@ -144,6 +174,11 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
           locationName = store.optString("selectedDestinationName").takeIf { selected != null && it.isNotBlank() }
             ?: location.optString("locationName", "WeatherON"),
           temperatureC = temperature,
+          departureTime = if (selected == null) null else widgetDepartureTime(
+            location.optString("departureAt"), location.optString("routeExpiresAt"),
+            location.optBoolean("routeStale"), location.optString("timeZone"), now,
+          ),
+          routeRequiresConfirmation = location.optBoolean("routeRequiresConfirmation"),
           feelsLikeC = feelsLike,
           condition = if (conditionAvailable) location.optString("condition", "checking") else "checking",
           rainProbabilityPct = rain,
@@ -167,7 +202,7 @@ class WeatherONWidgetProvider : AppWidgetProvider() {
       }
       return when {
         items.isNotEmpty() -> context.getString(R.string.weatheron_widget_pack, items.joinToString(" · "))
-        hasWeather -> context.getString(R.string.weatheron_widget_prep_low)
+        hasWeather && !location.optBoolean("preparationUnavailable") -> context.getString(R.string.weatheron_widget_prep_low)
         else -> context.getString(R.string.weatheron_widget_open_prep)
       }
     }
@@ -220,6 +255,8 @@ private data class WidgetViewData(
   val cached: Boolean,
   val deepLink: String,
   val temperatureUnit: String,
+  val departureTime: String? = null,
+  val routeRequiresConfirmation: Boolean = false,
 ) {
   companion object {
     fun placeholder(context: Context) = WidgetViewData(

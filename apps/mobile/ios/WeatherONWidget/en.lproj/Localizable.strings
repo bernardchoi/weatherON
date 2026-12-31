@@ -42,7 +42,7 @@
 "출발 시각 도달" = "Departure time reached";
 "출발 시각 지남, 정보 만료" = "Departure time passed; information expired";
 "출발 시각" = "Departure time";
-"지남" = "Passed";
+"지남" = "Expired";
 "출발 준비 시작" = "Departure preparation started";
 "출발 시각이 되었어요" = "It is time to leave";
 "잠금 화면" = "Lock Screen";
@@ -53,8 +53,6 @@
 "guidance.rain" = "Bring an umbrella";
 "guidance.wind" = "Strong winds expected";
 "guidance.clear" = "You’re ready to go";
-"activity.accessibility.summary" = "Weather guidance: %@. Recommended departure time: %@.";
-"activity.accessibility.lock" = "%@: %@. Recommended departure time: %@. %@";
 
 "widget.native.attribution" = "Apple Weather data sources";
 "widget.guidance.scope" = "App guidance";
@@ -68,3 +66,26 @@
 "condition.mixed" = "Mixed precipitation";
 "condition.unknown" = "Weather unavailable";
 "condition.fog" = "Fog";
+
+"출발 시각 지남" = "Departure passed";
+"activity.depart-at" = "Leave at %@";
+"activity.compact.now" = "Now";
+"guidance.unknown" = "Check weather";
+"activity.guidance.rain-wind" = "Umbrella · High winds";
+"activity.guidance.wind" = "High winds";
+"activity.guidance.expired" = "Check your route again in the app";
+"widget.weather.time" = "Weather %@";
+"widget.weather.unknown-time" = "Time unknown";
+"widget.cached" = "Saved";
+"widget.route.check" = "Check route";
+"widget.route.refresh" = "Refresh route";
+"widget.route.confirm" = "Check service and waits · Time of day excluded";
+"widget.prep.bring" = "Bring %@";
+"widget.prep.none" = "No extras";
+"widget.hourly.unavailable" = "Hourly forecast unavailable";
+"widget.rain" = "Rain chance";
+"widget.humidity" = "Humidity";
+"widget.wind" = "Wind";
+"widget.prep.umbrella-jacket" = "Bring an umbrella and a jacket";
+"widget.route.passed" = "Time passed";
+"widget.route.short" = "Check service";

@@ -144,7 +144,7 @@ for (const path of ["apps/mobile/ios/WeatherON/WeatherON.entitlements", "apps/mo
 assert.ok(native.includes('widgetKind = "WeatherONLocationWidgetV4"'));
 assert.ok(widget.includes('let kind = "WeatherONLocationWidgetV4"'));
 assert.ok(widget.includes("let humidityPct: Int?"));
-assert.ok(widget.includes("humidityPct = try values.decodeIfPresent(Int.self, forKey: .humidityPct)"));
+assert.match(widget, /humidityPct = try availability\.decodeIfPresent\(Bool\.self, forKey: \.humidityAvailable\) == false\s*\? nil : values\.decodeIfPresent\(Int\.self, forKey: \.humidityPct\)/);
 assert.ok(widget.includes('location.humidityPct.map { "\\($0)%" } ?? "—"'));
 assert.ok(weatherDetail.includes('value={!present(current.humidityPct, current.humidityAvailable) ? "—"'));
 assert.ok(native.includes('Function("saveLocations")'));

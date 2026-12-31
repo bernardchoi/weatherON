@@ -34,9 +34,9 @@ private struct WeatherONWidgetLocalization: Codable {
 
 private struct WeatherONHourlySnapshot: Codable, Hashable, Identifiable {
   let time: String
-  let temperatureC: Int
+  let temperatureC: Int?
   let condition: String
-  let rainProbabilityPct: Int
+  let rainProbabilityPct: Int?
 
   var id: String { time }
 
@@ -56,11 +56,21 @@ private struct WeatherONHourlySnapshot: Codable, Hashable, Identifiable {
 
   init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
+    let availability = try decoder.container(keyedBy: WeatherONAvailability.self)
     time = try values.decodeIfPresent(String.self, forKey: .time) ?? "--:--"
-    temperatureC = try values.decodeIfPresent(Int.self, forKey: .temperatureC) ?? 0
-    condition = try values.decodeIfPresent(String.self, forKey: .condition) ?? "cloud"
-    rainProbabilityPct = try values.decodeIfPresent(Int.self, forKey: .rainProbabilityPct) ?? 0
+    temperatureC = try availability.decodeIfPresent(Bool.self, forKey: .temperatureAvailable) == false
+      ? nil : values.decodeIfPresent(Int.self, forKey: .temperatureC)
+    condition = try availability.decodeIfPresent(Bool.self, forKey: .conditionAvailable) == false
+      ? "unknown" : values.decodeIfPresent(String.self, forKey: .condition) ?? "unknown"
+    rainProbabilityPct = try availability.decodeIfPresent(Bool.self, forKey: .rainProbabilityAvailable) == false
+      ? nil : values.decodeIfPresent(Int.self, forKey: .rainProbabilityPct)
   }
+}
+
+// Older deliveries omit availability flags. In that case use the actual value, if present.
+private enum WeatherONAvailability: String, CodingKey {
+  case temperatureAvailable, feelsLikeAvailable, conditionAvailable
+  case rainProbabilityAvailable, humidityAvailable, windAvailable, weatherValidInstant
 }
 
 private struct WeatherONOutfitItem: Codable, Hashable, Identifiable {
@@ -93,13 +103,13 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
   let latitude: Double?
   let longitude: Double?
   let timeZone: String?
-  let temperatureC: Int
-  let feelsLikeC: Int
+  let temperatureC: Int?
+  let feelsLikeC: Int?
   let condition: String
   let conditionLabel: String
-  let rainProbabilityPct: Int
+  let rainProbabilityPct: Int?
   let humidityPct: Int?
-  let windMs: Double
+  let windMs: Double?
   let umbrellaNeeded: Bool
   let outerNeeded: Bool
   let maskNeeded: Bool
@@ -107,6 +117,11 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
   let outfitItems: [WeatherONOutfitItem]
   let outfitVariant: String
   let observedAt: String
+  let weatherStale: Bool
+  let preparationUnavailable: Bool
+  let routeStale: Bool
+  let routeRequiresConfirmation: Bool
+  let routeExpiresAt: String?
   let hourly: [WeatherONHourlySnapshot]
   let departureTime: String?
   let arrivalTime: String?
@@ -146,7 +161,7 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     case outfitSummary
     case outfitItems
     case outfitVariant
-    case observedAt
+    case preparationUnavailable, observedAt, weatherStale, routeStale, routeExpiresAt, routeRequiresConfirmation
     case hourly
     case departureTime
     case arrivalTime
@@ -171,13 +186,13 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     latitude: Double? = nil,
     longitude: Double? = nil,
     timeZone: String? = nil,
-    temperatureC: Int,
-    feelsLikeC: Int,
+    temperatureC: Int?,
+    feelsLikeC: Int?,
     condition: String,
     conditionLabel: String,
-    rainProbabilityPct: Int,
+    rainProbabilityPct: Int?,
     humidityPct: Int?,
-    windMs: Double,
+    windMs: Double?,
     umbrellaNeeded: Bool,
     outerNeeded: Bool,
     maskNeeded: Bool,
@@ -199,7 +214,11 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     nowRouteUpdatedAt: String? = nil,
     nowRouteExpiresAt: String? = nil,
     departureAt: String? = nil,
-    arrivalAt: String? = nil
+    arrivalAt: String? = nil,
+    preparationUnavailable: Bool = false,
+    routeStale: Bool = false,
+    routeRequiresConfirmation: Bool = false,
+    routeExpiresAt: String? = nil
   ) {
     self.id = id
     self.kind = kind
@@ -221,6 +240,11 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     self.outfitItems = outfitItems
     self.outfitVariant = outfitVariant
     self.observedAt = observedAt
+    self.weatherStale = false
+    self.preparationUnavailable = preparationUnavailable
+    self.routeStale = routeStale
+    self.routeRequiresConfirmation = routeRequiresConfirmation
+    self.routeExpiresAt = routeExpiresAt
     self.hourly = hourly
     self.departureTime = departureTime
     self.arrivalTime = arrivalTime
@@ -240,26 +264,39 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
 
   init(from decoder: Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
+    let availability = try decoder.container(keyedBy: WeatherONAvailability.self)
     id = try values.decodeIfPresent(String.self, forKey: .id) ?? "current"
     kind = try values.decodeIfPresent(String.self, forKey: .kind) ?? "current"
     locationName = try values.decodeIfPresent(String.self, forKey: .locationName) ?? "WeatherON"
     latitude = try values.decodeIfPresent(Double.self, forKey: .latitude)
     longitude = try values.decodeIfPresent(Double.self, forKey: .longitude)
     timeZone = try values.decodeIfPresent(String.self, forKey: .timeZone)
-    temperatureC = try values.decodeIfPresent(Int.self, forKey: .temperatureC) ?? 0
-    feelsLikeC = try values.decodeIfPresent(Int.self, forKey: .feelsLikeC) ?? temperatureC
-    condition = try values.decodeIfPresent(String.self, forKey: .condition) ?? "cloud"
+    temperatureC = try availability.decodeIfPresent(Bool.self, forKey: .temperatureAvailable) == false
+      ? nil : values.decodeIfPresent(Int.self, forKey: .temperatureC)
+    feelsLikeC = try availability.decodeIfPresent(Bool.self, forKey: .feelsLikeAvailable) == false
+      ? nil : values.decodeIfPresent(Int.self, forKey: .feelsLikeC)
+    condition = try availability.decodeIfPresent(Bool.self, forKey: .conditionAvailable) == false
+      ? "unknown" : values.decodeIfPresent(String.self, forKey: .condition) ?? "unknown"
     conditionLabel = try values.decodeIfPresent(String.self, forKey: .conditionLabel) ?? "날씨 확인 중"
-    rainProbabilityPct = try values.decodeIfPresent(Int.self, forKey: .rainProbabilityPct) ?? 0
-    humidityPct = try values.decodeIfPresent(Int.self, forKey: .humidityPct)
-    windMs = try values.decodeIfPresent(Double.self, forKey: .windMs) ?? 0
+    rainProbabilityPct = try availability.decodeIfPresent(Bool.self, forKey: .rainProbabilityAvailable) == false
+      ? nil : values.decodeIfPresent(Int.self, forKey: .rainProbabilityPct)
+    humidityPct = try availability.decodeIfPresent(Bool.self, forKey: .humidityAvailable) == false
+      ? nil : values.decodeIfPresent(Int.self, forKey: .humidityPct)
+    windMs = try availability.decodeIfPresent(Bool.self, forKey: .windAvailable) == false
+      ? nil : values.decodeIfPresent(Double.self, forKey: .windMs)
     umbrellaNeeded = try values.decodeIfPresent(Bool.self, forKey: .umbrellaNeeded) ?? false
     outerNeeded = try values.decodeIfPresent(Bool.self, forKey: .outerNeeded) ?? false
     maskNeeded = try values.decodeIfPresent(Bool.self, forKey: .maskNeeded) ?? false
     outfitSummary = try values.decodeIfPresent(String.self, forKey: .outfitSummary) ?? "코디 준비 중"
     outfitItems = try values.decodeIfPresent([WeatherONOutfitItem].self, forKey: .outfitItems) ?? []
     outfitVariant = try values.decodeIfPresent(String.self, forKey: .outfitVariant) ?? "default"
-    observedAt = try values.decodeIfPresent(String.self, forKey: .observedAt) ?? ""
+    observedAt = try availability.decodeIfPresent(String.self, forKey: .weatherValidInstant)
+      ?? values.decodeIfPresent(String.self, forKey: .observedAt) ?? ""
+    preparationUnavailable = try values.decodeIfPresent(Bool.self, forKey: .preparationUnavailable) ?? false
+    weatherStale = try values.decodeIfPresent(Bool.self, forKey: .weatherStale) ?? false
+    routeRequiresConfirmation = try values.decodeIfPresent(Bool.self, forKey: .routeRequiresConfirmation) ?? false
+    routeStale = try values.decodeIfPresent(Bool.self, forKey: .routeStale) ?? false
+    routeExpiresAt = try values.decodeIfPresent(String.self, forKey: .routeExpiresAt)
     hourly = try values.decodeIfPresent([WeatherONHourlySnapshot].self, forKey: .hourly) ?? []
     departureTime = try values.decodeIfPresent(String.self, forKey: .departureTime)
     arrivalTime = try values.decodeIfPresent(String.self, forKey: .arrivalTime)
@@ -301,7 +338,9 @@ private extension WeatherONLocationSnapshot {
       hourly: forecast.hourly.map { WeatherONHourlySnapshot(time: formatter.string(from: $0.date), temperatureC: Int($0.temperatureC.rounded()), condition: $0.condition, rainProbabilityPct: Int($0.rainProbabilityPct.rounded())) },
       departureTime: departureTime, arrivalTime: arrivalTime, travelMinutes: travelMinutes, transportMode: transportMode, deepLink: deepLink, routeMessage: routeMessage, routeUpdatedAt: routeUpdatedAt,
       nowArrivalAt: nowArrivalAt, nowArrivalDescription: nowArrivalDescription, nowArrivalReferenceDescription: nowArrivalReferenceDescription, nowRouteUpdatedAt: nowRouteUpdatedAt, nowRouteExpiresAt: nowRouteExpiresAt,
-      departureAt: departureAt, arrivalAt: arrivalAt
+      departureAt: departureAt, arrivalAt: arrivalAt,
+      preparationUnavailable: preparationUnavailable || temperatureC == nil || rainProbabilityPct == nil,
+      routeStale: routeStale, routeRequiresConfirmation: routeRequiresConfirmation, routeExpiresAt: routeExpiresAt
     )
   }
 }
@@ -698,6 +737,13 @@ private enum WeatherONTimelineFactory {
        let expiry = snapshotDateFormatter.date(from: value) ?? fallbackSnapshotDateFormatter.date(from: value), expiry > now {
       entryDates.append(expiry)
     }
+    // WidgetKit may delay reloads. Stop presenting a plan as actionable at its own deadline.
+    for value in [location.routeExpiresAt, location.departureAt].compactMap({ $0 }) {
+      if let boundary = snapshotDateFormatter.date(from: value) ?? fallbackSnapshotDateFormatter.date(from: value),
+         boundary > now, boundary <= now.addingTimeInterval(86_400) {
+        entryDates.append(boundary)
+      }
+    }
     // Keep day/night changes scheduled even when iOS delays the requested refresh.
     var solarCursor = now
     let horizon = now.addingTimeInterval(24 * 3_600)
@@ -705,7 +751,7 @@ private enum WeatherONTimelineFactory {
       entryDates.append(transition)
       solarCursor = transition.addingTimeInterval(1)
     }
-    entryDates.sort()
+    entryDates = Set(entryDates).sorted()
     let entries = entryDates.enumerated().map { phase, date in
       WeatherONEntry(
         date: date,
@@ -827,32 +873,30 @@ private struct WeatherONWidgetView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-    Group {
       if !entry.hasSharedSnapshot {
         VStack(alignment: .leading, spacing: 8) {
           Image(systemName: "arrow.triangle.2.circlepath")
-            .font(.title2.weight(.light))
-            .foregroundStyle(palette.rain)
+            .font(.title2.weight(.light)).foregroundStyle(palette.rain)
           Text("WeatherON").font(.headline)
-          Text("앱에서 업데이트").font(.subheadline)
-            .foregroundStyle(palette.secondaryText)
+          Text("앱에서 업데이트").font(.subheadline).foregroundStyle(palette.secondaryText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(16)
       } else {
-        switch family {
-        case .systemMedium:
-          WeatherONMediumView(entry: entry, palette: palette)
-        case .systemLarge:
-          WeatherONLargeView(entry: entry, palette: palette)
-        default:
-          WeatherONSmallView(entry: entry, palette: palette)
+        GeometryReader { proxy in
+          let layout = WeatherONWidgetLayout(width: proxy.size.width, height: proxy.size.height)
+          switch family {
+          case .systemMedium:
+            WeatherONMediumView(entry: entry, palette: palette, layout: layout)
+          case .systemLarge:
+            WeatherONLargeView(entry: entry, palette: palette, layout: layout)
+          default:
+            WeatherONSmallView(entry: entry, palette: palette, layout: layout)
+          }
         }
+        WeatherONWidgetFooter(entry: entry, compact: family == .systemSmall)
+          .fixedSize(horizontal: false, vertical: true)
       }
-    }
-    if entry.hasSharedSnapshot {
-      WeatherONWidgetFooter(entry: entry, compact: family == .systemSmall)
-    }
     }
     .foregroundStyle(palette.primaryText)
     .widgetURL(entry.location.deepLinkURL)
@@ -869,7 +913,7 @@ private struct WeatherONWidgetView: View {
   }
 
   private var palette: WeatherONWidgetPalette {
-    WeatherONWidgetPalette(colorScheme: colorScheme, condition: entry.location.condition, isNight: isNight)
+    WeatherONWidgetPalette(colorScheme: colorScheme, isNight: isNight)
   }
 }
 
@@ -908,16 +952,22 @@ private struct WeatherONWidgetFooter: View {
         }
       } else {
         HStack(alignment: .center, spacing: 6) {
+          Text(entry.weatherTime)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(entry.location.weatherStale ? palette.warning : palette.secondaryText)
+            .lineLimit(2).minimumScaleFactor(0.9)
+          Spacer(minLength: 0)
           guidance
-          Spacer(minLength: 6)
           mark
         }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, compact ? 16 : 18)
-    .padding(.bottom, 12)
+    .padding(.horizontal, compact ? 13 : 18)
+    .padding(.bottom, compact ? 10 : 12)
   }
+
+  private var palette: WeatherONWidgetPalette { WeatherONWidgetPalette(colorScheme: colorScheme) }
 
   @ViewBuilder private var mark: some View {
     if let attribution = entry.nativeAttribution {
@@ -944,165 +994,242 @@ private struct WeatherONWidgetFooter: View {
 
   private var guidance: some View {
     Text("\(weatherONLocalized("widget.guidance.scope")) · \(basis)")
-      .font(.system(size: 9))
-      .foregroundStyle(WeatherONWidgetPalette(colorScheme: colorScheme).secondaryText)
+      .font(.system(size: 10))
+      .foregroundStyle(palette.secondaryText)
+      .minimumScaleFactor(0.9)
       .lineLimit(2)
       .fixedSize(horizontal: false, vertical: true)
       .accessibilityLabel(Text("\(weatherONLocalized("widget.guidance.accessibility")), \(basis)"))
   }
 }
 
+// Measurements apply to the space WidgetKit grants after the guidance/attribution footer.
+private struct WeatherONWidgetLayout {
+  let width: CGFloat
+  let height: CGFloat
+
+  var inset: CGFloat { width < 180 ? 13 : (width < 320 ? 15 : 18) }
+  var tightSmall: Bool { height < 104 }
+  var compactSmall: Bool { height < 114 }
+  var tightMedium: Bool { height < 124 }
+  var compactMedium: Bool { height < 137 }
+  var compactLarge: Bool { height < 310 }
+  var showsOutfitDetail: Bool { height >= 284 }
+  // Reserve two 6pt insets and four 3pt gaps before adding a fifth 55pt column.
+  var forecastCount: Int { width - 2 * inset - 24 >= 5 * 55 ? 5 : 4 }
+}
+
+private enum WeatherONPlan: Equatable {
+  case unavailable, stale, passed, scheduled
+
+  init(_ location: WeatherONLocationSnapshot, at date: Date) {
+    func instant(_ value: String?) -> Date? {
+      guard let value else { return nil }
+      return snapshotDateFormatter.date(from: value) ?? fallbackSnapshotDateFormatter.date(from: value)
+    }
+    if location.routeStale || (location.routeExpiresAt != nil && (instant(location.routeExpiresAt) ?? .distantPast) <= date) {
+      self = .stale
+    } else if let departure = instant(location.departureAt) {
+      self = departure <= date ? .passed : .scheduled
+    } else if location.departureAt == nil, let value = location.departureTime, value.count == 5, compactHour(value) != "--:--" {
+      self = .scheduled // Legacy snapshots have only a local wall clock.
+    } else {
+      self = .unavailable
+    }
+  }
+
+  var label: String {
+    switch self {
+    case .unavailable: return "widget.route.check"
+    case .stale: return "widget.route.refresh"
+    case .passed: return "출발 시각 지남"
+    case .scheduled: return "출발"
+    }
+  }
+}
+
+private extension WeatherONEntry {
+  var weatherTime: String {
+    guard let time = weatherONAppSnapshotTime(
+      location.observedAt, referenceDate: date, timeZone: location.resolvedTimeZone, localization: localization
+    ) else { return weatherONLocalized(location.weatherStale ? "widget.cached" : "widget.weather.unknown-time") }
+    if location.weatherStale { return weatherONLocalized("widget.cached") + " · " + time }
+    return String(format: weatherONLocalized("widget.weather.time"), time)
+  }
+
+  // Keep a long localized weather timestamp from squeezing the place out of a small widget.
+  var compactWeatherTime: String {
+    if location.weatherStale { return weatherONLocalized("widget.cached") }
+    guard let instant = snapshotDateFormatter.date(from: location.observedAt)
+      ?? fallbackSnapshotDateFormatter.date(from: location.observedAt), instant <= date else { return "—" }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = location.resolvedTimeZone
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: localization.languageTag)
+    formatter.timeZone = calendar.timeZone
+    let clock = localization.uses24HourClock ? "HHmm" : "hm"
+    formatter.setLocalizedDateFormatFromTemplate(calendar.isDate(instant, inSameDayAs: date) ? clock : "Md")
+    return formatter.string(from: instant)
+  }
+
+  var temperature: String {
+    weatherONTemperature(location.temperatureC, unit: localization.temperatureUnit)
+  }
+
+  var conditionName: String {
+    weatherONConditionLabel(location.condition, fallback: location.conditionLabel)
+  }
+
+  var feelsLike: String {
+    String(format: weatherONLocalized("widget.feels"), weatherONTemperature(location.feelsLikeC, unit: localization.temperatureUnit))
+  }
+}
+
 private struct WeatherONSmallView: View {
   let entry: WeatherONEntry
   let palette: WeatherONWidgetPalette
+  let layout: WeatherONWidgetLayout
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       WeatherONHeader(entry: entry, palette: palette, compact: true)
-
-      HStack(alignment: .center, spacing: 6) {
-        VStack(alignment: .leading, spacing: 0) {
-          Text(weatherONTemperature(entry.location.temperatureC, unit: entry.localization.temperatureUnit))
-            .font(.system(size: 32, weight: .semibold, design: .default))
-            .tracking(-2)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .layoutPriority(1)
-        }
-
-        Spacer(minLength: 0)
-
-        VStack(spacing: 2) {
-          WeatherONConditionGlyph(
-            condition: entry.location.condition,
-            isNight: entry.location.isNight(at: entry.date),
-            palette: palette,
-            size: 24
-          )
-          Text(weatherONConditionLabel(entry.location.condition, fallback: entry.location.conditionLabel))
-            .font(.system(size: 11, weight: .semibold, design: .default))
-            .foregroundStyle(palette.secondaryText)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-        .frame(minWidth: 44)
-      }
-      .foregroundStyle(palette.primaryText)
-      .padding(.top, 3)
-
-      Spacer(minLength: 1)
-
+      Spacer(minLength: 2)
       if entry.location.isDestination {
-        WeatherONSmallDestinationStrip(location: entry.location, localization: entry.localization, palette: palette)
+        let plan = WeatherONPlan(entry.location, at: entry.date)
+        if plan == .scheduled {
+          let clock = weatherONRouteClock(entry.location.departureAt, fallback: entry.location.departureTime,
+            timeZone: entry.location.timeZone, referenceDate: entry.date, localization: entry.localization)
+          ViewThatFits(in: .horizontal) {
+            WeatherONClockLabel(clock: clock, title: "출발", size: layout.compactSmall ? 23 : 27)
+              .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 0) {
+              Text("출발").font(.system(size: 10, weight: .medium))
+              Text(clock).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+            }
+          }
+          .foregroundStyle(palette.accent)
+          .widgetAccentable()
+        } else {
+          Text(weatherONLocalized(plan == .passed ? "widget.route.passed" : plan.label))
+            .font(.system(size: 15, weight: .bold)).minimumScaleFactor(0.8)
+            .lineLimit(1).foregroundStyle(palette.warning)
+        }
+        HStack(spacing: 4) {
+          glyph(layout.tightSmall ? 14 : 16)
+          Text(entry.temperature).fontWeight(.semibold)
+          if plan == .scheduled && entry.location.routeRequiresConfirmation {
+            Text("widget.route.short")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(palette.warning)
+              .accessibilityLabel(Text(entry.conditionName + ", " + weatherONLocalized("widget.route.confirm")))
+          } else {
+            Text(entry.conditionName).foregroundStyle(palette.secondaryText)
+          }
+        }
+        .font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.85)
+        .padding(.top, 2)
       } else {
-        WeatherONPreparationStrip(location: entry.location, palette: palette, compact: true)
+        HStack(spacing: 4) {
+          Text(entry.temperature)
+            .font(.system(size: layout.tightSmall ? 24 : (layout.compactSmall ? 28 : 34), weight: .bold))
+            .tracking(-1).lineLimit(1).minimumScaleFactor(0.76)
+          Spacer(minLength: 0)
+          glyph(layout.compactSmall ? 23 : 29)
+        }
+        Text(entry.conditionName + " · " + entry.feelsLike)
+          .font(.system(size: 11, weight: .medium)).foregroundStyle(palette.secondaryText)
+          .lineLimit(1).minimumScaleFactor(0.85)
       }
+      Spacer(minLength: 3)
+      WeatherONPreparationStrip(location: entry.location, palette: palette, compact: true)
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, entry.hasSharedSnapshot ? 8 : 14)
+    .padding(.horizontal, layout.inset)
+    .padding(.top, layout.tightSmall ? 7 : (layout.compactSmall ? 9 : 13))
+    .padding(.bottom, layout.tightSmall ? 2 : (layout.compactSmall ? 4 : 7))
+  }
+
+  private func glyph(_ size: CGFloat) -> some View {
+    WeatherONConditionGlyph(condition: entry.location.condition, isNight: entry.location.isNight(at: entry.date), size: size)
   }
 }
 
 private struct WeatherONMediumView: View {
   let entry: WeatherONEntry
   let palette: WeatherONWidgetPalette
+  let layout: WeatherONWidgetLayout
 
   var body: some View {
-    HStack(spacing: 14) {
-      VStack(alignment: .leading, spacing: 0) {
-        WeatherONHeader(entry: entry, palette: palette, compact: false)
+    VStack(alignment: .leading, spacing: 0) {
+      WeatherONHeader(entry: entry, palette: palette, compact: false)
+      Spacer(minLength: 3)
+      if entry.location.isDestination {
+        WeatherONScheduleCard(location: entry.location, localization: entry.localization, palette: palette, compact: true, tight: layout.tightMedium, referenceDate: entry.date)
+      } else {
+        HStack(spacing: 12) {
+          VStack(alignment: .leading, spacing: 1) {
+            Text(entry.temperature)
+              .font(.system(size: layout.tightMedium ? 26 : (layout.compactMedium ? 31 : 36), weight: .bold))
+              .tracking(-1).minimumScaleFactor(0.76).lineLimit(1)
+            Text(entry.feelsLike)
+              .font(.system(size: 11, weight: .medium)).foregroundStyle(palette.secondaryText)
+              .lineLimit(1).minimumScaleFactor(0.85)
+          }
+          .frame(width: layout.width * 0.29, alignment: .leading)
+          WeatherONHourlyStrip(location: entry.location, localization: entry.localization, palette: palette,
+            limit: 3, referenceDate: entry.date, compact: true, tight: layout.tightMedium)
+        }
+      }
+      Spacer(minLength: 4)
+      if !layout.tightMedium {
+        Rectangle().fill(palette.cardBorder).frame(height: 1)
         Spacer(minLength: 4)
-        HStack(alignment: .center, spacing: 8) {
-          Text(weatherONTemperature(entry.location.temperatureC, unit: entry.localization.temperatureUnit))
-            .font(.system(size: 34, weight: .semibold, design: .default))
-            .tracking(-2)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-          WeatherONConditionGlyph(
-            condition: entry.location.condition,
-            isNight: entry.location.isNight(at: entry.date),
-            palette: palette,
-            size: 30
-          )
-        }
-        Text(String(format: weatherONLocalized("widget.feels.condition"), weatherONTemperature(entry.location.feelsLikeC, unit: entry.localization.temperatureUnit), weatherONConditionLabel(entry.location.condition, fallback: entry.location.conditionLabel)))
-          .font(.system(size: 11, weight: .medium, design: .default))
-          .foregroundStyle(palette.secondaryText)
-          .lineLimit(1)
-        Spacer(minLength: 5)
-        WeatherONPreparationStrip(location: entry.location, palette: palette, compact: true)
       }
-      .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-
-      VStack(spacing: 8) {
-        if entry.location.isDestination {
-          WeatherONScheduleCard(location: entry.location, localization: entry.localization, palette: palette, compact: true, referenceDate: entry.date)
-          WeatherONOutfitCard(location: entry.location, palette: palette, compact: true)
-        } else {
-          WeatherONHourlyStrip(location: entry.location, localization: entry.localization, palette: palette, limit: 3, referenceDate: entry.date, compact: true)
-          WeatherONOutfitCard(location: entry.location, palette: palette, compact: true)
-        }
-      }
-      .frame(minWidth: 0, maxWidth: .infinity)
+      WeatherONPreparationStrip(location: entry.location, palette: palette, compact: false)
     }
-    .foregroundStyle(palette.primaryText)
-    .padding(.horizontal, 18)
-    .padding(.top, 12)
-    .padding(.bottom, entry.hasSharedSnapshot ? 6 : 12)
+    .padding(.horizontal, layout.inset)
+    .padding(.top, layout.tightMedium ? 7 : (layout.compactMedium ? 10 : 14))
+    .padding(.bottom, layout.tightMedium ? 3 : (layout.compactMedium ? 5 : 8))
   }
 }
 
 private struct WeatherONLargeView: View {
   let entry: WeatherONEntry
   let palette: WeatherONWidgetPalette
+  let layout: WeatherONWidgetLayout
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 0) {
       WeatherONHeader(entry: entry, palette: palette, compact: false)
-
-      HStack(spacing: 10) {
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(spacing: 6) {
-            Text(weatherONTemperature(entry.location.temperatureC, unit: entry.localization.temperatureUnit))
-              .font(.system(size: entry.location.isDestination ? 32 : 44, weight: .medium))
-              .tracking(-2)
-              .lineLimit(1)
-              .minimumScaleFactor(0.78)
-            Spacer(minLength: 0)
-            WeatherONConditionGlyph(condition: entry.location.condition,
-              isNight: entry.location.isNight(at: entry.date), palette: palette, size: 30)
-          }
-          Text(weatherONConditionLabel(entry.location.condition, fallback: entry.location.conditionLabel))
-            .font(.system(size: 13, weight: .medium))
-            .lineLimit(1)
-          Text(String(format: weatherONLocalized("widget.feels"), weatherONTemperature(entry.location.feelsLikeC, unit: entry.localization.temperatureUnit)))
-            .font(.system(size: 11))
-            .foregroundStyle(palette.secondaryText)
-            .lineLimit(1)
+      Spacer(minLength: 4)
+      if entry.location.isDestination {
+        WeatherONScheduleCard(location: entry.location, localization: entry.localization, palette: palette, compact: false, tight: layout.compactLarge, referenceDate: entry.date)
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+          Text(entry.temperature).font(.system(size: layout.compactLarge ? 36 : 42, weight: .bold)).tracking(-1)
+          Text(entry.feelsLike).font(.system(size: 14, weight: .medium)).foregroundStyle(palette.secondaryText)
         }
-        .frame(maxWidth: .infinity)
-
-        if entry.location.isDestination {
-          WeatherONScheduleCard(location: entry.location, localization: entry.localization, palette: palette, compact: false, referenceDate: entry.date)
-            .frame(maxWidth: .infinity)
-        }
+        .lineLimit(1).minimumScaleFactor(0.82)
       }
-
-      WeatherONHourlyStrip(location: entry.location, localization: entry.localization, palette: palette, limit: 5, referenceDate: entry.date)
-
-      HStack(spacing: 10) {
-        WeatherONOutfitCard(location: entry.location, palette: palette, compact: false)
-          .frame(maxWidth: .infinity)
-        VStack(spacing: 8) {
-          WeatherONPreparationStrip(location: entry.location, palette: palette, compact: false)
-          WeatherONMetricStrip(location: entry.location, palette: palette)
-        }
-        .frame(maxWidth: .infinity)
+      Spacer(minLength: 5)
+      WeatherONHourlyStrip(location: entry.location, localization: entry.localization, palette: palette,
+        limit: layout.forecastCount, referenceDate: entry.date)
+        .padding(.vertical, layout.compactLarge ? 6 : 9)
+        .padding(.horizontal, 6)
+        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+      Spacer(minLength: 5)
+      WeatherONMetricStrip(location: entry.location, palette: palette)
+      Spacer(minLength: 5)
+      Rectangle().fill(palette.cardBorder).frame(height: 1)
+      Spacer(minLength: 5)
+      WeatherONPreparationStrip(location: entry.location, palette: palette, compact: false)
+      if layout.showsOutfitDetail {
+        Spacer(minLength: 5)
+        WeatherONOutfitCard(location: entry.location, palette: palette)
       }
     }
-    .foregroundStyle(palette.primaryText)
-    .padding(.horizontal, 20)
-    .padding(.vertical, 18)
+    .padding(.horizontal, layout.inset)
+    .padding(.top, layout.compactLarge ? 12 : 17)
+    .padding(.bottom, layout.compactLarge ? 7 : 12)
   }
 }
 
@@ -1112,45 +1239,44 @@ private struct WeatherONHeader: View {
   let compact: Bool
 
   var body: some View {
-    HStack(spacing: 5) {
-      WeatherONAmbientIcon(symbol: "location.fill", size: compact ? 12 : 14)
+    HStack(spacing: 4) {
+      WeatherONAmbientIcon(symbol: "location.fill", size: compact ? 12 : 14).foregroundStyle(palette.accent)
       Text(entry.location.locationName)
-        .font(.system(size: compact ? 12 : 13, weight: .semibold, design: .default))
-        .lineLimit(1)
-      Spacer(minLength: 4)
-      Text(entry.hasSharedSnapshot ? updateLabel : "앱에서 업데이트")
-        .font(.system(size: compact ? 8 : 9, weight: .medium, design: .default))
-        .lineLimit(1)
+        .font(.system(size: compact ? 12 : 15, weight: .semibold))
+        .lineLimit(1).truncationMode(.tail)
+      Spacer(minLength: 1)
+      if compact {
+        ViewThatFits(in: .horizontal) {
+          Text(entry.weatherTime).fixedSize(horizontal: true, vertical: false)
+          Text(entry.compactWeatherTime)
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(entry.location.weatherStale ? palette.warning : palette.secondaryText)
+        .lineLimit(1).minimumScaleFactor(0.9)
+        .frame(maxWidth: 56, alignment: .trailing)
+        .layoutPriority(1)
+        .accessibilityLabel(Text(entry.weatherTime))
+      } else {
+        HStack(spacing: 5) {
+          WeatherONConditionGlyph(condition: entry.location.condition, isNight: entry.location.isNight(at: entry.date), size: 21)
+          if entry.location.isDestination { Text(entry.temperature).fontWeight(.bold) }
+          Text(entry.conditionName).font(.system(size: 13, weight: .medium)).foregroundStyle(palette.secondaryText)
+        }
+        .font(.system(size: 16)).lineLimit(1).minimumScaleFactor(0.85)
+        .layoutPriority(1)
+      }
     }
-    .foregroundStyle(palette.secondaryText)
-  }
-
-  private var updateLabel: String {
-    guard
-      let observedAt = snapshotDateFormatter.date(from: entry.location.observedAt)
-        ?? fallbackSnapshotDateFormatter.date(from: entry.location.observedAt),
-      observedAt <= entry.date
-    else {
-      return "최근 업데이트"
-    }
-    let minutes = max(0, Int(entry.date.timeIntervalSince(observedAt) / 60))
-    if minutes < 1 { return "방금 전" }
-    if minutes < 60 { return String(format: weatherONLocalized("%lld분 전"), Int64(minutes)) }
-    return observedAt.formatted(date: .abbreviated, time: .shortened)
   }
 }
 
 private struct WeatherONConditionGlyph: View {
   let condition: String
   let isNight: Bool
-  let palette: WeatherONWidgetPalette
   let size: CGFloat
 
   var body: some View {
     Image("ambient-weather-" + weatherONWeatherAsset(condition, isNight: isNight))
-      .renderingMode(.original)
-      .resizable()
-      .scaledToFit()
+      .renderingMode(.original).resizable().scaledToFit()
       .frame(width: size, height: size)
       .accessibilityHidden(true)
   }
@@ -1162,67 +1288,45 @@ private struct WeatherONPreparationStrip: View {
   let compact: Bool
 
   var body: some View {
-    HStack(spacing: compact ? 4 : 6) {
-      WeatherONPreparationTile(title: "우산", symbol: "umbrella.fill", isNeeded: location.umbrellaNeeded, palette: palette, compact: compact)
-      WeatherONPreparationTile(title: "외투", symbol: "tshirt.fill", isNeeded: location.outerNeeded, palette: palette, compact: compact)
-      WeatherONPreparationTile(title: "마스크", symbol: "facemask.fill", isNeeded: location.maskNeeded, palette: palette, compact: compact)
+    let items = [
+      (location.umbrellaNeeded, "우산", "umbrella.fill"),
+      (location.outerNeeded, "외투", "jacket.fill"),
+      (location.maskNeeded, "마스크", "facemask.fill")
+    ].filter { $0.0 }
+    let list = items.map { weatherONLocalized($0.1) }.joined(separator: " · ")
+    let uncertain = location.preparationUnavailable || location.weatherStale || location.temperatureC == nil || location.rainProbabilityPct == nil
+      || location.condition == "unknown" || location.windMs == nil
+    let empty = weatherONLocalized(uncertain ? "guidance.unknown" : "widget.prep.none")
+    let summary = list.isEmpty ? empty : list
+    let message = list.isEmpty ? empty : (location.umbrellaNeeded && location.outerNeeded && !location.maskNeeded
+      ? weatherONLocalized("widget.prep.umbrella-jacket")
+      : String(format: weatherONLocalized("widget.prep.bring"), list))
+    HStack(spacing: 5) {
+      if !compact || items.count < 3 {
+        WeatherONAmbientIcon(symbol: items.first?.2 ?? (uncertain ? "questionmark.circle.fill" : "checkmark.circle.fill"),
+          size: compact ? 12 : 15)
+          .foregroundStyle(items.isEmpty ? (uncertain ? palette.warning : palette.accent) : palette.rain)
+      }
+      Text(compact ? summary : message)
+        .font(.system(size: compact ? 11 : 13, weight: .semibold))
+        .lineLimit(1).minimumScaleFactor(0.84)
     }
-  }
-}
-
-private struct WeatherONPreparationTile: View {
-  let title: String
-  let symbol: String
-  let isNeeded: Bool
-  let palette: WeatherONWidgetPalette
-  let compact: Bool
-
-  var body: some View {
-    VStack(spacing: 2) {
-      WeatherONAmbientIcon(symbol: symbol, size: compact ? 14 : 17)
-      Text("\(title) \(isNeeded ? "O" : "X")")
-        .font(.system(size: compact ? 8 : 9, weight: .semibold, design: .default))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-    }
-    .foregroundStyle(isNeeded ? palette.accent : palette.secondaryText)
-    .frame(maxWidth: .infinity)
-    .frame(height: compact ? 30 : 36)
-    .weatherONCard(palette: palette, highlighted: isNeeded)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(title), \(isNeeded ? "필요" : "불필요")")
+    .accessibilityLabel(Text(message))
   }
 }
 
-private struct WeatherONSmallDestinationStrip: View {
-  let location: WeatherONLocationSnapshot
-  let localization: WeatherONWidgetLocalization
-  let palette: WeatherONWidgetPalette
+private struct WeatherONClockLabel: View {
+  let clock: String
+  let title: LocalizedStringKey
+  let size: CGFloat
 
   var body: some View {
-    HStack(spacing: 4) {
-      WeatherONCompactFact(symbol: transportSymbol(location.transportMode), value: weatherONRouteClock(location.departureAt, fallback: location.departureTime, timeZone: location.timeZone, referenceDate: Date(), localization: localization), label: weatherONLocalized("출발"), palette: palette)
-      WeatherONCompactFact(symbol: outfitSymbol(location.outfitVariant), value: "코디", label: "추천", palette: palette)
-      WeatherONCompactFact(symbol: "umbrella.fill", value: location.umbrellaNeeded ? "O" : "X", label: "우산", palette: palette)
+    HStack(alignment: .firstTextBaseline, spacing: 5) {
+      Text(clock).font(.system(size: size, weight: .bold)).monospacedDigit()
+      Text(title).font(.system(size: size > 26 ? 14 : 12, weight: .semibold))
     }
-  }
-}
-
-private struct WeatherONCompactFact: View {
-  let symbol: String
-  let value: String
-  let label: String
-  let palette: WeatherONWidgetPalette
-
-  var body: some View {
-    VStack(spacing: 1) {
-      WeatherONAmbientIcon(symbol: symbol, size: 13)
-      Text(value).font(.system(size: 9, weight: .semibold, design: .default)).lineLimit(1)
-      Text(label).font(.system(size: 7, weight: .medium, design: .default)).foregroundStyle(palette.secondaryText)
-    }
-    .frame(maxWidth: .infinity)
-    .frame(height: 34)
-    .weatherONCard(palette: palette, highlighted: false)
+    .lineLimit(1)
   }
 }
 
@@ -1231,108 +1335,100 @@ private struct WeatherONScheduleCard: View {
   let localization: WeatherONWidgetLocalization
   let palette: WeatherONWidgetPalette
   let compact: Bool
+  let tight: Bool
   let referenceDate: Date
 
+  private var departure: String {
+    weatherONRouteClock(location.departureAt, fallback: location.departureTime, timeZone: location.timeZone,
+      referenceDate: referenceDate, localization: localization)
+  }
+
+  private var arrival: String {
+    weatherONRouteClock(location.arrivalAt, fallback: location.arrivalTime, timeZone: location.timeZone,
+      referenceDate: referenceDate, localization: localization)
+  }
+
+  private var routeDetails: String {
+    let queriedAt = weatherONAppSnapshotTime(location.routeUpdatedAt, referenceDate: referenceDate,
+      timeZone: location.resolvedTimeZone, localization: localization)
+    return [weatherONNowArrivalDescription(location, referenceDate: referenceDate), location.routeMessage, queriedAt]
+      .compactMap { $0 }.joined(separator: " · ")
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 4 : 7) {
-      HStack {
-        WeatherONAmbientLabel(title: "이동 계획", symbol: transportSymbol(location.transportMode), size: compact ? 12 : 14)
-          .font(.system(size: compact ? 9 : 11, weight: .semibold, design: .default))
-        Spacer(minLength: 2)
-        if let travelMinutes = location.travelMinutes {
-          Text(String(format: weatherONLocalized("%lld분"), Int64(travelMinutes)))
-            .font(.system(size: compact ? 8 : 10, weight: .medium, design: .default))
+    let plan = WeatherONPlan(location, at: referenceDate)
+    VStack(alignment: .leading, spacing: 3) {
+      if plan == .scheduled {
+        ViewThatFits(in: .horizontal) {
+          clocks(large: true).fixedSize(horizontal: true, vertical: false)
+          clocks(large: false).fixedSize(horizontal: true, vertical: false)
+          // A prior/next day or 12-hour date can be longer than both clocks together.
+          WeatherONClockLabel(clock: departure, title: "출발", size: 21)
+            .foregroundStyle(palette.accent).minimumScaleFactor(0.78)
+            .accessibilityValue(Text(arrival))
+        }
+        if location.routeRequiresConfirmation {
+          WeatherONAmbientLabel(title: "widget.route.confirm", symbol: "exclamationmark.triangle.fill", size: 11)
+            .foregroundStyle(palette.warning).lineLimit(1).minimumScaleFactor(0.84)
+        } else if let description = weatherONNowArrivalDescription(location, referenceDate: referenceDate) {
+          Text(verbatim: description).lineLimit(1).foregroundStyle(palette.secondaryText)
+        } else if let minutes = location.travelMinutes {
+          WeatherONAmbientLabel(title: String(format: weatherONLocalized("%lld분"), Int64(minutes)),
+            symbol: transportSymbol(location.transportMode), size: 12)
             .foregroundStyle(palette.secondaryText)
         }
-      }
-
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        VStack(alignment: .leading, spacing: 1) {
-          Text(weatherONRouteClock(location.departureAt, fallback: location.departureTime, timeZone: location.timeZone, referenceDate: referenceDate, localization: localization))
-            .font(.system(size: compact ? 16 : 21, weight: .semibold, design: .default))
-            .lineLimit(1)
-            .minimumScaleFactor(0.55)
-          Text("출발")
-            .font(.system(size: 8, weight: .medium, design: .default))
-            .foregroundStyle(palette.secondaryText)
-        }
-        Image(systemName: "arrow.right")
-          .font(.system(size: 9, weight: .bold))
-          .foregroundStyle(palette.accent)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(weatherONRouteClock(location.arrivalAt, fallback: location.arrivalTime, timeZone: location.timeZone, referenceDate: referenceDate, localization: localization))
-            .font(.system(size: compact ? 14 : 18, weight: .semibold, design: .default))
-            .lineLimit(1)
-            .minimumScaleFactor(0.55)
-          Text("도착")
-            .font(.system(size: 8, weight: .medium, design: .default))
-            .foregroundStyle(palette.secondaryText)
+      } else {
+        WeatherONAmbientLabel(title: plan.label, symbol: "exclamationmark.circle.fill", size: 16)
+          .font(.system(size: 17, weight: .semibold)).foregroundStyle(palette.warning)
+        if plan == .unavailable, let message = location.routeMessage {
+          Text(verbatim: message).lineLimit(1).foregroundStyle(palette.secondaryText)
+        } else {
+          Text("activity.guidance.expired").lineLimit(1).foregroundStyle(palette.secondaryText)
         }
       }
-      if let description = weatherONNowArrivalDescription(location, referenceDate: referenceDate) {
-        Text(verbatim: description)
-          .font(.system(size: 8, weight: .regular))
-          .foregroundStyle(palette.secondaryText)
-          .lineLimit(6)
-      }
-      if let routeMessage = location.routeMessage {
-        let queriedAt = weatherONAppSnapshotTime(location.routeUpdatedAt, referenceDate: referenceDate, timeZone: TimeZone(identifier: location.timeZone ?? "Asia/Seoul") ?? .current, localization: localization)
-        Text(verbatim: routeMessage + (queriedAt.map { " · " + $0 } ?? ""))
-          .font(.system(size: 8, weight: .regular))
-          .foregroundStyle(palette.secondaryText)
-          .lineLimit(2)
-      }
-
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, compact ? 9 : 12)
-    .padding(.vertical, compact ? 4 : 10)
-    .weatherONCard(palette: palette, highlighted: true)
+    .font(.system(size: compact ? 11 : 12, weight: .medium))
+    .accessibilityElement(children: .combine)
+    .accessibilityHint(Text(plan == .scheduled ? routeDetails : ""))
+  }
+
+  private func clocks(large: Bool) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: large ? 10 : 6) {
+      WeatherONClockLabel(clock: departure, title: "출발", size: large ? (tight ? 24 : (compact ? 30 : 32)) : 20)
+        .foregroundStyle(palette.accent).widgetAccentable()
+      if arrival != "--:--" {
+        Image(systemName: "arrow.right").foregroundStyle(palette.secondaryText).accessibilityHidden(true)
+        WeatherONClockLabel(clock: arrival, title: "도착", size: large ? 19 : 15)
+      }
+    }
   }
 }
 
 private struct WeatherONOutfitCard: View {
   let location: WeatherONLocationSnapshot
   let palette: WeatherONWidgetPalette
-  let compact: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 3 : 8) {
-      HStack {
-        WeatherONAmbientLabel(title: "추천 코디", symbol: outfitSymbol(location.outfitVariant), size: compact ? 12 : 14)
-          .font(.system(size: compact ? 9 : 11, weight: .semibold, design: .default))
-        Spacer(minLength: 2)
-        Text(String(format: weatherONLocalized("%lld개"), Int64(location.outfitItems.count)))
-          .font(.system(size: 8, weight: .medium, design: .default))
-          .foregroundStyle(palette.secondaryText)
-      }
-
-      HStack(spacing: compact ? 5 : 8) {
-        ForEach(location.outfitItems.prefix(compact ? 3 : 4)) { item in
-          VStack(spacing: 3) {
-            WeatherONAmbientIcon(symbol: outfitItemSymbol(item.category), size: compact ? 16 : 20)
-              .foregroundStyle(palette.accent)
-            if !compact {
-              Text(item.name)
-                .font(.system(size: 8, weight: .medium, design: .default))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+    if location.outfitItems.isEmpty {
+      Text("코디 준비 중").font(.system(size: 12)).foregroundStyle(palette.secondaryText)
+    } else {
+      VStack(alignment: .leading, spacing: 5) {
+        ForEach(0..<min(2, (location.outfitItems.count + 1) / 2), id: \.self) { row in
+          HStack(spacing: 10) {
+            ForEach(location.outfitItems.dropFirst(row * 2).prefix(2)) { item in
+              HStack(spacing: 6) {
+                WeatherONAmbientIcon(symbol: outfitItemSymbol(item.category), size: 15).foregroundStyle(palette.accent)
+                Text(item.name).font(.system(size: 12, weight: .medium))
+                  .lineLimit(1).minimumScaleFactor(0.85)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
-          .frame(maxWidth: .infinity)
         }
       }
-
-      if compact {
-        Text(location.outfitSummary.isEmpty ? "코디 준비 중" : location.outfitSummary)
-          .font(.system(size: 8, weight: .medium, design: .default))
-          .foregroundStyle(palette.secondaryText)
-          .lineLimit(1)
-      }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(Text(location.outfitItems.map(\.name).joined(separator: ", ")))
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(compact ? 5 : 12)
-    .weatherONCard(palette: palette, highlighted: false)
   }
 }
 
@@ -1343,52 +1439,41 @@ private struct WeatherONHourlyStrip: View {
   let limit: Int
   let referenceDate: Date
   var compact = false
+  var tight = false
 
   var body: some View {
-    HStack(spacing: 5) {
-      ForEach(Array(location.hourly.prefix(limit))) { hour in
-        VStack(spacing: 4) {
-          Text(compactHour(hour.time))
-            .font(.system(size: 8, weight: .medium, design: .default))
-            .foregroundStyle(palette.secondaryText)
-          if compact {
-            HStack(spacing: 3) {
-              condition(hour)
-              precipitation(hour)
+    if location.hourly.isEmpty {
+      Text("widget.hourly.unavailable").font(.system(size: 12))
+        .foregroundStyle(palette.secondaryText).frame(maxWidth: .infinity)
+    } else {
+      HStack(spacing: 3) {
+        ForEach(Array(location.hourly.prefix(limit))) { hour in
+          let rain = hour.rainProbabilityPct.map { "\($0)%" } ?? "—"
+          let temp = weatherONTemperature(hour.temperatureC, unit: localization.temperatureUnit)
+          VStack(spacing: compact ? 1 : 3) {
+            Text(compactHour(hour.time)).foregroundStyle(palette.secondaryText)
+            let glyph = WeatherONConditionGlyph(condition: hour.condition,
+              isNight: location.isNight(for: hour.time, relativeTo: referenceDate), size: tight ? 13 : (compact ? 16 : 20))
+            let value = Text(temp).font(.system(size: compact ? 11 : 12, weight: .semibold))
+            if tight {
+              HStack(spacing: 2) {
+                glyph
+                value
+              }
+            } else {
+              glyph
+              value
             }
-          } else {
-            condition(hour)
+            Text(rain).foregroundStyle(palette.rain)
           }
-          temperature(hour)
-          if !compact { precipitation(hour) }
+          .lineLimit(1).minimumScaleFactor(0.85)
+          .font(.system(size: compact ? 10 : 11, weight: .medium))
+          .frame(maxWidth: .infinity)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text([compactHour(hour.time), weatherONConditionLabel(hour.condition, fallback: hour.condition),
+            temp, weatherONLocalized("widget.rain") + " " + rain].joined(separator: ", ")))
         }
-        .frame(maxWidth: .infinity)
       }
-    }
-    .padding(.vertical, compact ? 4 : 8)
-    .padding(.horizontal, 8)
-    .weatherONCard(palette: palette, highlighted: false)
-  }
-
-  private func condition(_ hour: WeatherONHourlySnapshot) -> some View {
-    WeatherONConditionGlyph(condition: hour.condition,
-      isNight: location.isNight(for: hour.time, relativeTo: referenceDate),
-      palette: palette, size: compact ? 16 : 22)
-  }
-
-  private func temperature(_ hour: WeatherONHourlySnapshot) -> some View {
-    Text(weatherONTemperature(hour.temperatureC, unit: localization.temperatureUnit))
-      .font(.system(size: 10, weight: .semibold, design: .default))
-      .lineLimit(1)
-  }
-
-  @ViewBuilder private func precipitation(_ hour: WeatherONHourlySnapshot) -> some View {
-    if hour.rainProbabilityPct > 0 {
-      Text("\(hour.rainProbabilityPct)%")
-        .font(.system(size: 7, weight: .semibold, design: .default))
-        .foregroundStyle(palette.rain)
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
     }
   }
 }
@@ -1398,34 +1483,34 @@ private struct WeatherONMetricStrip: View {
   let palette: WeatherONWidgetPalette
 
   var body: some View {
-    HStack(spacing: 5) {
-      WeatherONMetric(symbol: "drop.fill", value: "\(location.rainProbabilityPct)%", palette: palette)
-      WeatherONMetric(symbol: "humidity.fill", value: location.humidityPct.map { "\($0)%" } ?? "—", palette: palette)
-      WeatherONMetric(symbol: "wind", value: String(format: "%.1f", location.windMs), palette: palette)
+    HStack(spacing: 4) {
+      metric("widget.rain", location.rainProbabilityPct.map { "\($0)%" } ?? "—")
+      Spacer(minLength: 0)
+      metric("widget.humidity", location.humidityPct.map { "\($0)%" } ?? "—")
+      Spacer(minLength: 0)
+      metric("widget.wind", location.windMs.map { String(format: "%.1f m/s", $0) } ?? "—")
     }
+    .font(.system(size: 11, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85)
+  }
+
+  private func metric(_ key: String, _ value: String) -> some View {
+    let name = weatherONLocalized(key)
+    return HStack(spacing: 3) {
+      Text(name).foregroundStyle(palette.secondaryText)
+      Text(value).fontWeight(.semibold)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(name + " " + value))
   }
 }
 
-private struct WeatherONMetric: View {
-  let symbol: String
-  let value: String
-  let palette: WeatherONWidgetPalette
-
-  var body: some View {
-    HStack(spacing: 3) {
-      WeatherONAmbientIcon(symbol: symbol, size: 11)
-      Text(value).font(.system(size: 8, weight: .semibold, design: .default)).lineLimit(1)
-    }
-    .foregroundStyle(palette.secondaryText)
-    .frame(maxWidth: .infinity)
-  }
-}
 
 private func weatherONLocalized(_ key: String) -> String {
   NSLocalizedString(key, bundle: .main, value: key, comment: "")
 }
 
-private func weatherONTemperature(_ valueC: Int, unit: String) -> String {
+private func weatherONTemperature(_ valueC: Int?, unit: String) -> String {
+  guard let valueC else { return "—" }
   if unit == "fahrenheit" {
     return "\(Int((Double(valueC) * 9 / 5 + 32).rounded()))°F"
   }
@@ -1489,20 +1574,24 @@ private struct WeatherONWeatherBackdrop: View {
   let palette: WeatherONWidgetPalette
   let visualPhase: Int
 
-  var body: some View {
-    GeometryReader { proxy in
-      ZStack {
-        RadialGradient(colors: palette.backgroundColors.reversed(),
-          center: .topTrailing, startRadius: 0, endRadius: max(proxy.size.width, proxy.size.height))
-        Ellipse()
-          .fill(palette.rain.opacity(0.10))
-          .frame(width: proxy.size.width * 1.1, height: proxy.size.height * 0.8)
-          .blur(radius: 28)
-          .offset(x: proxy.size.width * 0.3, y: proxy.size.height * 0.3)
-      }
-      .clipped()
-      .accessibilityHidden(true)
+  private var glow: Color {
+    switch condition {
+    case "clear": return isNight ? palette.accent : Color(red: 1, green: 198/255, blue: 80/255)
+    case "rain", "sleet", "storm", "storm-hail", "hail", "mixed": return palette.rain
+    case "snow": return .white
+    case "dust": return palette.warning
+    default: return palette.accent.opacity(0.5)
     }
+  }
+
+  var body: some View {
+    ZStack {
+      LinearGradient(colors: palette.backgroundColors, startPoint: .bottomLeading, endPoint: .topTrailing)
+      RadialGradient(colors: [glow.opacity(isNight ? 0.09 : 0.13), .clear],
+        center: UnitPoint(x: 0.86 + 0.02 * Double(visualPhase % 3), y: 0.08),
+        startRadius: 0, endRadius: 160)
+    }
+    .accessibilityHidden(true)
   }
 }
 
@@ -1534,8 +1623,8 @@ struct WeatherONAmbientIcon: View {
     case "figure.walk": return "walk"
     case "tram.fill": return "transit"
     case "car.fill", "figure.walk.departure": return "depart"
-    case "clock.fill", "exclamationmark.clock.fill": return "time"
-    case "drop.fill", "humidity.fill": return "droplet"
+    // Clocks, expiry and humidity rely on interior details lost by solid template masks.
+    case "drop.fill": return "droplet"
     case "wind": return "wind"
     case "sun.max.fill": return "temperature"
     default: return nil
@@ -1563,23 +1652,22 @@ struct WeatherONWidgetPalette {
   let rain: Color
   let cardBackground: Color
   let cardBorder: Color
-  let highlightedCard: Color
-  let highlightedCardBorder: Color
+  let warning: Color
   let backgroundColors: [Color]
 
-  init(colorScheme: ColorScheme, condition: String = "cloud", isNight: Bool = false) {
+  init(colorScheme: ColorScheme, isNight: Bool = false) {
     let dark = colorScheme == .dark
-    primaryText = dark ? Color(red: 244/255, green: 248/255, blue: 248/255) : Color(red: 24/255, green: 56/255, blue: 68/255)
-    secondaryText = dark ? Color(red: 196/255, green: 220/255, blue: 227/255) : Color(red: 73/255, green: 101/255, blue: 111/255)
-    accent = dark ? Color(red: 255/255, green: 209/255, blue: 122/255) : Color(red: 170/255, green: 44/255, blue: 31/255)
-    rain = dark ? Color(red: 126/255, green: 196/255, blue: 208/255) : Color(red: 45/255, green: 113/255, blue: 128/255)
-    cardBackground = dark ? Color(red: 26/255, green: 57/255, blue: 69/255).opacity(0.72) : Color(red: 244/255, green: 250/255, blue: 251/255).opacity(0.60)
-    cardBorder = dark ? Color(red: 61/255, green: 96/255, blue: 109/255) : Color(red: 184/255, green: 210/255, blue: 216/255)
-    highlightedCard = cardBackground
-    highlightedCardBorder = cardBorder
-    backgroundColors = dark
-      ? [Color(red: 16/255, green: 43/255, blue: 56/255), Color(red: 33/255, green: 65/255, blue: 76/255)]
-      : [Color(red: 233/255, green: 246/255, blue: 248/255), Color(red: 213/255, green: 234/255, blue: 236/255)]
+    primaryText = dark ? Color(red: 244/255, green: 251/255, blue: 255/255) : Color(red: 16/255, green: 47/255, blue: 67/255)
+    secondaryText = dark ? Color(red: 214/255, green: 235/255, blue: 250/255) : Color(red: 45/255, green: 80/255, blue: 103/255)
+    accent = dark ? Color(red: 92/255, green: 230/255, blue: 206/255) : Color(red: 0/255, green: 110/255, blue: 104/255)
+    rain = dark ? Color(red: 88/255, green: 191/255, blue: 255/255) : Color(red: 20/255, green: 94/255, blue: 159/255)
+    warning = dark ? Color(red: 255/255, green: 154/255, blue: 102/255) : Color(red: 180/255, green: 63/255, blue: 40/255)
+    cardBackground = dark ? Color(red: 26/255, green: 57/255, blue: 69/255).opacity(0.80) : Color.white.opacity(0.68)
+    cardBorder = dark ? Color(red: 54/255, green: 89/255, blue: 105/255) : Color(red: 201/255, green: 223/255, blue: 234/255)
+    let night = dark ? Color(red: 35/255, green: 43/255, blue: 75/255) : Color(red: 227/255, green: 234/255, blue: 254/255)
+    let sky = dark ? Color(red: 24/255, green: 59/255, blue: 81/255) : Color(red: 215/255, green: 238/255, blue: 252/255)
+    let base = dark ? Color(red: 16/255, green: 43/255, blue: 56/255) : Color(red: 233/255, green: 246/255, blue: 248/255)
+    backgroundColors = [base, isNight ? night : sky]
   }
 }
 
@@ -1597,17 +1685,6 @@ private extension View {
       }
     } else {
       background(WeatherONWeatherBackdrop(condition: condition, isNight: isNight, palette: palette, visualPhase: visualPhase))
-    }
-  }
-
-  func weatherONCard(palette: WeatherONWidgetPalette, highlighted: Bool) -> some View {
-    background(
-      highlighted ? palette.highlightedCard : palette.cardBackground,
-      in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-    )
-    .overlay {
-      RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .stroke(highlighted ? palette.highlightedCardBorder : palette.cardBorder, lineWidth: 0.5)
     }
   }
 }
@@ -1629,16 +1706,6 @@ private func transportSymbol(_ mode: String?) -> String {
   case "transit": return "tram.fill"
   case "drive", "auto": return "car.fill"
   default: return "clock.fill"
-  }
-}
-
-private func outfitSymbol(_ variant: String) -> String {
-  switch variant {
-  case "rain": return "umbrella.fill"
-  case "cold": return "scarf.fill"
-  case "heat": return "sun.max.fill"
-  case "formal": return "person.crop.square.fill"
-  default: return "tshirt.fill"
   }
 }
 
@@ -1773,12 +1840,12 @@ private extension WeatherONWidgetStore {
       kind: "current",
       locationName: legacy.locationName,
       temperatureC: legacy.temperatureC,
-      feelsLikeC: legacy.temperatureC,
+      feelsLikeC: nil,
       condition: legacy.condition,
       conditionLabel: legacy.conditionLabel,
-      rainProbabilityPct: legacy.advice.contains("우산 O") ? 60 : 0,
+      rainProbabilityPct: nil,
       humidityPct: nil,
-      windMs: 0,
+      windMs: nil,
       umbrellaNeeded: legacy.advice.contains("우산 O"),
       outerNeeded: legacy.advice.contains("외투 O"),
       maskNeeded: legacy.advice.contains("마스크 O"),

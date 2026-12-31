@@ -51,7 +51,7 @@ export function recommendUmbrella(weather: WeatherSnapshot, options: UmbrellaRec
   const rainCoverageComplete = requestedForecastComplete && evidenceHours.every(hour => Number.isFinite(hour.rainProbabilityPct) && Number.isFinite(hour.precipitationMm));
 
   if (!rainCoverageComplete && !hasWetCondition && !hasPositiveSignal) {
-    return { level: "notice", title: "강수 정보 확인 중", reason: "가까운 시간대 강수 정보가 확인되면 우산 종류를 다시 안내" };
+    return { level: "notice", dataUnavailable: true, title: "강수 정보 확인 중", reason: "가까운 시간대 강수 정보가 확인되면 우산 종류를 다시 안내" };
   }
 
   if (maxWind >= 7 && !Number.isFinite(maxPrecipitation) && (hasWetCondition || maxRainProbability >= 60)) {
