@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-  <solid android:color="@color/weatheron_widget_background" />
+  <gradient android:angle="45" android:startColor="@color/weatheron_widget_background"
+    android:endColor="@color/weatheron_widget_elevated" />
   <stroke android:width="1dp" android:color="@color/weatheron_widget_border" />
   <corners android:radius="20dp" />
 </shape>

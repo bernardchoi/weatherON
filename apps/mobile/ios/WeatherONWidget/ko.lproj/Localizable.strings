@@ -3,8 +3,6 @@
 "%lld분" = "%lld분";
 "condition.clear" = "맑음"; "condition.cloud" = "흐림"; "condition.rain" = "비"; "condition.snow" = "눈"; "condition.storm" = "강한 비"; "condition.dust" = "먼지";
 "guidance.rain-wind" = "우산 챙기고 강풍 조심해요"; "guidance.rain" = "우산 챙겨요"; "guidance.wind" = "바람이 강해요"; "guidance.clear" = "가볍게 출발해요";
-"activity.accessibility.summary" = "날씨 안내, %@, 권장 출발 시각 %@";
-"activity.accessibility.lock" = "%@, %@, 권장 출발 시각 %@, %@";
 
 "widget.native.attribution" = "Apple Weather 데이터 출처";
 "widget.guidance.scope" = "외출정보";
@@ -18,3 +16,26 @@
 "condition.mixed" = "혼합 강수";
 "condition.unknown" = "날씨 확인 중";
 "condition.fog" = "안개";
+
+"출발 시각 지남" = "출발 시각 지남";
+"activity.depart-at" = "%@ 출발";
+"activity.compact.now" = "출발";
+"guidance.unknown" = "날씨 확인 필요";
+"activity.guidance.rain-wind" = "우산 · 강풍 주의";
+"activity.guidance.wind" = "강풍 주의";
+"activity.guidance.expired" = "앱에서 경로를 다시 확인하세요";
+"widget.weather.time" = "날씨 %@";
+"widget.weather.unknown-time" = "날씨 시각 없음";
+"widget.cached" = "저장됨";
+"widget.route.check" = "경로 확인 필요";
+"widget.route.refresh" = "경로 다시 확인";
+"widget.route.confirm" = "시간대 미반영 · 운행 및 대기 시간 확인";
+"widget.prep.bring" = "%@ 챙겨요";
+"widget.prep.none" = "추가 준비물 없음";
+"widget.hourly.unavailable" = "시간별 예보 없음";
+"widget.rain" = "강수 확률";
+"widget.humidity" = "습도";
+"widget.wind" = "바람";
+"widget.prep.umbrella-jacket" = "우산과 외투를 챙겨요";
+"widget.route.passed" = "출발 시각 지남";
+"widget.route.short" = "운행 확인";

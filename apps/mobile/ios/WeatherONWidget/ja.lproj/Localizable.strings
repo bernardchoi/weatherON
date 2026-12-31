@@ -6,11 +6,9 @@
 "WeatherON에서 코디를 업데이트해요" = "WeatherONでコーデを更新しましょう";
 "condition.clear" = "晴れ"; "condition.cloud" = "くもり"; "condition.rain" = "雨"; "condition.snow" = "雪"; "condition.storm" = "強い雨"; "condition.dust" = "ほこり";
 "widget.feels" = "体感 %@"; "widget.feels.condition" = "体感 %@・%@";
-"출발까지" = "出発まで"; "출발 날씨 안내" = "出発時の天気案内"; "출발 정보가 만료됐어요" = "出発情報の有効期限が切れました"; "WEATHERON · 출발 카운트다운" = "WEATHERON・出発カウントダウン"; "출발 정보 만료" = "出発情報の期限切れ"; "출발까지 남은 시간" = "出発までの残り時間"; "출발 시각 도달" = "出発時刻になりました"; "출발 시각 지남, 정보 만료" = "出発時刻を過ぎ、情報の期限が切れました"; "출발 시각" = "出発時刻"; "지남" = "経過"; "출발 준비 시작" = "出発準備を開始"; "출발 시각이 되었어요" = "出発時刻です";
+"출발까지" = "出発まで"; "출발 날씨 안내" = "出発時の天気案内"; "출발 정보가 만료됐어요" = "出発情報の有効期限が切れました"; "WEATHERON · 출발 카운트다운" = "WEATHERON・出発カウントダウン"; "출발 정보 만료" = "出発情報の期限切れ"; "출발까지 남은 시간" = "出発までの残り時間"; "출발 시각 도달" = "出発時刻になりました"; "출발 시각 지남, 정보 만료" = "出発時刻を過ぎ、情報の期限が切れました"; "출발 시각" = "出発時刻"; "지남" = "終了"; "출발 준비 시작" = "出発準備を開始"; "출발 시각이 되었어요" = "出発時刻です";
 "잠금 화면" = "ロック画面"; "다이내믹 아일랜드" = "Dynamic Island"; "다이내믹 아일랜드 · 축소" = "Dynamic Island・コンパクト"; "다이내믹 아일랜드 · 최소" = "Dynamic Island・最小";
 "guidance.rain-wind" = "傘を持って強風に注意しましょう"; "guidance.rain" = "傘を持ちましょう"; "guidance.wind" = "風が強いです"; "guidance.clear" = "身軽に出発しましょう";
-"activity.accessibility.summary" = "天気の案内：%@。おすすめの出発時刻：%@。";
-"activity.accessibility.lock" = "%@、%@。おすすめの出発時刻：%@。%@";
 
 "widget.native.attribution" = "Apple Weatherのデータ提供元";
 "widget.guidance.scope" = "外出情報";
@@ -24,3 +22,26 @@
 "condition.mixed" = "雨雪混合";
 "condition.unknown" = "天気を確認中";
 "condition.fog" = "霧";
+
+"출발 시각 지남" = "出発時刻を過ぎました";
+"activity.depart-at" = "%@ 発";
+"activity.compact.now" = "出発";
+"guidance.unknown" = "天気を確認";
+"activity.guidance.rain-wind" = "傘・強風注意";
+"activity.guidance.wind" = "強風注意";
+"activity.guidance.expired" = "アプリで経路を再確認";
+"widget.weather.time" = "天気 %@";
+"widget.weather.unknown-time" = "時刻不明";
+"widget.cached" = "保存済み";
+"widget.route.check" = "経路を確認";
+"widget.route.refresh" = "経路を再確認";
+"widget.route.confirm" = "時間帯未反映・運行と待ち時間を確認";
+"widget.prep.bring" = "%@ を忘れずに";
+"widget.prep.none" = "持ち物の追加なし";
+"widget.hourly.unavailable" = "時間別予報なし";
+"widget.rain" = "降水確率";
+"widget.humidity" = "湿度";
+"widget.wind" = "風速";
+"widget.prep.umbrella-jacket" = "傘と上着を忘れずに";
+"widget.route.passed" = "出発時刻超過";
+"widget.route.short" = "運行を確認";

@@ -11,6 +11,12 @@ const korean = /[가-힣]/u;
 const preservedKoreanTargets = new Set(["개인정보 보호책임자: 최대현 · support@weatheron.app"]);
 const overrides = {
   en: {
+    "날씨 확인 필요": "Check weather",
+    "운행·대기 확인": "Check service",
+    "가볍게 출발해요": "Travel light",
+    "우산 챙겨요": "Bring an umbrella",
+    "우산 챙기고 강풍 조심해요": "Bring an umbrella and watch for strong winds",
+    "바람이 강해요": "Strong winds",
     "가까운 시간대 비 신호가 있어 휴대 가능한 우산이 안전": "Rain is expected soon, so a portable umbrella is safer.",
     "흐림": "Cloudy",
     "눈": "Snow",
@@ -317,6 +323,12 @@ const overrides = {
     "저장한 {0}곳 · 눌러서 바꿔보기": "plural:{0} saved location · Tap to change|{0} saved locations · Tap to change",
   },
   ja: {
+    "날씨 확인 필요": "天気を確認",
+    "운행·대기 확인": "運行・待ち時間確認",
+    "가볍게 출발해요": "身軽に出かけましょう",
+    "우산 챙겨요": "傘を忘れずに",
+    "우산 챙기고 강풍 조심해요": "傘を持って強風に注意",
+    "바람이 강해요": "強風に注意",
     "가까운 시간대 비 신호가 있어 휴대 가능한 우산이 안전": "直近の時間帯に雨の兆しがあるため、携帯できる傘が安心です。",
     "흐림": "曇り",
     "눈": "雪",

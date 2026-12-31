@@ -15,6 +15,16 @@ const [native, manifest, strings, platform, appState, screen] = await Promise.al
 assert.match(native, /Notification\.ProgressStyle/);
 assert.match(native, /android\.requestPromotedOngoing/);
 assert.match(native, /Notification\.BigTextStyle/);
+assert.match(native, /\.setUsesChronometer\(true\)[\s\S]*?\.setChronometerCountDown\(true\)/u);
+assert.match(native, /weatheron_departure_title, payload\.departureTimeLabel, payload\.destinationName/u);
+assert.match(native, /"unknown" -> R\.string\.weatheron_guidance_unknown/u);
+assert.match(native, /"wind", "rain-wind", "unknown" -> R\.color\.weatheron_widget_warning/u);
+for (const folder of ["values", "values-ko", "values-ja"]) {
+  const localized = await read("apps/mobile/modules/weatheron-widget-data/android/src/main/res/" + folder + "/strings.xml");
+  assert.match(localized, /name="weatheron_departure_title">[^<]*%1\$s[^<]*%2\$s</u);
+  assert.match(localized, /name="weatheron_guidance_unknown">[^<]+</u);
+  assert.match(localized, /name="weatheron_guidance_rain_wind">[^<]{1,24}</u);
+}
 assert.match(native, /setAndAllowWhileIdle/);
 assert.match(native, /R\.string\.weatheron_departure_stop/);
 assert.match(strings, />종료</);

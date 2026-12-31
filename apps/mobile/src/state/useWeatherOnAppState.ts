@@ -66,12 +66,16 @@ import {
 import { formatRouteClock, getTravelMinutesForTransport, canScheduleTravelEstimate, getLeavingNowRouteKey, isLeavingNowRouteResult, type LeavingNowRouteState } from "../utils/travelEstimate";
 import {
   getDepartureLiveActivityActivationDelay,
-  getDepartureGuidanceSymbol,
-  getDepartureWeatherGuidance,
-  getDepartureWeatherGuidanceKind,
   syncAutomaticDepartureLiveActivity,
   type DepartureLiveActivityInput,
 } from "../providers/departureLiveActivity";
+import {
+  departureRouteRequiresConfirmation,
+  getDepartureGuidanceSymbol,
+  getDepartureRouteGuidance,
+  getDepartureWeatherGuidanceKind,
+  getDepartureWeatherGuidanceLabel,
+} from "../providers/departureLiveActivity.shared";
 import { normalizePlaceSearchResultCategory } from "../utils/destination-visual-resolver";
 import { getZonedDateTimeParts } from "../utils/zonedDateTime";
 import {
@@ -494,6 +498,7 @@ export function useWeatherOnAppState() {
       const timing = placeSearchOrigin ? getDestinationTiming(destination.travelEstimate, destination.schedulePreference, destination.place.timezone, nowMinuteTick, placeSearchOrigin.countryCode, destination.place.countryCode, placeSearchOrigin.locationId) : undefined;
       const departureTime = timing ? formatRouteClock(timing.departureAt, destination.place.timezone) : undefined;
       const arrivalTime = timing ? formatRouteClock(timing.arrivalAt, destination.place.timezone) : undefined;
+      const routeStale = !canScheduleTravelEstimate(destination.travelEstimate, Date.now());
       items.push(createWeatheronWidgetLocationSnapshot(
         weather,
         recommendOutfit(weather, userPreferenceProfile, recommendationWardrobe),
@@ -514,6 +519,9 @@ export function useWeatherOnAppState() {
             bufferSeconds: timing?.bufferSeconds,
             routeMessage: translateText(destination.travelEstimate.cacheStatus === "stale" || Date.parse(destination.travelEstimate.expiresAt ?? "") <= nowMinuteTick ? `이전 조회 결과 · ${destination.travelEstimate.message}` : destination.travelEstimate.message, localePolicy.language),
             routeUpdatedAt: destination.travelEstimate.updatedAt,
+            routeExpiresAt: routeStale ? undefined : destination.travelEstimate.expiresAt,
+            routeStale,
+            routeRequiresConfirmation: departureRouteRequiresConfirmation(destination.travelEstimate),
             nowArrivalAt: destinationLeavingNow[destination.place.id]?.nowArrivalAt,
             nowArrivalDescription: translateText(destinationLeavingNow[destination.place.id]?.nowArrivalDescription ?? "", localePolicy.language) || undefined,
             nowArrivalReferenceDescription: translateText(destinationLeavingNow[destination.place.id]?.nowArrivalReferenceDescription ?? "", localePolicy.language) || undefined,
@@ -1045,6 +1053,7 @@ export function useWeatherOnAppState() {
           : { ...widgetStoreSnapshot, current: { ...widgetStoreSnapshot.current,
               temperatureAvailable: false, feelsLikeAvailable: false,
               rainProbabilityAvailable: false, conditionAvailable: false,
+              humidityAvailable: false, windAvailable: false, hourly: [], preparationUnavailable: true,
               weatherValidInstant: undefined, weatherStale: true,
             } };
       }
@@ -1335,8 +1344,8 @@ export function useWeatherOnAppState() {
         const departureAt = timing.departureAt;
         if (new Date(departureAt).getTime() <= nowMs) return null;
         const weather = weatherProviderResult.destinationSnapshots.find((snapshot) => snapshot.locationId === destination.place.id);
-        const guidance = weather ? getDepartureWeatherGuidance(weather, destination.alertCondition.rainThresholdPct, destination.alertCondition.windThresholdMs) : "";
-        const guidanceKind = weather ? getDepartureWeatherGuidanceKind(weather, destination.alertCondition.rainThresholdPct, destination.alertCondition.windThresholdMs) : "clear";
+        const guidanceKind = weather ? getDepartureWeatherGuidanceKind(weather, destination.alertCondition.rainThresholdPct, destination.alertCondition.windThresholdMs) : "unknown";
+        const guidance = getDepartureWeatherGuidanceLabel(guidanceKind);
         return {
           destinationId: destination.place.id,
           // An expired route may retain only this exact accepted native trip.
@@ -1346,7 +1355,7 @@ export function useWeatherOnAppState() {
           destinationName: destination.place.name,
           departureAt,
           departureTimeLabel: formatDisplayTime(departureAt, destination.place.timezone),
-          guidance: translateText(guidance, localePolicy.language) + " · " + translateText(destination.travelEstimate.cacheStatus === "stale" ? "이전 조회 결과" : destination.travelEstimate.message, localePolicy.language),
+          guidance: translateText(guidance, localePolicy.language) + " · " + translateText(getDepartureRouteGuidance(destination.travelEstimate), localePolicy.language),
           guidanceKind,
           guidanceSymbol: getDepartureGuidanceSymbol(guidanceKind),
           deepLink: `weatheron://destination?id=${encodeURIComponent(destination.place.id)}`,

@@ -14,8 +14,11 @@ export const weatheronWidgetDeepLink = "weatheron://home";
 export type WeatheronWidgetHourlySnapshot = {
   time: string;
   temperatureC: number;
+  temperatureAvailable?: boolean;
   condition: string;
+  conditionAvailable?: boolean;
   rainProbabilityPct: number;
+  rainProbabilityAvailable?: boolean;
 };
 
 export type WeatheronWidgetOutfitItem = {
@@ -41,7 +44,10 @@ export type WeatheronWidgetLocationSnapshot = {
   rainProbabilityAvailable?: boolean;
   conditionAvailable?: boolean;
   humidityPct?: number;
+  humidityAvailable?: boolean;
   windMs: number;
+  windAvailable?: boolean;
+  preparationUnavailable?: boolean;
   umbrellaNeeded: boolean;
   outerNeeded: boolean;
   maskNeeded: boolean;
@@ -65,6 +71,9 @@ export type WeatheronWidgetLocationSnapshot = {
   bufferSeconds?: number;
   routeMessage?: string;
   routeUpdatedAt?: string;
+  routeExpiresAt?: string;
+  routeStale?: boolean;
+  routeRequiresConfirmation?: boolean;
   departureTime?: string;
   arrivalTime?: string;
   travelMinutes?: number;
@@ -109,6 +118,9 @@ type WidgetLocationOptions = {
   bufferSeconds?: number;
   routeMessage?: string;
   routeUpdatedAt?: string;
+  routeExpiresAt?: string;
+  routeStale?: boolean;
+  routeRequiresConfirmation?: boolean;
   departureTime?: string;
   arrivalTime?: string;
   travelMinutes?: number;
@@ -124,9 +136,33 @@ export function createWeatheronWidgetLocationSnapshot(
 ): WeatheronWidgetLocationSnapshot {
   const kind = options.kind ?? "current";
   const weatherAvailable = weather.source !== "fallback" && !weather.locationUnverified;
-  const currentUnavailable = weather.source === "kma" && weather.current.tempAvailable === false
-    && weather.current.atmosphere?.conditionAvailable === false && weather.current.rainProbabilityAvailable === false
-    && weather.current.windAvailable === false && weather.current.humidityAvailable === false;
+  // Older providers omit flags. WeatherKit explicitly distinguishes an
+  // observation from its numeric fallback, including valid readings of zero.
+  const available = (flag?: boolean) => weatherAvailable && (weather.source === "weatherkit" ? flag === true : flag !== false);
+  const temperature = (value: number, flag?: boolean) => available(flag) && Number.isFinite(value) && value >= -100 && value <= 70;
+  const percent = (value: number, flag?: boolean) => available(flag) && Number.isFinite(value) && value >= 0 && value <= 100;
+  const condition = (value: string, flag?: boolean) => available(flag) && Boolean(value) && value !== "unknown";
+  const humidity = weather.current.humidityPct;
+  const humidityAvailable = humidity !== undefined && percent(humidity, weather.current.humidityAvailable);
+  const observation = {
+    temperatureAvailable: temperature(weather.current.tempC, weather.current.tempAvailable),
+    feelsLikeAvailable: temperature(weather.current.feelsLikeC, weather.current.feelsLikeAvailable),
+    rainProbabilityAvailable: percent(weather.current.rainProbabilityPct, weather.current.rainProbabilityAvailable),
+    conditionAvailable: condition(weather.current.condition, weather.current.atmosphere?.conditionAvailable),
+    humidityAvailable,
+    windAvailable: available(weather.current.windAvailable) && Number.isFinite(weather.current.windMs) && weather.current.windMs >= 0,
+  };
+  const hourly = weather.hourly.slice(0, 6).map((hour) => ({
+    time: hour.time,
+    temperatureC: Math.round(hour.tempC),
+    temperatureAvailable: temperature(hour.tempC, hour.available?.temp),
+    condition: hour.condition,
+    conditionAvailable: condition(hour.condition, hour.available?.condition),
+    rainProbabilityPct: Math.round(hour.rainProbabilityPct),
+    rainProbabilityAvailable: percent(hour.rainProbabilityPct, hour.available?.rainProbability),
+  }));
+  const hasTemperature = observation.temperatureAvailable || observation.feelsLikeAvailable || hourly.some(hour => hour.temperatureAvailable);
+  const hasUmbrellaAdvice = weatherAvailable && !umbrella.dataUnavailable;
   return {
     id: options.id ?? weather.locationId,
     kind,
@@ -139,33 +175,24 @@ export function createWeatheronWidgetLocationSnapshot(
     condition: weather.current.condition,
     conditionLabel: translateText(getConditionLabel(weather.current.condition)),
     rainProbabilityPct: Math.round(weather.current.rainProbabilityPct),
-    temperatureAvailable: weatherAvailable && weather.current.tempAvailable !== false && Number.isFinite(weather.current.tempC),
-    feelsLikeAvailable: weatherAvailable && weather.current.feelsLikeAvailable !== false && Number.isFinite(weather.current.feelsLikeC),
-    rainProbabilityAvailable: weatherAvailable && weather.current.rainProbabilityAvailable !== false && Number.isFinite(weather.current.rainProbabilityPct),
-    conditionAvailable: weatherAvailable && weather.current.atmosphere?.conditionAvailable !== false,
-    humidityPct: weather.current.humidityAvailable === false || typeof weather.current.humidityPct !== "number"
-      ? undefined
-      : Math.round(weather.current.humidityPct),
+    ...observation,
+    humidityPct: humidityAvailable ? Math.round(humidity) : undefined,
     windMs: Math.round(weather.current.windMs * 10) / 10,
-    umbrellaNeeded: umbrella.level !== "none",
-    outerNeeded: Boolean(outfit.items.outer),
-    maskNeeded: (weather.current.pm10 ?? 0) > 80 || (weather.current.pm25 ?? 0) > 35,
-    outfitSummary: getOutfitSummary(outfit),
-    outfitItems: getOutfitItems(outfit),
+    preparationUnavailable: !hasUmbrellaAdvice || !hasTemperature || !observation.windAvailable || weather.source === "cache" || weather.stale === true,
+    umbrellaNeeded: hasUmbrellaAdvice && umbrella.level !== "none",
+    outerNeeded: hasTemperature && Boolean(outfit.items.outer),
+    maskNeeded: weatherAvailable && ((weather.current.pm10 ?? 0) > 80 || (weather.current.pm25 ?? 0) > 35),
+    outfitSummary: hasTemperature ? getOutfitSummary(outfit) : "",
+    outfitItems: hasTemperature ? getOutfitItems(outfit) : [],
     outfitVariant: outfit.variant,
     observedAt: weather.observedAt,
-    weatherValidInstant: weatherAvailable && !currentUnavailable
+    weatherValidInstant: Object.values(observation).some(Boolean)
       ? widgetWeatherValidInstant(weather.observedAt, weather.observedAtUtcOffsetSeconds)
       : undefined,
     weatherValidTimeZone: weather.timezone ?? options.timeZone,
     weatherStale: weather.source === "cache" || weather.stale,
     weatherSource: weather.source,
-    hourly: weather.hourly.slice(0, 6).map((hour) => ({
-      time: hour.time,
-      temperatureC: Math.round(hour.tempC),
-      condition: hour.condition,
-      rainProbabilityPct: Math.round(hour.rainProbabilityPct),
-    })),
+    hourly,
     nowArrivalAt: options.nowArrivalAt,
     nowArrivalDescription: options.nowArrivalDescription,
     nowArrivalReferenceDescription: options.nowArrivalReferenceDescription,
@@ -177,6 +204,9 @@ export function createWeatheronWidgetLocationSnapshot(
     bufferSeconds: options.bufferSeconds,
     routeMessage: options.routeMessage,
     routeUpdatedAt: options.routeUpdatedAt,
+    routeExpiresAt: options.routeExpiresAt,
+    routeStale: options.routeStale,
+    routeRequiresConfirmation: options.routeRequiresConfirmation,
     departureTime: options.departureTime,
     arrivalTime: options.arrivalTime,
     // Swift decodes this field as Int; live route providers may return fractions.

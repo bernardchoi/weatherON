@@ -186,7 +186,8 @@ function load(file, mocks = {}) {
   const module = { exports: {} }; modules.set(absolute, module.exports);
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function('module', 'exports', 'require', code)(module, module.exports, id => {
-    if (id.endsWith('/localization/react-native')) return { Platform: { OS: 'ios' } };
+    if (id === 'react-native' || id.endsWith('/localization/react-native')) return { Platform: { OS: 'ios' } };
+    if (id.endsWith('.png')) return id;
     if (id.endsWith('/localization/localization')) return { getLocalePolicy: () => ({ language: 'ko', languageTag: 'ko-KR' }), translateText: value => value };
     if (id.endsWith('/LocalizationProvider')) return {};
     if (id in mocks) return mocks[id];
@@ -403,12 +404,12 @@ function findBuilder(node) {
 findBuilder(stateAst); assert.ok(buildInputSource);
 const nativeContext = {
   ...load("apps/mobile/src/utils/googleMapsContent.ts"),
+  ...load("apps/mobile/src/providers/departureLiveActivity.shared.ts"),
   Date: TestDate,
   getRouteArrivalTimeIso: helpers.getRouteArrivalTimeIso, getDestinationTiming: helpers.getDestinationTiming,
   canScheduleTravelEstimate: travel.canScheduleTravelEstimate,
   nowMinuteTick: scheduleNow, placeSearchOrigin: context.placeSearchOrigin, activeWeatherLocation: { countryCode: 'KR' },
-  weatherProviderResult: { destinationSnapshots: [destinationWeather] }, getDepartureWeatherGuidance: () => 'rain',
-  getDepartureWeatherGuidanceKind: () => 'rain', getDepartureGuidanceSymbol: () => 'umbrella',
+  weatherProviderResult: { destinationSnapshots: [destinationWeather] },
   localePolicy: { language: 'ko' }, translateText: value => value,
   departureActivityReplacementDestinationId: null, formatDisplayTime: travel.formatRouteClock,
 };
@@ -416,6 +417,52 @@ const buildInput = new Function(...Object.keys(nativeContext), ts.transpileModul
 assert.equal(buildInput(saved).departureAt, timing.departureAt);
 assert.equal(buildInput(saved).departureTimeLabel, '08:20');
 assert.ok(buildInput(saved).guidance.includes(verified.message));
+const transitEstimate = { ...verified, message: "경로 소요시간 기준 예상 · 시간대 미반영 · 운행·대기시간 확인 필요" };
+const transitTrip = { ...saved, travelEstimate: transitEstimate };
+assert.equal(nativeContext.departureRouteRequiresConfirmation(transitEstimate), true);
+assert.equal(nativeContext.departureRouteRequiresConfirmation({ ...transitEstimate, durationSeconds: 0 }), false);
+assert.equal(nativeContext.getDepartureRouteGuidance({ ...transitEstimate, cacheStatus: "stale" }), "이전 조회 결과");
+assert.equal(nativeContext.getDepartureRouteGuidance({ ...transitEstimate, arrivalFeasible: false }), "지각 가능");
+const readings = (available, rain = 0, wind = 0) => ({
+  ...destinationWeather,
+  current: {
+    ...destinationWeather.current, windAvailable: available, rainProbabilityAvailable: available, rainProbabilityPct: rain,
+    windMs: wind, tempAvailable: available, feelsLikeAvailable: available, humidityAvailable: available,
+    precipitationAvailable: available, atmosphere: { conditionAvailable: available }, condition: "clear",
+  },
+  hourly: Array.from({ length: 6 }, () => ({
+    ...destinationWeather.hourly[0], available: { rainProbability: available, wind: available, temp: available, condition: available, precipitation: available },
+    rainProbabilityPct: rain, windMs: wind, precipitationMm: 0, condition: "clear",
+  })),
+});
+const guidanceFor = snapshot => {
+  nativeContext.weatherProviderResult.destinationSnapshots = [snapshot];
+  return buildInput(transitTrip);
+};
+const unknown = guidanceFor(readings(false));
+assert.equal(unknown.guidanceKind, "unknown");
+assert.equal(unknown.guidanceSymbol, "questionmark.circle.fill");
+assert.equal(unknown.guidance, "날씨 확인 필요 · 운행·대기 확인");
+for (const source of ["weatherkit", "kma", "openmeteo"]) {
+  assert.equal(guidanceFor({ ...readings(true), source }).guidanceKind, "clear", source + " real zeros are usable");
+  assert.equal(guidanceFor({ ...readings(false), source }).guidanceKind, "unknown");
+}
+assert.equal(guidanceFor(readings(false, 90, 15)).guidanceKind, "unknown", "ignore synthetic peaks");
+assert.equal(guidanceFor(readings(true, NaN, 2)).guidanceKind, "unknown");
+assert.equal(guidanceFor(readings(true, 101, -1)).guidanceKind, "unknown");
+assert.equal(guidanceFor({ ...readings(true), stale: true }).guidanceKind, "unknown");
+assert.equal(guidanceFor({ ...readings(true, 90, 15), locationUnverified: true }).guidanceKind, "unknown");
+assert.equal(guidanceFor({ ...readings(true, 90, 15), source: "fallback" }).guidanceKind, "unknown");
+const partial = readings(false);
+partial.hourly[5].available.wind = true;
+partial.hourly[5].windMs = 8;
+assert.equal(guidanceFor(partial).guidanceKind, "wind", "missing rain cannot hide a real wind warning");
+partial.current.rainProbabilityAvailable = true;
+partial.current.rainProbabilityPct = 50;
+assert.equal(guidanceFor(partial).guidance, "우산 챙기고 강풍 조심해요 · 운행·대기 확인");
+partial.hourly[5].available.wind = false;
+assert.equal(guidanceFor(partial).guidanceKind, "rain", "an unavailable hourly wind peak is ignored");
+nativeContext.weatherProviderResult.destinationSnapshots = [destinationWeather];
 assert.equal(buildInput({ ...saved, schedulePreference: { ...schedule, transportMode: 'walk' } }), null, 'a mismatched mode ends the outdated countdown');
 const unsafeEstimates = [
   { ...verified, status: 'error' },
@@ -436,6 +483,41 @@ for (const unsafe of unsafeEstimates) {
 }
 assert.equal(travel.canScheduleTravelEstimate({ ...verified, cacheStatus: 'cached' }, scheduleNow), true);
 const serializers = load('apps/mobile/src/providers/widgetSnapshot.shared.ts');
+const { recommendUmbrella } = load('packages/shared/src/rules/umbrella.ts');
+const serialized = (available) => JSON.parse(JSON.stringify(serializers.createWeatheronWidgetLocationSnapshot(
+  readings(available), result.outfit, recommendUmbrella(readings(available)), {
+    routeExpiresAt: transitEstimate.expiresAt, routeStale: false,
+    routeRequiresConfirmation: nativeContext.departureRouteRequiresConfirmation(transitEstimate),
+    routeMessage: transitEstimate.message,
+  },
+)));
+for (const available of [false, true]) {
+  const snapshot = serialized(available);
+  assert.equal(snapshot.windAvailable, available);
+  assert.equal(snapshot.humidityAvailable, available);
+  assert.equal(snapshot.temperatureAvailable, available);
+  assert.equal(Boolean(snapshot.weatherValidInstant), available);
+  assert.equal(snapshot.rainProbabilityAvailable, available);
+  assert.equal(snapshot.preparationUnavailable, !available);
+  assert.equal(snapshot.umbrellaNeeded, false, "missing evidence and confirmed dry conditions do not suggest an umbrella");
+  if (!available) assert.deepEqual(snapshot.outfitItems, []);
+  assert.equal(snapshot.hourly[0].temperatureAvailable, available);
+  assert.equal(snapshot.hourly[0].conditionAvailable, available);
+  assert.equal(snapshot.hourly[0].rainProbabilityAvailable, available);
+  assert.equal(snapshot.routeMessage, transitEstimate.message, "full provenance is retained in widget data");
+  assert.equal(snapshot.routeExpiresAt, transitEstimate.expiresAt);
+  assert.equal(snapshot.routeStale, false);
+  assert.equal(snapshot.routeRequiresConfirmation, true);
+}
+const lightRain = readings(true, 45);
+const optionalUmbrella = recommendUmbrella(lightRain);
+assert.equal(optionalUmbrella.level, 'notice');
+assert.equal(serializers.createWeatheronWidgetLocationSnapshot(lightRain, result.outfit, optionalUmbrella).umbrellaNeeded, true, 'valid optional advice survives');
+const unverified = serializers.createWeatheronWidgetLocationSnapshot({ ...lightRain, locationUnverified: true }, result.outfit, optionalUmbrella);
+assert.equal(unverified.umbrellaNeeded, false);
+assert.equal(unverified.preparationUnavailable, true);
+assert.deepEqual(unverified.outfitItems, []);
+console.log("PASS native guidance and widget availability, valid zero, warnings despite gaps, compact route guidance and expiry.");
 const widget = serializers.createWeatheronWidgetLocationSnapshot(destinationWeather, result.outfit, result.umbrella, { departureTime: travel.formatRouteClock(timing.departureAt, place.timezone), arrivalTime: travel.formatRouteClock(timing.arrivalAt, place.timezone), departureAt: timing.departureAt, arrivalAt: timing.arrivalAt, durationSeconds: timing.durationSeconds, bufferSeconds: timing.bufferSeconds, travelMinutes: 2401/60, routeMessage: verified.message, routeUpdatedAt: verified.updatedAt });
 assert.equal(widget.departureAt, buildInput(saved).departureAt);
 assert.equal(widget.arrivalAt, result.destinationCare.departureAdvice.arrivalAt);
