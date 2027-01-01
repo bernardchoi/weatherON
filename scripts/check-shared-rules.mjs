@@ -384,7 +384,7 @@ await writeFile(
     const { getDestinationDirectionsUrl } = await import("../apps/mobile/src/utils/destinationDirections.ts");
     const { getPlaceSearchOrigin, getRouteArrivalTimeIso } = await import("../apps/mobile/src/state/appStateHelpers.ts");
     const { createDateAtTimeInZone, getMinutesUntilTimeInZone } = await import("../apps/mobile/src/utils/zonedDateTime.ts");
-    const { defaultPreferenceProfile, kmaForecastFixture, openMeteoFixture, presetWardrobe, recommendOutfit, recommendUmbrella, searchFixturePlaces, seongsuRainSnapshot, weatherKitFixture } = await import("../packages/shared/src/index.ts");
+    const { defaultPreferenceProfile, kmaForecastFixture, normalizeKmaWeather, openMeteoFixture, presetWardrobe, recommendOutfit, recommendUmbrella, searchFixturePlaces, seongsuRainSnapshot, weatherKitFixture } = await import("../packages/shared/src/index.ts");
 
     const requestedUrls = [];
     const fakeFetch = async (url) => {
@@ -573,18 +573,54 @@ await writeFile(
     ], { reducedInterruptions: true });
     const gangneungPlace = searchFixturePlaces("강릉")[0];
     const jamsilPlace = searchFixturePlaces("잠실")[0];
-    const verifiedDestinationResult = await fixtureWeatherProvider.getSnapshots("ready");
-    const verifiedJamsil = { ...verifiedDestinationResult.destination, locationId: jamsilPlace.id, locationName: jamsilPlace.name, locationUnverified: false };
-    const destinationTestResult = { ...verifiedDestinationResult, destinationSnapshots: [...verifiedDestinationResult.destinationSnapshots, verifiedJamsil] };
-    for (const unavailable of [{ locationUnverified: true }, { stale: true }, { source: "fallback" }]) {
-      const result = buildDemoStateFromWeatherResult({ ...destinationTestResult, destinationSnapshots: [{ ...verifiedJamsil, ...unavailable }] }, false, {
-        notificationNow: Date.parse("2026-06-26T06:00:00+09:00"),
-        savedDestinations: [{ place: jamsilPlace, careEnabled: true,
-          alertCondition: { rainThresholdPct: 10, leadTimeMinutes: 30, windThresholdMs: 5 },
-          schedulePreference: { timeBasis: "departure", targetArrivalTime: "09:00", transportMode: "auto", repeatEnabled: false, repeatDays: [] },
-        }],
-      });
-      if (result.notifications.some(item => item.type === "destination" && (item.active || item.scheduledAt))) throw new Error("unverified, stale or fallback destination weather must not schedule an alert");
+    // Evaluate forecast freshness, route validity and reminders at the same fixture hour (08:00 KST).
+    const notificationNow = Date.parse(seongsuRainSnapshot.observedAt);
+    const destinationForecast = (place) => normalizeKmaWeather(kmaForecastFixture, {
+      locationId: place.id,
+      locationName: place.name,
+      countryCode: place.countryCode,
+      timezone: place.timezone,
+      nowMs: notificationNow,
+    });
+    const verifiedJamsil = destinationForecast(jamsilPlace);
+    const gangneungWeather = destinationForecast(gangneungPlace);
+    const destinationTestResult = {
+      status: "ready",
+      message: "destination notification fixture",
+      retryable: false,
+      fallbackUsed: false,
+      officialSpecialAlert: { source: "kma", active: false },
+      current: seongsuRainSnapshot,
+      destination: gangneungWeather,
+      destinationSnapshots: [gangneungWeather, verifiedJamsil],
+    };
+    const notificationRoute = (travelMinutes) => ({
+      travelMinutes,
+      travelProvider: "kakao",
+      travelStatus: "ready",
+      updatedAt: new Date(notificationNow - 60_000).toISOString(),
+      expiresAt: new Date(notificationNow + 10 * 60_000).toISOString(),
+    });
+    const jamsilDeparture = {
+      place: jamsilPlace,
+      careEnabled: true,
+      alertCondition: { rainThresholdPct: 10, leadTimeMinutes: 30, windThresholdMs: 5 },
+      schedulePreference: { timeBasis: "departure", targetArrivalTime: "09:00", transportMode: "auto", repeatEnabled: false, repeatDays: [] },
+      travelEstimate: notificationRoute(45),
+    };
+    const departureCase = (weather) => buildDemoStateFromWeatherResult({
+      ...destinationTestResult,
+      destinationSnapshots: [gangneungWeather, weather],
+    }, false, { notificationNow, savedDestinations: [jamsilDeparture] });
+    for (const [reason, unavailable] of Object.entries({
+      unverified: { locationUnverified: true },
+      stale: { stale: true },
+      fallback: { source: "fallback" },
+      outsideForecastWindow: { hourly: [{ ...verifiedJamsil.hourly[0], time: "2026-06-26T12:00:00" }] },
+    })) {
+      const result = departureCase({ ...verifiedJamsil, ...unavailable });
+      const alert = result.notifications.find(item => item.type === "destination");
+      if (!alert || alert.active || alert.scheduledAt) throw new Error("Expected inactive destination alert for " + reason);
     }
     const globalPlace = searchFixturePlaces("Central Park")[0];
     const toWeatherLocation = (place) => place.countryCode === "KR"
@@ -859,32 +895,20 @@ await writeFile(
       tomorrowRainUmbrella: recommendUmbrella(tomorrowRain.weather),
       current: await buildDemoState(false),
       destination: await buildDemoState(true),
-      departureBasis: buildDemoStateFromWeatherResult(destinationTestResult, false, {
-        notificationNow: new Date("2026-06-26T06:00:00+09:00").getTime(),
-        savedDestinations: [{
-          place: jamsilPlace,
-          careEnabled: true,
-          alertCondition: { rainThresholdPct: 10, leadTimeMinutes: 30, windThresholdMs: 5 },
-          schedulePreference: { timeBasis: "departure", targetArrivalTime: "09:00", transportMode: "auto", repeatEnabled: false, repeatDays: [] },
-          travelEstimate: { travelMinutes: 45, travelProvider: "kakao", travelStatus: "ready", updatedAt: "2026-06-25T20:59:00Z", expiresAt: "2026-06-25T21:10:00Z" },
-        }],
-      }),
+      departureBasis: departureCase(verifiedJamsil),
       multiDestination: buildDemoStateFromWeatherResult(destinationTestResult, false, {
-        notificationNow: new Date("2026-06-26T06:00:00+09:00").getTime(),
+        notificationNow,
         savedDestinations: [
           {
             place: gangneungPlace,
             careEnabled: true,
             alertCondition: { rainThresholdPct: 70, leadTimeMinutes: 120, windThresholdMs: 8 },
             schedulePreference: { targetArrivalTime: "13:00", transportMode: "auto", repeatEnabled: false, repeatDays: [] },
-            travelEstimate: { travelMinutes: 180, travelProvider: "kakao", travelStatus: "ready", updatedAt: "2026-06-25T20:59:00Z", expiresAt: "2026-06-25T21:10:00Z" },
+            travelEstimate: notificationRoute(180),
           },
           {
-            place: jamsilPlace,
-            careEnabled: true,
-            alertCondition: { rainThresholdPct: 10, leadTimeMinutes: 30, windThresholdMs: 5 },
+            ...jamsilDeparture,
             schedulePreference: { targetArrivalTime: "10:00", transportMode: "auto", repeatEnabled: true, repeatDays: ["fri"] },
-            travelEstimate: { travelMinutes: 45, travelProvider: "kakao", travelStatus: "ready", updatedAt: "2026-06-25T20:59:00Z", expiresAt: "2026-06-25T21:10:00Z" },
           },
         ],
       }),
@@ -1232,16 +1256,21 @@ assert.equal(demoResults.httpProvider.officialSpecialAlert.title, "호우경보"
 assert.equal(demoResults.httpProviderGenericCurrentLocation.officialSpecialAlert.active, false);
 assert.equal(demoResults.httpProviderGenericCurrentLocation.officialSpecialAlert.rawStatus, "feed_unavailable");
 assert.equal(demoResults.multiDestination.notifications.filter((item) => item.type === "destination").length, 2);
-assert.ok(demoResults.departureBasis.notifications.some((item) => item.type === "destination" && item.active && item.scheduledAt === "2026-06-25T23:30:00.000Z"));
+const departureAlert = demoResults.departureBasis.notifications.find((item) => item.type === "destination");
+assert.ok(departureAlert?.active, departureAlert?.reason);
+// 09:00 departure in Seoul, with a 30-minute reminder.
+assert.equal(departureAlert.scheduledAt, "2026-06-25T23:30:00.000Z");
 assert.equal(departureSummary.value, "09:45");
 assert.ok(departureSummary.body.includes("도착 예정"));
 assert.equal(departureWaitingSummary.value, "경로 확인 중");
 assert.ok(departureWaitingSummary.body.includes("도착 시간을 안내"));
 assert.ok(demoResults.multiDestination.notifications.some((item) => item.id.includes("kr-gangneung") && item.title.includes("강릉")));
-assert.ok(demoResults.multiDestination.notifications.some((item) => item.id.includes("kr-jamsil") && item.active && item.reason.includes("출발 30분 전")));
-assert.ok(demoResults.multiDestination.notifications.some((item) => item.id.includes("kr-jamsil") && item.pushTitle.includes("가는 길") && item.pushBody.includes("우산")));
-// 10:00 arrival - 45m route = 09:15 departure; reminder remains 30m before it.
-assert.ok(demoResults.multiDestination.notifications.some((item) => item.id.includes("kr-jamsil") && item.scheduledAt === "2026-06-25T23:45:00.000Z"));
+const arrivalAlert = demoResults.multiDestination.notifications.find((item) => item.type === "destination" && item.id.includes("kr-jamsil"));
+assert.ok(arrivalAlert?.active, arrivalAlert?.reason);
+assert.ok(arrivalAlert.reason.includes("출발 30분 전"));
+assert.ok(arrivalAlert.pushTitle.includes("가는 길") && arrivalAlert.pushBody.includes("우산"));
+// 10:00 arrival in Seoul after a 45-minute trip means leaving at 09:15.
+assert.equal(arrivalAlert.scheduledAt, "2026-06-25T23:45:00.000Z");
 assert.equal(demoResults.stale.weatherProvider.status, "stale");
 assert.equal(demoResults.stale.weather.stale, true);
 assert.equal(demoResults.fallback.weatherProvider.status, "fallback");
