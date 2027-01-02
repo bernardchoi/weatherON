@@ -82,6 +82,8 @@
 "widget.route.confirm" = "Check service and waits · Time of day excluded";
 "widget.prep.bring" = "Bring %@";
 "widget.prep.none" = "No extras";
+"widget.prep.refresh" = "Check prep in app";
+"widget.outfit.refresh" = "Check outfit in app";
 "widget.hourly.unavailable" = "Hourly forecast unavailable";
 "widget.rain" = "Rain chance";
 "widget.humidity" = "Humidity";

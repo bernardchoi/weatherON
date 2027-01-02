@@ -38,6 +38,8 @@
 "widget.route.confirm" = "時間帯未反映・運行と待ち時間を確認";
 "widget.prep.bring" = "%@ を忘れずに";
 "widget.prep.none" = "持ち物の追加なし";
+"widget.prep.refresh" = "アプリで持ち物を確認";
+"widget.outfit.refresh" = "アプリでコーデを確認";
 "widget.hourly.unavailable" = "時間別予報なし";
 "widget.rain" = "降水確率";
 "widget.humidity" = "湿度";

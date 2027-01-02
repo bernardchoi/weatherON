@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 
 const root = "apps/mobile/ios/WeatherONWidget";
 const widget = readFileSync(join(root, "WeatherONWidget.swift"), "utf8");
+const native = readFileSync(join(root, "WeatherONNativeWeather.swift"), "utf8");
 function production(start, end) {
   const from = widget.indexOf(start);
   const to = widget.indexOf(end, from + 1);
@@ -19,8 +20,33 @@ for (const lang of ["ko", "en", "ja"]) {
     assert.ok(strings.includes(key), `Missing ${key} in ${lang}`);
   }
 }
+// Linux CI can check the Swift contracts, even when a Swift toolchain is absent.
+const applying = production("  func applying(_ forecast:", "private struct WeatherONSolarEvents");
+assert.match(applying, /umbrellaNeeded: false, outerNeeded: false, maskNeeded: false/);
+assert.match(applying, /outfitSummary: "", outfitItems: \[\], outfitVariant: "default"/);
+assert.match(applying, /preparationUnavailable: true, adviceNeedsRefresh: true/);
+assert.match(applying, /observedAt: forecast\.observedAt\.ISO8601Format\(\)/);
+assert.match(applying, /departureAt: departureAt, arrivalAt: arrivalAt/);
+assert.match(widget, /adviceNeedsRefresh = try values\.decodeIfPresent\(Bool\.self, forKey: \.adviceNeedsRefresh\) \?\? false/);
+const strip = production("private struct WeatherONPreparationStrip", "private struct WeatherONClockLabel");
+assert.match(strip, /filter \{ \$0\.0 && !location\.adviceNeedsRefresh \}/);
+assert.match(strip, /location\.adviceNeedsRefresh \? "widget\.prep\.refresh"/);
+assert.match(strip, /accessibilityLabel\(Text\(message\)\)/);
+const outfit = production("private struct WeatherONOutfitCard", "private struct WeatherONHourlyStrip");
+assert.match(outfit, /if location\.adviceNeedsRefresh \{\s+Text\("widget\.outfit\.refresh"\)/);
+assert.match(widget, /canApply\(nativeForecast,[^\n]+\)[^\{]+\{\s+location = location\.applying\(nativeForecast\)/);
+assert.match(native, /forecast\.observedAt > appObservedAt/);
+console.log("Widget native freshness source contracts and three locale files passed.");
+if (process.argv.includes("--source-only")) process.exit(0);
+
+const nativeModelStart = native.indexOf("struct WeatherONNativeHour:");
+const nativeModelEnd = native.indexOf("// Only weather and attribution are cached");
+assert.ok(nativeModelStart >= 0 && nativeModelEnd > nativeModelStart);
 const file = String.raw`import Foundation
 ${production("private let homeDeepLink", "private extension WeatherONLocationSnapshot {")}
+${native.slice(nativeModelStart, nativeModelEnd)}
+private extension WeatherONLocationSnapshot {
+${applying}
 ${production("private struct WeatherONWidgetLayout", "private extension WeatherONEntry {")}
 ${production("private func weatherONTemperature(", "private func weatherONConditionLabel(")}
 ${production("private func compactHour(", "private extension WeatherONLocationSnapshot {")}
@@ -53,6 +79,43 @@ do {
   precondition(unavailable.hourly[0].rainProbabilityPct == nil && unavailable.hourly[1].rainProbabilityPct == 0)
   let restored = try JSONDecoder().decode(WeatherONLocationSnapshot.self, from: JSONEncoder().encode(unavailable))
   precondition(unavailable == restored)
+  // Same-location cases: dry app → wet native, wet app → dry native,
+  // unchanged category with a newer observation, and fresh app recovery.
+  let freshDate = ISO8601DateFormatter().date(from:"2026-10-01T08:00:00Z")!
+  let attribution = WeatherONNativeAttribution(serviceName: "Weather", legalURL: URL(string: "https://weather.example.com")!, darkMark: Data([1]), lightMark: Data([1]))
+  for kind in ["current", "destination"] {
+    for (oldWet, newWet) in [(false, true), (true, false), (true, true), (false, false)] {
+      let old = try decode("""
+      {"id":"seoul","kind":"\(kind)","locationName":"Seoul","latitude":37,"longitude":127,"timeZone":"Asia/Seoul",
+       "temperatureC":20,"feelsLikeC":20,"rainProbabilityPct":\(oldWet ? 90 : 0),"humidityPct":50,"windMs":1,
+       "condition":"\(oldWet ? "rain" : "clear")","umbrellaNeeded":\(oldWet),"outerNeeded":\(oldWet),"maskNeeded":\(oldWet),
+       "outfitSummary":"previous advice","outfitItems":[{"category":"top","name":"old outfit"}],"outfitVariant":"rain",
+       "observedAt":"2026-10-01T07:00:00Z","departureAt":"2026-10-01T08:30:00Z","arrivalAt":"2026-10-01T09:00:00Z",
+       "routeStale":true,"routeRequiresConfirmation":true,"routeExpiresAt":"2026-10-01T08:20:00Z","travelMinutes":30}
+      """)
+      precondition(!old.adviceNeedsRefresh && !old.preparationUnavailable && old.umbrellaNeeded == oldWet && old.outerNeeded == oldWet && old.maskNeeded == oldWet && !old.outfitItems.isEmpty)
+      let forecast = WeatherONNativeForecast(observedAt: freshDate, temperatureC: 11, feelsLikeC: 9,
+        condition: newWet ? "rain" : "clear", rainProbabilityPct: newWet ? 90 : 0, humidityPct: 80, windMs: 5,
+        hourly: [WeatherONNativeHour(date: freshDate, temperatureC: 11, condition: newWet ? "rain" : "clear", rainProbabilityPct: newWet ? 90 : 0)], attribution: attribution)
+      let refreshed = old.applying(forecast)
+      precondition(refreshed.adviceNeedsRefresh && refreshed.preparationUnavailable)
+      precondition(!refreshed.umbrellaNeeded && !refreshed.outerNeeded && !refreshed.maskNeeded)
+      precondition(refreshed.outfitItems.isEmpty && refreshed.outfitSummary.isEmpty && refreshed.outfitVariant == "default")
+      precondition(refreshed.temperatureC == 11 && refreshed.rainProbabilityPct == (newWet ? 90 : 0) && refreshed.condition == forecast.condition)
+      precondition(refreshed.hourly.count == 1 && refreshed.hourly[0].temperatureC == 11 && !refreshed.weatherStale)
+      precondition(refreshed.observedAt == freshDate.ISO8601Format() && refreshed.id == old.id && refreshed.kind == old.kind)
+      precondition(refreshed.departureAt == old.departureAt && refreshed.arrivalAt == old.arrivalAt && refreshed.travelMinutes == old.travelMinutes)
+      precondition(refreshed.routeStale == old.routeStale && refreshed.routeExpiresAt == old.routeExpiresAt && refreshed.routeRequiresConfirmation == old.routeRequiresConfirmation)
+      let restoredNative = try JSONDecoder().decode(WeatherONLocationSnapshot.self, from: JSONEncoder().encode(refreshed))
+      precondition(restoredNative == refreshed)
+      // A coherent, later app snapshot restores normal recommendations without a native flag.
+      let newerApp = try decode("""
+      {"kind":"\(kind)","condition":"\(newWet ? "rain" : "clear")","rainProbabilityPct":\(newWet ? 90 : 0),
+       "umbrellaNeeded":\(newWet),"outfitItems":[{"category":"top","name":"new outfit"}],"observedAt":"2026-10-01T08:01:00Z"}
+      """)
+      precondition(!newerApp.adviceNeedsRefresh && !newerApp.preparationUnavailable && newerApp.umbrellaNeeded == newWet && newerApp.outfitItems.first?.name == "new outfit")
+    }
+  }
   let now = ISO8601DateFormatter().date(from:"2026-10-01T08:00:00Z")!
   let cases: [(String, WeatherONPlan)] = [
     ("{}", .unavailable),
@@ -87,7 +150,7 @@ do {
     }
   }
 }
-print("Widget models, route boundaries, three locales and 84 widget size/attribution inputs passed. No native rendering.")
+print("Widget models, 8 native advice-freshness transitions, route boundaries, three locales and 84 widget size/attribution inputs passed. No native rendering.")
 `;
 const dir = mkdtempSync(join(tmpdir(), "weatheron-presentation-"));
 try {

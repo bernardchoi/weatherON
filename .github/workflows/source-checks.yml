@@ -49,6 +49,7 @@ jobs:
         run: |
           npm run check:ios-release-signing
           npm run check:ios-native-modules
+          node scripts/check-ios-widget-presentation.mjs --source-only
           npm run check:ios-launch-state
           node scripts/check-ios-reliability.mjs
           node scripts/check-correctness-batch.mjs
