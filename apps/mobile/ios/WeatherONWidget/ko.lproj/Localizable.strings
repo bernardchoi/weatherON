@@ -32,6 +32,8 @@
 "widget.route.confirm" = "시간대 미반영 · 운행 및 대기 시간 확인";
 "widget.prep.bring" = "%@ 챙겨요";
 "widget.prep.none" = "추가 준비물 없음";
+"widget.prep.refresh" = "앱에서 준비물 확인";
+"widget.outfit.refresh" = "앱에서 코디 확인";
 "widget.hourly.unavailable" = "시간별 예보 없음";
 "widget.rain" = "강수 확률";
 "widget.humidity" = "습도";

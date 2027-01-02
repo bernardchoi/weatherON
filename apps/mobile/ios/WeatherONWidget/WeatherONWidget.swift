@@ -119,6 +119,8 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
   let observedAt: String
   let weatherStale: Bool
   let preparationUnavailable: Bool
+  // Native weather can be newer than the app-generated advice.
+  let adviceNeedsRefresh: Bool
   let routeStale: Bool
   let routeRequiresConfirmation: Bool
   let routeExpiresAt: String?
@@ -161,7 +163,7 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     case outfitSummary
     case outfitItems
     case outfitVariant
-    case preparationUnavailable, observedAt, weatherStale, routeStale, routeExpiresAt, routeRequiresConfirmation
+    case preparationUnavailable, adviceNeedsRefresh, observedAt, weatherStale, routeStale, routeExpiresAt, routeRequiresConfirmation
     case hourly
     case departureTime
     case arrivalTime
@@ -216,6 +218,7 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     departureAt: String? = nil,
     arrivalAt: String? = nil,
     preparationUnavailable: Bool = false,
+    adviceNeedsRefresh: Bool = false,
     routeStale: Bool = false,
     routeRequiresConfirmation: Bool = false,
     routeExpiresAt: String? = nil
@@ -242,6 +245,7 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     self.observedAt = observedAt
     self.weatherStale = false
     self.preparationUnavailable = preparationUnavailable
+    self.adviceNeedsRefresh = adviceNeedsRefresh
     self.routeStale = routeStale
     self.routeRequiresConfirmation = routeRequiresConfirmation
     self.routeExpiresAt = routeExpiresAt
@@ -293,6 +297,7 @@ private struct WeatherONLocationSnapshot: Codable, Hashable {
     observedAt = try availability.decodeIfPresent(String.self, forKey: .weatherValidInstant)
       ?? values.decodeIfPresent(String.self, forKey: .observedAt) ?? ""
     preparationUnavailable = try values.decodeIfPresent(Bool.self, forKey: .preparationUnavailable) ?? false
+    adviceNeedsRefresh = try values.decodeIfPresent(Bool.self, forKey: .adviceNeedsRefresh) ?? false
     weatherStale = try values.decodeIfPresent(Bool.self, forKey: .weatherStale) ?? false
     routeRequiresConfirmation = try values.decodeIfPresent(Bool.self, forKey: .routeRequiresConfirmation) ?? false
     routeStale = try values.decodeIfPresent(Bool.self, forKey: .routeStale) ?? false
@@ -332,14 +337,16 @@ private extension WeatherONLocationSnapshot {
       temperatureC: Int(forecast.temperatureC.rounded()), feelsLikeC: Int(forecast.feelsLikeC.rounded()),
       condition: forecast.condition, conditionLabel: forecast.condition,
       rainProbabilityPct: Int(forecast.rainProbabilityPct.rounded()), humidityPct: Int(forecast.humidityPct.rounded()), windMs: forecast.windMs,
-      umbrellaNeeded: umbrellaNeeded, outerNeeded: outerNeeded, maskNeeded: maskNeeded,
-      outfitSummary: outfitSummary, outfitItems: outfitItems, outfitVariant: outfitVariant,
+      // Only the app owns preparation/outfit recommendations. A newer native
+      // observation cannot validate advice calculated from the older snapshot.
+      umbrellaNeeded: false, outerNeeded: false, maskNeeded: false,
+      outfitSummary: "", outfitItems: [], outfitVariant: "default",
       observedAt: forecast.observedAt.ISO8601Format(),
       hourly: forecast.hourly.map { WeatherONHourlySnapshot(time: formatter.string(from: $0.date), temperatureC: Int($0.temperatureC.rounded()), condition: $0.condition, rainProbabilityPct: Int($0.rainProbabilityPct.rounded())) },
       departureTime: departureTime, arrivalTime: arrivalTime, travelMinutes: travelMinutes, transportMode: transportMode, deepLink: deepLink, routeMessage: routeMessage, routeUpdatedAt: routeUpdatedAt,
       nowArrivalAt: nowArrivalAt, nowArrivalDescription: nowArrivalDescription, nowArrivalReferenceDescription: nowArrivalReferenceDescription, nowRouteUpdatedAt: nowRouteUpdatedAt, nowRouteExpiresAt: nowRouteExpiresAt,
       departureAt: departureAt, arrivalAt: arrivalAt,
-      preparationUnavailable: preparationUnavailable || temperatureC == nil || rainProbabilityPct == nil,
+      preparationUnavailable: true, adviceNeedsRefresh: true,
       routeStale: routeStale, routeRequiresConfirmation: routeRequiresConfirmation, routeExpiresAt: routeExpiresAt
     )
   }
@@ -1292,11 +1299,11 @@ private struct WeatherONPreparationStrip: View {
       (location.umbrellaNeeded, "우산", "umbrella.fill"),
       (location.outerNeeded, "외투", "jacket.fill"),
       (location.maskNeeded, "마스크", "facemask.fill")
-    ].filter { $0.0 }
+    ].filter { $0.0 && !location.adviceNeedsRefresh }
     let list = items.map { weatherONLocalized($0.1) }.joined(separator: " · ")
-    let uncertain = location.preparationUnavailable || location.weatherStale || location.temperatureC == nil || location.rainProbabilityPct == nil
+    let uncertain = location.adviceNeedsRefresh || location.preparationUnavailable || location.weatherStale || location.temperatureC == nil || location.rainProbabilityPct == nil
       || location.condition == "unknown" || location.windMs == nil
-    let empty = weatherONLocalized(uncertain ? "guidance.unknown" : "widget.prep.none")
+    let empty = weatherONLocalized(location.adviceNeedsRefresh ? "widget.prep.refresh" : (uncertain ? "guidance.unknown" : "widget.prep.none"))
     let summary = list.isEmpty ? empty : list
     let message = list.isEmpty ? empty : (location.umbrellaNeeded && location.outerNeeded && !location.maskNeeded
       ? weatherONLocalized("widget.prep.umbrella-jacket")
@@ -1409,7 +1416,9 @@ private struct WeatherONOutfitCard: View {
   let palette: WeatherONWidgetPalette
 
   var body: some View {
-    if location.outfitItems.isEmpty {
+    if location.adviceNeedsRefresh {
+      Text("widget.outfit.refresh").font(.system(size: 12)).foregroundStyle(palette.secondaryText)
+    } else if location.outfitItems.isEmpty {
       Text("코디 준비 중").font(.system(size: 12)).foregroundStyle(palette.secondaryText)
     } else {
       VStack(alignment: .leading, spacing: 5) {
